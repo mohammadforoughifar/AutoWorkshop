@@ -1,0 +1,53 @@
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject NavigationManager Nav
+
+<div class="bell-wrap">
+    <button type="button" class="bell-btn" @onclick="ToggleAsync" title="هشدارها">
+        🔔
+        @if (Unread > 0) { <span class="bell-badge">@Unread</span> }
+    </button>
+    @if (_open)
+    {
+        <div class="bell-panel">
+            <b>هشدارها</b>
+            @if (_items.Count == 0) { <div class="empty" style="padding:12px">هشداری نیست.</div> }
+            @foreach (var n in _items.Take(12))
+            {
+                <div class="bell-item @(n.IsRead ? "" : "unread")" @onclick="() => OpenAsync(n)">
+                    <div><b>@n.Title</b><div style="font-size:12px;color:var(--muted)">@n.Message</div>
+                    <div style="font-size:11px;color:#94a3b8">@Labels.ToFa(n.CreatedAt)</div></div>
+                    @if (!n.IsRead) { <span class="bell-dot"></span> }
+                </div>
+            }
+            <a href="/shortages" style="font-size:12.5px">مشاهده پرونده‌های کسری ←</a>
+        </div>
+    }
+</div>
+
+@code {
+    private List<NotificationDto> _items = new();
+    private bool _open;
+    private int Unread => _items.Count(x => !x.IsRead);
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _items = await Api.GetNotificationsAsync(); } catch { }
+    }
+
+    private async Task ToggleAsync()
+    {
+        _open = !_open;
+        if (_open) await LoadAsync();
+    }
+
+    private async Task OpenAsync(NotificationDto n)
+    {
+        await Api.MarkNotificationReadAsync(n.Id);
+        n.IsRead = true;
+        _open = false;
+        if (n.RelatedType == "Shortage") Nav.NavigateTo("/shortages");
+    }
+}

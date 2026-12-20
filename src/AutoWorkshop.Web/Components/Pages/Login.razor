@@ -1,0 +1,45 @@
+@page "/login"
+@layout PrintLayout
+
+<PageTitle>ورود | اتوپرو</PageTitle>
+
+<div class="login-wrap">
+    <div class="login-card">
+        <div class="login-logo">🚗</div>
+        <h1>اتو‌پرو</h1>
+        <p>ورود به سامانه مدیریت تعمیرگاه</p>
+
+        @if (ShowError) { <div class="alert-err">نام کاربری یا رمز عبور نادرست است.</div> }
+        @if (ApiDown)
+        {
+            <div class="alert-err">⚠️ سرویس API اجرا نیست (اتصال به <span class="mono">localhost:5101</span> رد شد).<br />
+            ابتدا پروژه <b>AutoWorkshop.Api</b> را اجرا کنید تا سالم بالا بیاید، بعد دوباره تلاش کنید.<br />
+            ساده‌ترین راه: اجرای فایل <span class="mono">start-workshop.bat</span> در ریشه پروژه که هر دو سرویس را به‌ترتیب اجرا می‌کند.</div>
+        }
+
+        <form method="post" action="/auth/login">
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <div class="field"><label class="lbl">نام کاربری</label>
+                <input class="form-control" name="username" autocomplete="username" required placeholder="admin" /></div>
+            <div class="field"><label class="lbl">رمز عبور</label>
+                <input class="form-control" type="password" name="password" autocomplete="current-password" required placeholder="••••••••" /></div>
+            <button type="submit" class="btn-main" style="width:100%">ورود به سامانه ←</button>
+        </form>
+
+        <div class="login-demo">
+            <b>حساب‌های نمایشی محیط توسعه</b> (در محیط واقعی حتما تغییر کنید):
+            <div class="mono">admin / Admin@123 — مدیر سیستم</div>
+            <div class="mono">reception / Reception@123 — پذیرش</div>
+            <div class="mono">tech / Tech@123 — تکنسین</div>
+            <div class="mono">warehouse / Warehouse@123 — انباردار</div>
+            <div class="mono">qc / Qc@123 — کارشناس QC</div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? ErrorParam { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+    private bool ShowError => ErrorParam == "1";
+    private bool ApiDown => ErrorParam == "api";
+}

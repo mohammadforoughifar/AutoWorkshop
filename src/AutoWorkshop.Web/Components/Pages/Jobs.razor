@@ -1,0 +1,526 @@
+@page "/jobs"
+@using System.Text.Json
+@attribute [Authorize(Roles = "Admin,Receptionist,Technician")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>Job View و سود هر کار | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>💼 Job View / مدیریت کار و سود</h1><p>اجرت و قطعات هر کار را جداگانه ببینید، سود برنامه‌ای و واقعی را مقایسه کنید و کارهای موکول‌شده را بدون تغییر انبار یا برآورد مشتری به کار فعال منتقل کنید.</p></div>
+    <button class="btn-main" @onclick="() => _showCreate = !_showCreate">@( _showCreate ? "بستن فرم" : "＋ کار جدید")</button>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+<div class="grid grid-4" style="margin-bottom:16px">
+    <div class="card stat"><div class="icon">💼</div><div><div class="num">@_summary.Active</div><div class="lbl">کار فعال · جمع جاری</div></div></div>
+    <div class="card stat"><div class="icon">⏸️</div><div><div class="num">@_summary.Deferred</div><div class="lbl">کار موکول‌شده</div></div></div>
+    <div class="card stat"><div class="icon">📈</div><div><div class="num">@Labels.Money(_summary.PlannedRevenue)</div><div class="lbl">درآمد برنامه‌ای</div></div></div>
+    <div class="card stat"><div class="icon">💰</div><div><div class="num">@Labels.Money(_summary.ActualGrossProfit)</div><div class="lbl">سود واقعی ثبت‌شده</div></div></div>
+</div>
+
+@if (_showCreate)
+{
+    <div class="card" style="margin-bottom:16px;border-color:var(--teal)">
+        <h3>➕ ساخت کار جدید</h3>
+        <p style="color:var(--muted);font-size:12.5px">می‌توانید از ردیف‌های برآورد، خدمات و درخواست‌های همان کار ایستگاه استفاده کنید یا ردیف دستی اجرت/قطعه اضافه کنید. ساخت کار موجودی را کم نمی‌کند و درخواست قطعه جدید نمی‌سازد.</p>
+        <div class="grid grid-3">
+            <div class="field"><label class="lbl">پذیرش *</label>
+                <select class="form-select" value="@_formReceptionId" @onchange="OnFormReceptionChanged">
+                    <option value="0">— انتخاب پذیرش —</option>
+                    @foreach (var r in _receptions) { <option value="@r.Id">@r.ReceptionNumber · @r.PlateNumber · @r.VehicleTitle</option> }
+                </select>
+            </div>
+            <div class="field"><label class="lbl">عنوان کار</label><input class="form-control" @bind="_formTitle" maxlength="200" placeholder="مثلاً تعمیر جلوبندی" /></div>
+            <div class="field"><label class="lbl">توضیحات</label><input class="form-control" @bind="_formNote" maxlength="1000" /></div>
+        </div>
+        <div class="grid grid-2" style="margin-top:10px">
+            <div class="field"><label class="lbl">کار ایستگاه (اختیاری؛ منابع همان کار)</label>
+                <select class="form-select" value="@_formWorkOrderId" @onchange="OnFormWorkOrderChanged">
+                    <option value="0">— بدون کار ایستگاه —</option>
+                    @foreach (var o in _formOrders) { <option value="@o.Id">🔧 @o.WorkStationName · @Labels.WorkOrderStatus(o.Status) · @o.TechnicianName</option> }
+                </select>
+            </div>
+            <div class="field"><label class="lbl">برآورد (اختیاری)</label>
+                <select class="form-select" value="@_formEstimateId" @onchange="OnFormEstimateChanged">
+                    <option value="0">— بدون برآورد —</option>
+                    @foreach (var e in _formEstimates) { <option value="@e.Id">نسخه @e.Revision · @e.Title · @Labels.Money(e.GrandTotal)</option> }
+                </select>
+            </div>
+        </div>
+
+        @if (_formEstimate is not null)
+        {
+            <div class="source-box"><b>📄 ردیف‌های برآورد نسخه @_formEstimate.Revision</b>
+                @foreach (var line in _formEstimate.Lines)
+                {
+                    <label class="source-check"><input type="checkbox" checked="@_formEstimateLineIds.Contains(line.Id)" @onchange="e => ToggleId(_formEstimateLineIds, line.Id, e)" /> @line.Category · @line.Title × @line.Quantity · @Labels.Money(line.Quantity * line.UnitPrice)</label>
+                }
+            </div>
+        }
+        @if (_formOrder is not null)
+        {
+            <div class="source-box"><b>🔧 خدمات و قطعات کار ایستگاه</b>
+                @foreach (var service in _formOrder.Services)
+                {
+                    <label class="source-check"><input type="checkbox" checked="@_formServiceIds.Contains(service.Id)" @onchange="e => ToggleId(_formServiceIds, service.Id, e)" /> اجرت: @service.ServiceTitle · @Labels.Money(service.LaborCost)</label>
+                }
+                @foreach (var request in _formOrder.PartRequests)
+                {
+                    <label class="source-check"><input type="checkbox" checked="@_formPartRequestIds.Contains(request.Id)" @onchange="e => ToggleId(_formPartRequestIds, request.Id, e)" /> قطعه: @request.PartName × @request.Quantity · @Labels.PartRequestStatus(request.Status)</label>
+                }
+                @if (_formOrder.Services.Count == 0 && _formOrder.PartRequests.Count == 0) { <div class="empty">برای این کار هنوز خدمت یا درخواست قطعه ثبت نشده است.</div> }
+            </div>
+        }
+
+        <h4 style="margin-top:16px">🛠️ ردیف دستی اجرت یا قطعه</h4>
+        <div class="grid grid-3">
+            <div class="field"><label class="lbl">نوع</label><select class="form-select" @bind="_newLine.LineType"><option value="@WorkshopJobLineType.Labor">اجرت</option><option value="@WorkshopJobLineType.Part">قطعه</option></select></div>
+            <div class="field"><label class="lbl">کالا از انبار (اختیاری برای قطعه)</label>
+                <select class="form-select" value="@(_newLine.PartId?.ToString() ?? "")" @onchange="SelectNewLinePart"><option value="">— بدون اتصال به کالا —</option>@foreach (var p in _parts) { <option value="@p.Id">@p.Name (@p.Code) · خرید @Labels.Money(p.PurchasePrice) · فروش @Labels.Money(p.SalePrice)</option> }</select>
+            </div>
+            <div class="field"><label class="lbl">دسته</label><input class="form-control" @bind="_newLine.Category" placeholder="اجرت / قطعه / سایر" /></div>
+        </div>
+        <div class="grid grid-3">
+            <div class="field"><label class="lbl">عنوان ردیف *</label><input class="form-control" @bind="_newLine.Title" maxlength="200" /></div>
+            <div class="field"><label class="lbl">تعداد برنامه‌ای</label><input class="form-control" type="number" min="1" @bind="_newLine.Quantity" /></div>
+            <div class="field"><label class="lbl">تعداد واقعی</label><input class="form-control" type="number" min="0" @bind="_newLine.ActualQuantity" /></div>
+        </div>
+        <div class="grid grid-4">
+            <div class="field"><label class="lbl">فروش واحد برنامه‌ای</label><input class="form-control" type="number" min="0" @bind="_newLine.UnitPrice" /></div>
+            <div class="field"><label class="lbl">هزینه واحد برنامه‌ای</label><input class="form-control" type="number" min="0" @bind="_newLine.UnitCostPrice" /></div>
+            <div class="field"><label class="lbl">فروش واحد واقعی</label><input class="form-control" type="number" min="0" @bind="_newLine.ActualUnitPrice" /></div>
+            <div class="field"><label class="lbl">هزینه واحد واقعی</label><input class="form-control" type="number" min="0" @bind="_newLine.ActualUnitCostPrice" /></div>
+        </div>
+        <button class="btn-ghost" style="margin-top:8px" @onclick="AddManualLine">＋ افزودن به فهرست کار</button>
+        @if (_formManualLines.Count > 0)
+        {
+            <table class="table-w" style="margin-top:10px"><thead><tr><th>نوع/شرح</th><th>تعداد</th><th>فروش برنامه‌ای</th><th>هزینه برنامه‌ای</th><th>فروش/هزینه واقعی</th><th></th></tr></thead><tbody>
+            @foreach (var line in _formManualLines)
+            {
+                <tr><td><b>@(line.LineType == WorkshopJobLineType.Labor ? "اجرت" : "قطعه")</b> · @line.Title</td><td>@line.Quantity / واقعی @line.ActualQuantity</td><td>@Labels.Money(line.Quantity * line.UnitPrice)</td><td>@Labels.Money(line.Quantity * line.UnitCostPrice)</td><td>@Labels.Money(line.ActualQuantity * (line.ActualUnitPrice ?? line.UnitPrice)) / @Labels.Money(line.ActualQuantity * (line.ActualUnitCostPrice ?? line.UnitCostPrice))</td><td><button class="btn-danger-soft" @onclick="() => _formManualLines.Remove(line)">حذف</button></td></tr>
+            }
+            </tbody></table>
+        }
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+            <button class="btn-main" @onclick="CreateJobAsync">💾 ساخت کار (@(_formEstimateLineIds.Count + _formServiceIds.Count + _formPartRequestIds.Count + _formManualLines.Count) ردیف)</button>
+            <button class="btn-ghost" @onclick="() => _showCreate = false">انصراف</button>
+        </div>
+    </div>
+}
+
+<div class="card" style="margin-bottom:16px">
+    <div class="wh-filters">
+        <input class="form-control" style="max-width:280px" @bind="_filterQ" @bind:event="oninput" placeholder="🔎 عنوان / پلاک / شماره پذیرش…" />
+        <select class="form-select" style="max-width:180px" @bind="_filterStatus"><option value="">همه وضعیت‌ها</option><option value="Active">فعال</option><option value="Deferred">موکول‌شده</option></select>
+        <select class="form-select" style="max-width:230px" @bind="_filterReception"><option value="0">همه پذیرش‌ها</option>@foreach (var r in _receptions) { <option value="@r.Id">@r.ReceptionNumber · @r.PlateNumber</option> }</select>
+        <button class="btn-main" @onclick="LoadJobsAsync">اعمال فیلتر</button><button class="btn-ghost" @onclick="ClearFiltersAsync">حذف فیلتر</button>
+        <span class="badge badge-slate">@_jobs.Count کار با فیلتر فعلی</span>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+    <h3>🔍 خدمات DVI ردشده و موکول‌شده</h3>
+    <p style="color:var(--muted);font-size:12.5px">این خدمات از چک‌لیست بازرسی آمده‌اند و تغییر موجودی یا فاکتور نمی‌دهند. خدمت موکول‌شده را می‌توان به کار موکول‌شده Job View تبدیل کرد.</p>
+    @if (_dviServices.Count == 0) { <div class="empty">خدمتی با این فیلتر نیست.</div> }
+    else
+    {
+        <table class="table-w"><thead><tr><th>خدمت DVI</th><th>پذیرش</th><th>تصمیم / دلیل</th><th>مبلغ</th><th></th></tr></thead><tbody>
+        @foreach (var service in _dviServices)
+        {
+            <tr><td><b>@service.Title</b><div style="font-size:12px;color:var(--muted)">@service.Category · @service.VehicleTitle</div></td>
+                <td>@service.ReceptionNumber<br /><span class="plate">@service.PlateNumber</span></td>
+                <td><span class="badge @(service.Status == DviServiceStatus.Deferred ? "badge-amber" : "badge-red")">@(service.Status == DviServiceStatus.Deferred ? "موکول‌شده" : "ردشده")</span><div style="font-size:12px;margin-top:4px">@service.Reason</div></td>
+                <td>@service.Quantity × @Labels.Money(service.UnitPrice)</td>
+                <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId</a> } else if (service.Status == DviServiceStatus.Deferred) { <button class="btn-ghost" style="padding:5px 9px" @onclick="() => CreateDviServiceJobAsync(service.Id)">ساخت کار موکول‌شده</button> } else { <span>—</span> }</td></tr>
+        }
+        </tbody></table>
+    }
+</div>
+
+<div class="grid job-layout" style="align-items:start">
+    <div class="card">
+        <h3>🗂️ فهرست کارها</h3>
+        @if (_jobs.Count == 0) { <div class="empty">کاری با این فیلتر نیست؛ «کار جدید» بسازید.</div> }
+        else
+        {
+            @foreach (var job in _jobs)
+            {
+                <div class="req-row @(_selected?.Id == job.Id ? "selected" : "")" @onclick="() => SelectJobAsync(job.Id)">
+                    <div style="flex:1"><b>@job.Title</b><div style="font-size:12px;color:var(--muted)">@job.ReceptionNumber · <span class="plate">@job.PlateNumber</span> · @job.VehicleTitle</div><div style="font-size:12px;color:var(--muted)">@job.ServiceCount خدمت · @job.PartRequestCount قطعه · ایجاد @Labels.ToFa(job.CreatedAt)</div></div>
+                    <div style="text-align:left"><span class="badge @(job.IsTransferred ? "badge-slate" : JobStatusCss(job.Status))">@(job.IsTransferred ? "انتقال‌یافته" : JobStatusLabel(job.Status))</span><div style="font-size:12px;margin-top:5px">سود برنامه‌ای: <b>@Labels.Money(job.PlannedGrossProfit)</b></div><div style="font-size:12px">سود واقعی: <b>@Labels.Money(job.ActualGrossProfit)</b></div></div>
+                </div>
+                @if (job.SourceJobId is not null) { <div style="font-size:11px;color:var(--muted);padding:0 10px 8px">↪ snapshot انتقال‌یافته از کار #@job.SourceJobId</div> }
+                else if (job.IsTransferred) { <div style="font-size:11px;color:var(--muted);padding:0 10px 8px">↪ این کار به snapshot فعال منتقل شده است.</div> }
+            }
+        }
+    </div>
+
+    <div class="card">
+        <h3>🧾 جزئیات کار و سود</h3>
+        @if (_selected is null) { <div class="empty">یک کار را از فهرست انتخاب کنید.</div> }
+        else if (_selectedOutsideFilter) { <div class="alert-ok" style="margin-bottom:8px">این کار با فیلتر فعلی در فهرست نیست؛ جزئیات تازهٔ آن نمایش داده می‌شود.</div> }
+        else
+        {
+            var job = _selected;
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><h3 style="margin:0">@job.Title</h3><div style="color:var(--muted);font-size:12.5px">@job.ReceptionNumber · <span class="plate">@job.PlateNumber</span> · @job.VehicleTitle · @job.OwnerName</div></div><span class="badge @(job.IsTransferred ? "badge-slate" : JobStatusCss(job.Status))">@(job.IsTransferred ? "انتقال‌یافته" : JobStatusLabel(job.Status))</span></div>
+            <div style="font-size:12.5px;line-height:1.9;margin-top:8px">
+                <a href="/receptions/@job.ReceptionId">پرونده پذیرش ←</a>
+                @if (job.WorkOrderId is not null) { <span> · 🔧 @job.WorkStationName · <a href="/stations">ایستگاه‌ها</a></span> }
+                @if (job.RepairEstimateId is not null) { <span> · برآورد نسخه @job.EstimateRevision</span> }
+                @if (job.SourceJobId is not null) { <span> · از کار #@job.SourceJobId منتقل شده</span> }
+                @if (job.DeferredReason is not null) { <div class="alert-err" style="margin-top:8px">دلیل موکول‌شدن: @job.DeferredReason</div> }
+            </div>
+
+            <div class="grid grid-2" style="margin-top:12px">
+                <div class="source-box"><b>برنامه‌ریزی‌شده</b><div>درآمد: @Labels.Money(job.PlannedRevenue)</div><div>هزینه: @Labels.Money(job.PlannedLaborCost + job.PlannedPartsCost)</div><div style="font-size:16px;color:var(--teal-dark)">سود: @Labels.Money(job.PlannedGrossProfit)</div></div>
+                <div class="source-box"><b>واقعی ثبت‌شده</b><div>درآمد: @Labels.Money(job.ActualRevenue)</div><div>هزینه: @Labels.Money(job.ActualLaborCost + job.ActualPartsCost)</div><div style="font-size:16px;color:var(--teal-dark)">سود: @Labels.Money(job.ActualGrossProfit)</div></div>
+            </div>
+            <p style="font-size:11.5px;color:var(--muted)">مبالغ واقعی فقط از تعداد، فروش واحد و هزینه واحد واقعی همین ردیف‌ها محاسبه می‌شود. همگام‌سازی، مصرف انبار یا فاکتور را تغییر نمی‌دهد.</p>
+            @if (job.Lines.Any(l => l.LineType == WorkshopJobLineType.Labor && l.SourceServiceId is not null && l.UnitCostPrice == 0))
+            { <div class="alert-ok" style="font-size:12px">برای خدمات واردشده از ایستگاه، «هزینه نیروی کار» را در ستون هزینه واحد برنامه‌ای/واقعی تکمیل کنید؛ مبلغ خدمت موجود فقط درآمد خدمت/فاکتور است.</div> }
+
+            @if (job.Lines.Any(l => l.SourceServiceId is not null || l.SourcePartRequestId is not null))
+            { <button class="btn-ghost" style="margin-bottom:8px" @onclick="SyncSelectedAsync">🔄 همگام‌سازی واقعی از ایستگاه/انبار</button> }
+
+            <h4>🛠️ اجرت (@job.Lines.Count(l => l.LineType == WorkshopJobLineType.Labor))</h4>
+            @if (!job.Lines.Any(l => l.LineType == WorkshopJobLineType.Labor)) { <div class="empty">ردیف اجرت نیست.</div> }
+            else
+            {
+                <div style="overflow-x:auto"><table class="table-w" style="min-width:850px"><thead><tr><th>شرح</th><th>تعداد برنامه/واقعی</th><th>فروش واحد برنامه/واقعی</th><th>هزینه واحد برنامه/واقعی</th><th>سود برنامه / واقعی</th></tr></thead><tbody>
+                @foreach (var line in job.Lines.Where(l => l.LineType == WorkshopJobLineType.Labor))
+                {
+                    <tr><td><b>@line.Title</b><div style="font-size:11px;color:var(--muted)">@line.Category @(line.SourceServiceId is not null ? "· از خدمت ایستگاه" : "")</div></td><td><input class="form-control" style="width:75px" type="number" min="1" @bind="line.Quantity" /> / <input class="form-control" style="width:75px" type="number" min="0" @bind="line.ActualQuantity" /></td><td><input class="form-control" style="width:120px" type="number" min="0" @bind="line.UnitPrice" /> / <input class="form-control" style="width:120px" type="number" min="0" @bind="line.ActualUnitPrice" /></td><td><input class="form-control" style="width:120px" type="number" min="0" @bind="line.UnitCostPrice" /> / <input class="form-control" style="width:120px" type="number" min="0" @bind="line.ActualUnitCostPrice" /></td><td><b>@Labels.Money(line.PlannedGrossProfit)</b><br /><span style="color:var(--teal-dark)">@Labels.Money(line.ActualGrossProfit)</span></td></tr>
+                }
+                </tbody></table></div>
+            }
+
+            <h4 style="margin-top:16px">📦 قطعات (@job.Lines.Count(l => l.LineType == WorkshopJobLineType.Part))</h4>
+            @if (!job.Lines.Any(l => l.LineType == WorkshopJobLineType.Part)) { <div class="empty">ردیف قطعه نیست.</div> }
+            else
+            {
+                <div style="overflow-x:auto"><table class="table-w" style="min-width:850px"><thead><tr><th>شرح</th><th>تعداد برنامه/واقعی</th><th>فروش واحد برنامه/واقعی</th><th>هزینه واحد برنامه/واقعی</th><th>سود برنامه / واقعی</th></tr></thead><tbody>
+                @foreach (var line in job.Lines.Where(l => l.LineType == WorkshopJobLineType.Part))
+                {
+                    <tr><td><b>@line.Title</b><div style="font-size:11px;color:var(--muted)">@line.Category @(line.IsPriceLocked ? "· قیمت قفل‌شده" : "") @(line.SourcePartRequestId is not null ? "· از درخواست انبار" : "")</div></td><td><input class="form-control" style="width:75px" type="number" min="1" @bind="line.Quantity" /> / <input class="form-control" style="width:75px" type="number" min="0" @bind="line.ActualQuantity" /></td><td><input class="form-control" style="width:120px" type="number" min="0" @bind="line.UnitPrice" /> / <input class="form-control" style="width:120px" type="number" min="0" @bind="line.ActualUnitPrice" /></td><td><input class="form-control" style="width:120px" type="number" min="0" @bind="line.UnitCostPrice" /> / <input class="form-control" style="width:120px" type="number" min="0" @bind="line.ActualUnitCostPrice" /></td><td><b>@Labels.Money(line.PlannedGrossProfit)</b><br /><span style="color:var(--teal-dark)">@Labels.Money(line.ActualGrossProfit)</span></td></tr>
+                }
+                </tbody></table></div>
+            }
+            <button class="btn-main" style="margin-top:10px" @onclick="UpdateSelectedAsync">💾 ذخیرهٔ قیمت‌ها و مقادیر واقعی</button>
+
+            <details style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><summary style="cursor:pointer;font-weight:800">＋ افزودن ردیف به این کار</summary>
+                <div class="grid grid-3" style="margin-top:8px"><div class="field"><label class="lbl">نوع</label><select class="form-select" @bind="_detailNewLine.LineType"><option value="@WorkshopJobLineType.Labor">اجرت</option><option value="@WorkshopJobLineType.Part">قطعه</option></select></div><div class="field"><label class="lbl">عنوان *</label><input class="form-control" @bind="_detailNewLine.Title" /></div><div class="field"><label class="lbl">کالا (اختیاری)</label><select class="form-select" value="@(_detailNewLine.PartId?.ToString() ?? "")" @onchange="SelectDetailLinePart"><option value="">— بدون کالا —</option>@foreach (var p in _parts) { <option value="@p.Id">@p.Name (@p.Code)</option> }</select></div></div>
+                <div class="grid grid-4"><div class="field"><label class="lbl">تعداد برنامه</label><input class="form-control" type="number" min="1" @bind="_detailNewLine.Quantity" /></div><div class="field"><label class="lbl">فروش برنامه</label><input class="form-control" type="number" min="0" @bind="_detailNewLine.UnitPrice" /></div><div class="field"><label class="lbl">هزینه برنامه</label><input class="form-control" type="number" min="0" @bind="_detailNewLine.UnitCostPrice" /></div><div class="field"><label class="lbl">دسته</label><input class="form-control" @bind="_detailNewLine.Category" /></div></div>
+                <button class="btn-ghost" style="margin-top:8px" @onclick="AddDetailLineAsync">افزودن ردیف</button>
+            </details>
+
+            @if (job.Status == WorkshopJobStatus.Active)
+            {
+                <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><h4>⏸️ موکول‌کردن کار</h4><input class="form-control" @bind="_deferReason" maxlength="1000" placeholder="دلیل موکول‌شدن (اختیاری)" /><button class="btn-danger-soft" style="margin-top:8px" @onclick="DeferSelectedAsync">موکول‌کردن به تعویق</button></div>
+            }
+            else
+            {
+                <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><h4>↪ انتقال کار موکول‌شده</h4><p style="font-size:12px;color:var(--muted)">یک snapshot فعال جدید برای همین پذیرش ساخته می‌شود؛ کار موکول‌شده و سابقهٔ آن حفظ می‌ماند.</p>
+                    <div class="grid grid-2"><div class="field"><label class="lbl">انتقال به کار ایستگاه (اختیاری)</label><select class="form-select" @bind="_targetWorkOrderId"><option value="0">— همان پذیرش، بدون لینک ایستگاه —</option>@foreach (var o in _targetOrders) { <option value="@o.Id">@o.WorkStationName · @Labels.WorkOrderStatus(o.Status)</option> }</select></div><div class="field"><label class="lbl">انتقال به برآورد (اختیاری)</label><select class="form-select" @bind="_targetEstimateId"><option value="0">— بدون لینک برآورد —</option>@foreach (var e in _targetEstimates) { <option value="@e.Id">نسخه @e.Revision · @e.Title</option> }</select></div></div>
+                    <input class="form-control" style="margin-top:8px" @bind="_transferNote" maxlength="1000" placeholder="یادداشت انتقال" /><button class="btn-main" style="margin-top:8px" @onclick="TransferSelectedAsync">ساخت کار فعال از این کار موکول‌شده</button>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private List<WorkshopJobDto> _jobs = new();
+    private List<DviServiceDto> _dviServices = new();
+    private WorkshopJobSummaryDto _summary = new();
+    private WorkshopJobDto? _selected;
+    private List<ReceptionSummaryDto> _receptions = new();
+    private List<PartDto> _parts = new();
+    private List<WorkOrderDto> _formOrders = new();
+    private List<RepairEstimateDto> _formEstimates = new();
+    private RepairEstimateDto? _formEstimate;
+    private WorkOrderDto? _formOrder;
+    private List<WorkOrderDto> _targetOrders = new();
+    private List<RepairEstimateDto> _targetEstimates = new();
+    private bool _showCreate;
+    private string? _error, _message, _deferReason, _transferNote;
+    private string _filterQ = "", _filterStatus = "";
+    private int _filterReception, _formReceptionId, _formWorkOrderId, _formEstimateId, _targetWorkOrderId, _targetEstimateId;
+    private string _formTitle = "", _formNote = "";
+    private List<int> _formEstimateLineIds = new(), _formServiceIds = new(), _formPartRequestIds = new();
+    private List<WorkshopJobLineInput> _formManualLines = new();
+    private WorkshopJobLineInput _newLine = NewLine(), _detailNewLine = NewLine();
+
+    private bool _selectedOutsideFilter => _selected is not null && _jobs.Count > 0 && _jobs.All(j => j.Id != _selected.Id);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _receptions = await Api.GetReceptionsAsync();
+            _parts = await Api.GetPartsAsync();
+            if (_receptions.Count > 0) _formReceptionId = _receptions[0].Id;
+            await LoadFormContextAsync();
+            await LoadJobsAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task LoadJobsAsync()
+    {
+        _error = null;
+        try
+        {
+            WorkshopJobStatus? status = _filterStatus == "Active" ? WorkshopJobStatus.Active : _filterStatus == "Deferred" ? WorkshopJobStatus.Deferred : null;
+            _jobs = await Api.GetJobsAsync(status, _filterReception > 0 ? _filterReception : null, _filterQ);
+            _dviServices = await Api.GetDviServicesAsync(receptionId: _filterReception > 0 ? _filterReception : null);
+            if (!string.IsNullOrWhiteSpace(_filterQ))
+            {
+                var term = _filterQ.Trim();
+                _dviServices = _dviServices.Where(s => s.Title.Contains(term) || s.ReceptionNumber.Contains(term) || s.PlateNumber.Contains(term)).ToList();
+            }
+            _summary = await Api.GetJobSummaryAsync();
+            if (_selected is not null) _selected = _jobs.FirstOrDefault(j => j.Id == _selected.Id) ?? _selected;
+            else _selected = _jobs.FirstOrDefault();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        _filterQ = ""; _filterStatus = ""; _filterReception = 0;
+        await LoadJobsAsync();
+    }
+
+    private async Task SelectJobAsync(int id)
+    {
+        _error = null;
+        try
+        {
+            _selected = await Api.GetJobAsync(id);
+            if (_selected is not null)
+            {
+                _targetOrders = await Api.GetWorkOrdersAsync(receptionId: _selected.ReceptionId);
+                _targetEstimates = await Api.GetEstimateHistoryAsync(_selected.ReceptionId);
+                _targetWorkOrderId = 0; _targetEstimateId = 0;
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task OnFormReceptionChanged(ChangeEventArgs e)
+    {
+        _formReceptionId = ParseInt(e.Value);
+        _formWorkOrderId = 0; _formEstimateId = 0; _formOrder = null; _formEstimate = null;
+        _formEstimateLineIds.Clear(); _formServiceIds.Clear(); _formPartRequestIds.Clear();
+        await LoadFormContextAsync();
+    }
+
+    private async Task LoadFormContextAsync()
+    {
+        if (_formReceptionId == 0) { _formOrders = new(); _formEstimates = new(); return; }
+        _formOrders = await Api.GetWorkOrdersAsync(receptionId: _formReceptionId);
+        _formEstimates = await Api.GetEstimateHistoryAsync(_formReceptionId);
+    }
+
+    private void OnFormWorkOrderChanged(ChangeEventArgs e)
+    {
+        _formWorkOrderId = ParseInt(e.Value);
+        _formOrder = _formOrders.FirstOrDefault(o => o.Id == _formWorkOrderId);
+        _formServiceIds.Clear(); _formPartRequestIds.Clear();
+    }
+
+    private void OnFormEstimateChanged(ChangeEventArgs e)
+    {
+        _formEstimateId = ParseInt(e.Value);
+        _formEstimate = _formEstimates.FirstOrDefault(x => x.Id == _formEstimateId);
+        _formEstimateLineIds.Clear();
+    }
+
+    private static void ToggleId(List<int> ids, int id, ChangeEventArgs e)
+    {
+        var selected = e.Value is bool value && value;
+        if (selected && !ids.Contains(id)) ids.Add(id);
+        if (!selected) ids.Remove(id);
+    }
+
+    private static int ParseInt(object? value) => int.TryParse(value?.ToString(), out var id) ? id : 0;
+
+    private void SelectNewLinePart(ChangeEventArgs e)
+    {
+        var id = ParseInt(e.Value);
+        _newLine.PartId = id > 0 ? id : null;
+        var part = _parts.FirstOrDefault(p => p.Id == id);
+        if (part is not null)
+        {
+            _newLine.Title = part.Name; _newLine.Category = "قطعه";
+            _newLine.UnitPrice = part.SalePrice; _newLine.UnitCostPrice = part.PurchasePrice;
+            _newLine.ActualUnitPrice = part.SalePrice; _newLine.ActualUnitCostPrice = part.PurchasePrice;
+        }
+    }
+
+    private void SelectDetailLinePart(ChangeEventArgs e)
+    {
+        var id = ParseInt(e.Value);
+        _detailNewLine.PartId = id > 0 ? id : null;
+        var part = _parts.FirstOrDefault(p => p.Id == id);
+        if (part is not null)
+        {
+            _detailNewLine.Title = part.Name; _detailNewLine.Category = "قطعه";
+            _detailNewLine.UnitPrice = part.SalePrice; _detailNewLine.UnitCostPrice = part.PurchasePrice;
+        }
+    }
+
+    private void AddManualLine()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_newLine.Title) && _newLine.PartId is null) { _error = "عنوان ردیف یا کالا را مشخص کنید."; return; }
+        if (_newLine.Quantity < 1 || _newLine.ActualQuantity < 0) { _error = "تعداد ردیف معتبر نیست."; return; }
+        _formManualLines.Add(_newLine);
+        _newLine = NewLine();
+    }
+
+    private async Task CreateJobAsync()
+    {
+        _error = _message = null;
+        if (_formReceptionId == 0) { _error = "پذیرش را انتخاب کنید."; return; }
+        if (_formEstimateLineIds.Count + _formServiceIds.Count + _formPartRequestIds.Count + _formManualLines.Count == 0)
+        { _error = "حداقل یک ردیف برآورد، خدمت، قطعه یا ردیف دستی انتخاب کنید."; return; }
+        try
+        {
+            var req = new CreateWorkshopJobRequest
+            {
+                ReceptionId = _formReceptionId, Title = _formTitle, Note = _formNote,
+                WorkOrderId = _formWorkOrderId > 0 ? _formWorkOrderId : null,
+                RepairEstimateId = _formEstimateId > 0 ? _formEstimateId : null,
+                EstimateLineIds = _formEstimateLineIds.ToList(), ServiceIds = _formServiceIds.ToList(),
+                PartRequestIds = _formPartRequestIds.ToList(), ManualLines = _formManualLines.ToList()
+            };
+            var (ok, error, job) = await Api.CreateJobAsync(req);
+            if (!ok || job is null) { _error = ErrorText(error); return; }
+            _message = $"کار #{job.Id} ساخته شد؛ موجودی و درخواست قطعه تغییر نکرد.";
+            _showCreate = false; ResetCreateForm();
+            await LoadJobsAsync();
+            await SelectJobAsync(job.Id);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void ResetCreateForm()
+    {
+        _formTitle = ""; _formNote = ""; _formWorkOrderId = 0; _formEstimateId = 0;
+        _formOrder = null; _formEstimate = null; _formEstimateLineIds.Clear(); _formServiceIds.Clear(); _formPartRequestIds.Clear();
+        _formManualLines.Clear(); _newLine = NewLine();
+    }
+
+    private async Task UpdateSelectedAsync()
+    {
+        if (_selected is null) return;
+        _error = _message = null;
+        try
+        {
+            var req = new UpdateWorkshopJobRequest
+            {
+                Title = _selected.Title, Note = _selected.Note,
+                Lines = _selected.Lines.Select(line => new WorkshopJobLineInput
+                {
+                    Id = line.Id, LineType = line.LineType, PartId = line.PartId, Category = line.Category,
+                    Title = line.Title, Quantity = line.Quantity, UnitPrice = line.UnitPrice, UnitCostPrice = line.UnitCostPrice,
+                    ActualQuantity = line.ActualQuantity, ActualUnitPrice = line.ActualUnitPrice, ActualUnitCostPrice = line.ActualUnitCostPrice
+                }).ToList()
+            };
+            var (ok, error, job) = await Api.UpdateJobAsync(_selected.Id, req);
+            if (!ok || job is null) { _error = ErrorText(error); return; }
+            _selected = job; _message = "قیمت‌ها و مقادیر واقعی ذخیره شدند.";
+            await LoadJobsAsync(); _selected = job;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task AddDetailLineAsync()
+    {
+        if (_selected is null) return;
+        _error = _message = null;
+        if (string.IsNullOrWhiteSpace(_detailNewLine.Title) && _detailNewLine.PartId is null) { _error = "عنوان ردیف یا کالا را مشخص کنید."; return; }
+        try
+        {
+            var (ok, error, job) = await Api.UpdateJobAsync(_selected.Id, new UpdateWorkshopJobRequest { NewLines = { _detailNewLine } });
+            if (!ok || job is null) { _error = ErrorText(error); return; }
+            _selected = job; _detailNewLine = NewLine(); _message = "ردیف جدید افزوده شد.";
+            await LoadJobsAsync(); _selected = job;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SyncSelectedAsync()
+    {
+        if (_selected is null) return;
+        _error = _message = null;
+        var (ok, error, job) = await Api.SyncJobActualsAsync(_selected.Id);
+        if (!ok || job is null) { _error = ErrorText(error); return; }
+        _selected = job; _message = "مقادیر واقعی از منابع پیوندخورده به‌روز شد.";
+        await LoadJobsAsync(); _selected = job;
+    }
+
+    private async Task CreateDviServiceJobAsync(int serviceId)
+    {
+        _error = _message = null;
+        try
+        {
+            var (ok, error, jobId) = await Api.CreateDviServiceJobAsync(serviceId, new DviServiceJobRequest());
+            if (!ok || jobId is null) { _error = ErrorText(error); return; }
+            _message = $"کار موکول‌شده #{jobId} از خدمت DVI ساخته شد.";
+            await LoadJobsAsync();
+            await SelectJobAsync(jobId.Value);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task DeferSelectedAsync()
+    {
+        if (_selected is null) return;
+        _error = _message = null;
+        var (ok, error, job) = await Api.DeferJobAsync(_selected.Id, _deferReason);
+        if (!ok || job is null) { _error = ErrorText(error); return; }
+        _selected = job; _deferReason = null; _message = "کار موکول شد؛ سابقه و مقادیر آن حفظ شد.";
+        await LoadJobsAsync(); _selected = job;
+    }
+
+    private async Task TransferSelectedAsync()
+    {
+        if (_selected is null) return;
+        _error = _message = null;
+        try
+        {
+            var req = new TransferWorkshopJobRequest
+            {
+                TargetWorkOrderId = _targetWorkOrderId > 0 ? _targetWorkOrderId : null,
+                TargetEstimateId = _targetEstimateId > 0 ? _targetEstimateId : null,
+                Note = _transferNote
+            };
+            var (ok, error, result) = await Api.TransferJobAsync(_selected.Id, req);
+            if (!ok || result is null) { _error = ErrorText(error); return; }
+            _message = $"کار فعال #{result.Job.Id} از کار موکول‌شده #{result.SourceJobId} ساخته شد.";
+            _transferNote = null;
+            await LoadJobsAsync(); await SelectJobAsync(result.Job.Id);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static WorkshopJobLineInput NewLine() => new() { Quantity = 1, ActualQuantity = 0, Category = "اجرت" };
+    private static string JobStatusLabel(WorkshopJobStatus status) => status == WorkshopJobStatus.Deferred ? "موکول‌شده" : "فعال";
+    private static string JobStatusCss(WorkshopJobStatus status) => status == WorkshopJobStatus.Deferred ? "badge-amber" : "badge-green";
+    private static string ErrorText(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error)) return "عملیات انجام نشد.";
+        try
+        {
+            using var doc = JsonDocument.Parse(error);
+            if (doc.RootElement.TryGetProperty("message", out var message)) return message.GetString() ?? error;
+        }
+        catch { }
+        return error;
+    }
+}

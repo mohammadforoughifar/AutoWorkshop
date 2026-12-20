@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>سمند — نمای لایو سه‌بعدی | اتوپرو</title>
+  <style>
+    :root { --ink:#172b3a; --muted:#64748b; --line:#dbe5ec; --teal:#087c78; --paper:#fff; --bg:#eef3f7; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:22px; background:var(--bg); color:var(--ink); font-family:Tahoma,Arial,sans-serif; }
+    main { max-width:1180px; margin:0 auto; background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:20px; box-shadow:0 16px 42px #172b3a12; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; margin-bottom:16px; }
+    h1 { margin:0 0 7px; font-size:25px; }
+    p { margin:0; color:var(--muted); line-height:1.8; font-size:14px; }
+    .live { display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border-radius:999px; background:#e2f7ec; color:#087443; font-weight:800; white-space:nowrap; }
+    .live::before { content:""; width:8px; height:8px; border-radius:50%; background:#16a34a; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px; }
+    button, input { font:inherit; }
+    button { border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:9px; padding:8px 12px; cursor:pointer; }
+    button:hover { border-color:var(--teal); color:var(--teal); }
+    button.active { background:var(--teal); border-color:var(--teal); color:#fff; }
+    .color-wrap { display:flex; align-items:center; gap:7px; margin-inline-start:auto; color:var(--muted); font-size:13px; }
+    input[type=color] { width:38px; height:34px; padding:2px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; }
+    .car3d-wrap { position:relative; width:100%; height:560px; overflow:hidden; border:1px solid var(--line); border-radius:13px; background:linear-gradient(145deg,#f8fafc,#e7eef4); }
+    .car3d-canvas { display:block; width:100%; height:100%; touch-action:none; }
+    .hint { position:absolute; inset-inline:12px; bottom:11px; display:flex; flex-wrap:wrap; gap:6px 14px; pointer-events:none; color:#475569; font-size:12px; }
+    .hint span { background:#ffffffd9; border:1px solid #ffffff; border-radius:7px; padding:4px 7px; }
+    .status { min-height:24px; margin-top:10px; color:var(--muted); font-size:13px; }
+    .error { color:#b91c1c; }
+    select { font:inherit; border:1px solid var(--line); border-radius:9px; padding:8px 10px; background:#fff; color:var(--ink); }
+    .real-info { margin-top:12px; padding:12px 14px; border:1px solid #fde68a; border-radius:11px; background:#fffbeb; color:#78350f; font-size:13px; line-height:1.8; }
+    .real-info a, .photos a { color:#92400e; text-decoration:underline; }
+    .photos { margin-top:10px; padding:12px 14px; border:1px solid var(--line); border-radius:11px; background:#fff; }
+    .photos summary { cursor:pointer; font-weight:800; }
+    .photo-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px; }
+    .photo-grid figure { margin:0; }
+    .photo-grid img { display:block; width:100%; height:180px; object-fit:cover; border:1px solid var(--line); border-radius:9px; }
+    .photo-grid figcaption { color:var(--muted); font-size:12px; line-height:1.8; padding-top:5px; }
+    @media (max-width:700px) { body { padding:10px; } main { padding:13px; } h1 { font-size:21px; } .car3d-wrap { height:430px; } .color-wrap { margin-inline-start:0; width:100%; } .photo-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>🚗 سمند — نمای لایو سه‌بعدی</h1>
+      <p>دو گزینهٔ جدا: نمای procedural برای ویرایش و مدل واقعی <b>Samand X7</b> برای مقایسهٔ بصری. با موس یا لمس بچرخانید و زوم کنید.</p>
+    </div>
+    <span class="live">لایو</span>
+  </header>
+
+  <div class="toolbar">
+    <button type="button" data-view="iso">🔄 سه‌بعدی</button>
+    <button type="button" data-view="front">جلو</button>
+    <button type="button" data-view="rear">عقب</button>
+    <button type="button" data-view="right">راست</button>
+    <button type="button" data-view="left">چپ</button>
+    <button type="button" data-view="top">بالا</button>
+    <button type="button" id="rotate">⏸ توقف چرخش</button>
+    <button type="button" id="fullscreen">⛶ تمام‌صفحه</button>
+    <label class="color-wrap">منبع نما
+      <select id="source" aria-label="منبع نمای سه‌بعدی">
+        <option value="procedural">procedural — برای ویرایش</option>
+        <option value="real">مدل واقعی Samand X7 — مرجع بصری</option>
+      </select>
+    </label>
+    <label class="color-wrap">رنگ بدنه <input id="paint" type="color" value="#c4c9ce" /></label>
+  </div>
+
+  <div class="car3d-wrap">
+    <canvas id="samand-canvas" class="car3d-canvas" aria-label="نمای سه‌بعدی تعاملی خودروی سمند"></canvas>
+    <div class="hint">
+      <span>🖱️ درگ = چرخش</span>
+      <span>👆 لمس = چرخش</span>
+      <span>🔍 اسکرول/پینچ = زوم</span>
+    </div>
+  </div>
+  <div id="status" class="status">در حال آماده‌سازی نمای سه‌بعدی…</div>
+  <div id="real-info" class="real-info" hidden>
+    <b>📷 مدل واقعی IKCO Samand X7 — فقط مرجع بصری</b><br />
+    این مدل X7 است و با سمند پایه یا خودروی ثبت‌شده یکسان فرض نمی‌شود. ثبت نقطهٔ آسیب روی آن انجام نمی‌شود.
+    <div>سازنده: <a href="https://sketchfab.com/mpgs.studio" target="_blank" rel="noopener noreferrer">Mpgs.studio3DModels (MPGS.STUDIOS)</a> ·
+      منبع: <a href="https://sketchfab.com/3d-models/ikco-samand-x7-free-iranian-car-ab580f4bc3c9404d8634bed918d40831" target="_blank" rel="noopener noreferrer">Sketchfab</a> ·
+      مجوز: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> ·
+      <a href="/models/cars/samand-x7-THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener noreferrer">اطلاعیهٔ سازنده</a></div>
+    <div>تغییرات در این برنامه: چرخش برای هم‌راستایی نماها، مقیاس‌بندی و مرکز‌بندی؛ فایل GLB اصلی تغییر داده نشده است.</div>
+  </div>
+  <details id="photos" class="photos" hidden>
+    <summary>📷 عکس‌های واقعی مرجع سمند — برای شناسایی بصری</summary>
+    <p>این عکس‌ها مرجع بصری‌اند و با مدل Samand X7 یکسان فرض نمی‌شوند. فایل‌های اصلی بدون تغییر کپی شده‌اند؛ برای استفاده مجدد، شرایط مجوز هر عکس را رعایت کنید.</p>
+    <div class="photo-grid">
+      <figure><img src="/images/cars/samand-reference-front.jpg" alt="عکس واقعی سمند LX از نمای جلو و کنار" /><figcaption><b>سمند LX، نمای جلو و کنار</b><br />عکس: <a href="https://commons.wikimedia.org/wiki/File:Samand_LX_31.jpg" target="_blank" rel="noopener noreferrer">Meysam / Wikimedia Commons</a><br /><a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></figcaption></figure>
+      <figure><img src="/images/cars/samand-reference-rear.jpg" alt="عکس واقعی سمند سفید از نمای عقب و کنار" /><figcaption><b>سمند سفید، نمای عقب و کنار</b><br />عکس: <a href="https://commons.wikimedia.org/wiki/File:White_IKCO_Samand.jpg" target="_blank" rel="noopener noreferrer">Kamyar Adl / Wikimedia Commons</a><br /><a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener noreferrer">CC BY 2.0</a></figcaption></figure>
+    </div>
+  </details>
+</main>
+
+<script type="module">
+  import { initCar3D, setCarView, setAutoRotate, setPaintColor, fullscreenCar3D, setCarSource } from '/js/car3d.js?v=8';
+
+  const canvasId = 'samand-canvas';
+  const status = document.getElementById('status');
+  const noop = { invokeMethodAsync: async () => {} };
+
+  try {
+    await initCar3D(canvasId, noop, true, 'samand', '#c4c9ce');
+    status.textContent = 'آماده — مدل سمند بارگذاری شد؛ برای چرخش روی خودرو بکشید.';
+  } catch (error) {
+    status.classList.add('error');
+    status.textContent = 'بارگذاری نمای سه‌بعدی ناموفق بود: ' + error.message;
+  }
+
+  const sourceSelect = document.getElementById('source');
+  const realInfo = document.getElementById('real-info');
+  const photos = document.getElementById('photos');
+  const paint = document.getElementById('paint');
+  let sourceRequest = 0;
+  const updateReferencePanels = () => {
+    const isReal = sourceSelect.value === 'real';
+    realInfo.hidden = !isReal;
+    photos.hidden = !isReal;
+    paint.disabled = isReal;
+  };
+  sourceSelect.addEventListener('change', async () => {
+    const request = ++sourceRequest;
+    const selected = sourceSelect.value;
+    updateReferencePanels();
+    status.classList.remove('error');
+    status.textContent = selected === 'real' ? 'در حال بارگذاری مدل واقعی Samand X7 (حدود ۳۲ مگابایت)…' : 'بازگشت به نمای procedural…';
+    try {
+      await setCarSource(canvasId, selected);
+      if (request !== sourceRequest) return;
+      status.textContent = selected === 'real'
+        ? 'مدل واقعی Samand X7 آماده است؛ برای مقایسه بچرخانید. ثبت آسیب روی این نما غیرفعال است.'
+        : 'نمای procedural آماده است؛ برای ثبت آسیب از همین نما استفاده کنید.';
+    } catch (error) {
+      if (request !== sourceRequest) return;
+      sourceSelect.value = 'procedural';
+      updateReferencePanels();
+      status.classList.add('error');
+      status.textContent = 'بارگذاری مدل واقعی ناموفق بود؛ نمای procedural فعال ماند: ' + error.message;
+    }
+  });
+  updateReferencePanels();
+
+  document.querySelectorAll('[data-view]').forEach(button => {
+    button.addEventListener('click', () => setCarView(canvasId, button.dataset.view));
+  });
+
+  let rotating = true;
+  const rotateButton = document.getElementById('rotate');
+  rotateButton.addEventListener('click', () => {
+    rotating = !rotating;
+    setAutoRotate(canvasId, rotating);
+    rotateButton.textContent = rotating ? '⏸ توقف چرخش' : '▶ چرخش خودکار';
+    rotateButton.classList.toggle('active', rotating);
+  });
+  rotateButton.classList.add('active');
+
+  document.getElementById('fullscreen').addEventListener('click', () => fullscreenCar3D(canvasId));
+  document.getElementById('paint').addEventListener('input', event => setPaintColor(canvasId, event.target.value));
+</script>
+</body>
+</html>

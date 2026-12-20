@@ -1,0 +1,131 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using AutoWorkshop.Domain;
+
+namespace AutoWorkshop.Tests;
+
+public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactory>
+{
+    private readonly HttpClient _api = factory.CreateApiClient();
+
+    [Fact]
+    public async Task HealthIsOk() => Assert.Equal(HttpStatusCode.OK, (await _api.GetAsync("/api/health")).StatusCode);
+
+    [Fact]
+    public async Task ApiKeyIsRequired()
+    {
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/receptions")).StatusCode);
+    }
+
+    [Fact]
+    public async Task InvalidPlateIsRejected()
+    {
+        var res = await _api.PostAsJsonAsync("/api/receptions", new CreateReceptionRequest
+        { PlateNumber = "NOT-A-PLATE", Brand = "x", Model = "y", OwnerFullName = "t", OwnerMobile = "0912" });
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReceptionWithMarkerRoundTrips()
+    {
+        var create = await _api.PostAsJsonAsync("/api/receptions", new CreateReceptionRequest
+        {
+            PlateNumber = "12 ب 111-22", Brand = "پژو", Model = "207",
+            OwnerFullName = "تست یکپارچه", OwnerMobile = "09120001122", MileageKm = 10, FuelLevelPercent = 50,
+            DamageMarkers = { new DamageMarkerInput { X = 1.1, Y = 0.8, Z = 0.4, BodyPart = "کاپوت", ViewName = "جلو", DamageType = DamageType.Dent, Severity = DamageSeverity.High } }
+        });
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var id = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var detail = await _api.GetFromJsonAsync<ReceptionDetailDto>($"/api/receptions/{id}");
+        Assert.NotNull(detail);
+        var marker = Assert.Single(detail!.DamageMarkers);
+        Assert.Equal("کاپوت", marker.BodyPart);
+        Assert.Equal(1.1, marker.X);
+    }
+
+    [Fact]
+    public async Task FullFlow_StationWarehouseQcInvoice_AndAudit()
+    {
+        // پذیرش تازه
+        var create = await _api.PostAsJsonAsync("/api/receptions", new CreateReceptionRequest
+        {
+            PlateNumber = "99 س 999-11", Brand = "پژو", Model = "405",
+            OwnerFullName = "جریان کامل", OwnerMobile = "09129999999", MileageKm = 20, FuelLevelPercent = 60
+        });
+        var receptionId = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        // ایستگاه مکانیکی
+        var stations = await _api.GetFromJsonAsync<List<WorkStationDto>>("/api/workstations");
+        var mechanic = stations!.Single(s => s.Name == "مکانیکی");
+        var woRes = await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/workorders",
+            new AssignWorkOrderRequest { WorkStationId = mechanic.Id });
+        var workOrderId = (await woRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Received })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await _api.PostAsJsonAsync($"/api/workorders/{workOrderId}/services",
+            new AddServiceRequest { ServiceTitle = "خدمت تست", LaborCost = 500_000, DurationMinutes = 30 })).StatusCode);
+
+        // انبار: درخواست ۲ لنت، تأیید، تحویل، مصرف
+        var summaryBefore = await _api.GetFromJsonAsync<PartRequestSummaryDto>("/api/partrequests/summary");
+        Assert.NotNull(summaryBefore);
+        var parts = await _api.GetFromJsonAsync<List<PartDto>>("/api/parts");
+        var pad = parts!.Single(p => p.Code == "P-1001");
+        var prRes = await _api.PostAsJsonAsync($"/api/workorders/{workOrderId}/partrequests",
+            new CreatePartRequestInput { PartId = pad.Id, Quantity = 2 });
+        var partRequestId = (await prRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var summaryAfterCreate = await _api.GetFromJsonAsync<PartRequestSummaryDto>("/api/partrequests/summary");
+        Assert.NotNull(summaryAfterCreate);
+        Assert.Equal(summaryBefore!.Total + 1, summaryAfterCreate.Total);
+        Assert.Equal(summaryBefore.Pending + 1, summaryAfterCreate.Pending);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/partrequests/{partRequestId}/decision",
+            new WarehouseDecisionRequest { Approve = true })).StatusCode);
+        var summaryAfterDecision = await _api.GetFromJsonAsync<PartRequestSummaryDto>("/api/partrequests/summary");
+        Assert.NotNull(summaryAfterDecision);
+        Assert.Equal(summaryAfterCreate.Pending - 1, summaryAfterDecision.Pending);
+        Assert.Equal(summaryAfterCreate.Approved + 1, summaryAfterDecision.Approved);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsync($"/api/partrequests/{partRequestId}/deliver", null)).StatusCode);
+        var summaryAfterDelivery = await _api.GetFromJsonAsync<PartRequestSummaryDto>("/api/partrequests/summary");
+        Assert.NotNull(summaryAfterDelivery);
+        Assert.Equal(summaryAfterDecision.Approved - 1, summaryAfterDelivery.Approved);
+        Assert.Equal(summaryAfterDecision.Total, summaryAfterDelivery.Total);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PostAsJsonAsync($"/api/partrequests/{partRequestId}/consume",
+            new QuantityRequest { Quantity = 2 })).StatusCode);
+
+        // اتمام کار -> صف QC و فاکتور قبل از QC ممنوع
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Done })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/invoice",
+            new CreateInvoiceRequest())).StatusCode);
+
+        // QC و فاکتور: 500,000 + 2*1,850,000 = 4,200,000 با مالیات ۱۰٪ = 4,620,000
+        Assert.Equal(HttpStatusCode.Created, (await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/qc",
+            new SubmitQcRequest { InspectorName = "تست", Approved = true, Checklist = new() { ["تست رانندگی"] = true } })).StatusCode);
+        var invoiceRes = await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/invoice",
+            new CreateInvoiceRequest { Discount = 0, TaxPercent = 10 });
+        Assert.Equal(HttpStatusCode.Created, invoiceRes.StatusCode);
+        var invoice = await invoiceRes.Content.ReadFromJsonAsync<InvoiceDto>();
+        Assert.Equal(4_620_000, invoice!.GrandTotal);
+
+        // رویدادها ثبت شده‌اند
+        var logs = await _api.GetFromJsonAsync<List<AuditLogDto>>("/api/audit-logs?take=100");
+        Assert.Contains(logs!, a => a.Action == "صدور فاکتور" && a.Success);
+        Assert.Contains(logs!, a => a.Action == "ثبت پذیرش جدید" && a.EntityId == receptionId.ToString());
+    }
+
+    [Fact]
+    public async Task LoginWrongThenRight_AndBothAudited()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest { Username = "admin", Password = "wrong" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest { Username = "admin", Password = "Admin@123" })).StatusCode);
+
+        var logs = await _api.GetFromJsonAsync<List<AuditLogDto>>("/api/audit-logs?username=admin");
+        Assert.Contains(logs!, a => a.Action == "ورود موفق به سیستم" && a.Success);
+        Assert.Contains(logs!, a => a.Action == "تلاش ناموفق برای ورود" && !a.Success);
+    }
+}

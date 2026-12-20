@@ -1,0 +1,15 @@
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<button type="button" class="btn-ghost" @onclick="GoBackAsync">↩ @Text</button>
+
+@code {
+    [Parameter] public string Text { get; set; } = "برگشت به صفحه قبل";
+    [Parameter] public string Fallback { get; set; } = "/receptions";
+
+    private async Task GoBackAsync()
+    {
+        try { await JS.InvokeVoidAsync("history.back"); }
+        catch { Nav.NavigateTo(Fallback); }
+    }
+}

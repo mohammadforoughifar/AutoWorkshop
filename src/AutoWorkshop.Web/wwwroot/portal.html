@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portal مشتری | اتوپرو</title>
+  <style>
+    :root{--ink:#17324f;--muted:#68788c;--line:#dfe7ef;--paper:#fff;--bg:#f3f6fa;--teal:#087c78;--teal2:#0d9488;--blue:#e7f2ff;--amber:#fff3d6;--green:#e2f7ec;--red:#ffe7e7;--shadow:0 14px 40px rgba(23,50,79,.08)}
+    *{box-sizing:border-box} [hidden]{display:none!important} html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:Tahoma,Vazirmatn,"Segoe UI",sans-serif} body{line-height:1.75} button,input,select,textarea{font:inherit} button{cursor:pointer} button:disabled{cursor:wait;opacity:.6} a{color:var(--teal)}
+    .login-shell{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr);gap:32px;align-items:center;max-width:1180px;margin:auto;padding:44px 24px}.login-card,.portal-card{background:var(--paper);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}.login-card{padding:34px}.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:21px}.brand-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#0d9488,#17324f);color:#fff;font-size:23px}.eyebrow{color:var(--teal);font-size:12px;font-weight:800;letter-spacing:.2px;margin-top:28px}.login-card h1{font-size:27px;line-height:1.5;margin:7px 0 8px}.login-card p{color:var(--muted);font-size:14px;margin:0 0 22px}.login-side{padding:20px 10px}.login-side h2{font-size:23px;margin:0 0 12px}.login-side>p{color:var(--muted);font-size:14px}.feature-list{display:grid;gap:12px;margin-top:24px}.feature{display:flex;gap:11px;align-items:flex-start;background:#ffffffa8;border:1px solid var(--line);border-radius:14px;padding:13px}.feature span:first-child{font-size:21px}.feature b{display:block;font-size:14px}.feature small{color:var(--muted);font-size:12px}.field{display:grid;gap:6px;margin:13px 0}.field label,.lbl{font-size:12px;font-weight:700;color:#40556d}.control{width:100%;border:1px solid #cfdbe7;border-radius:10px;background:#fff;color:var(--ink);padding:11px 12px;outline:none;transition:.2s}.control:focus{border-color:var(--teal2);box-shadow:0 0 0 3px #0d948817}.control::placeholder{color:#9aa8b7}.btn{border:0;border-radius:10px;padding:10px 16px;font-weight:800;font-size:13px;transition:.2s}.btn-primary{background:var(--teal);color:#fff;box-shadow:0 5px 14px #087c7825}.btn-primary:hover{background:#066b68}.btn-secondary{background:#e8f5f3;color:var(--teal);border:1px solid #c8e8e3}.btn-light{background:#f3f6fa;color:#40556d;border:1px solid var(--line)}.btn-danger{background:var(--red);color:#a33838;border:1px solid #f4cccc}.btn-small{padding:7px 11px;font-size:11px}.form-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.otp-box{margin-top:17px;padding:15px;border-radius:13px;background:#f5faf9;border:1px solid #d5eee9}.otp-box .control{max-width:190px;text-align:center;letter-spacing:5px;font-size:20px;font-weight:800}.message{padding:11px 13px;border-radius:10px;margin:13px 0;font-size:13px;line-height:1.8}.message.error{background:var(--red);color:#9b3434;border:1px solid #f3cccc}.message.success{background:var(--green);color:#17734c;border:1px solid #c7ebda}.message.info{background:var(--blue);color:#275b8c;border:1px solid #d1e5f7}.security-note{font-size:11px;color:#7a8999;margin-top:20px;line-height:1.9}.debug-code{direction:ltr;text-align:right;font-weight:800;letter-spacing:2px}
+    .portal-header{background:linear-gradient(120deg,#17324f,#0b6f70);color:#fff;padding:19px 28px;display:flex;align-items:center;justify-content:space-between;gap:15px}.portal-header .brand{color:#fff}.portal-header .brand-icon{background:#ffffff20}.header-user{text-align:left;font-size:12px;color:#d7e7ee}.header-user b{display:block;color:#fff;font-size:14px}.header-actions{display:flex;gap:8px;align-items:center}.portal-header .btn-light{background:#ffffff15;color:#fff;border-color:#ffffff35}.portal-nav{display:flex;gap:5px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);padding:9px 25px;position:sticky;top:0;z-index:5}.portal-nav button{white-space:nowrap;border:0;background:transparent;color:var(--muted);padding:9px 13px;border-radius:9px;font-size:12px;font-weight:700}.portal-nav button.active{background:#e5f5f2;color:var(--teal)}.portal-main{max-width:1240px;margin:auto;padding:25px}.page-title{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:18px}.page-title h1{font-size:23px;margin:0 0 4px}.page-title p{color:var(--muted);font-size:13px;margin:0}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:18px}.stat{background:#fff;border:1px solid var(--line);border-radius:15px;padding:16px;display:flex;gap:11px;align-items:center;min-width:0}.stat-icon{display:grid;place-items:center;width:39px;height:39px;flex:0 0 auto;border-radius:12px;background:#e9f5f3;font-size:20px}.stat b{display:block;font-size:20px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stat small{color:var(--muted);font-size:11px}.portal-card{padding:19px;margin-bottom:17px}.card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:13px}.card-head h2,.card-head h3{font-size:16px;margin:0}.card-head small{color:var(--muted);font-size:11px}.muted{color:var(--muted)}.tiny{font-size:11px}.empty{padding:25px 12px;text-align:center;color:var(--muted);font-size:13px;background:#f8fafc;border:1px dashed var(--line);border-radius:12px}.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.vehicle-card{border:1px solid var(--line);border-radius:14px;padding:15px;background:linear-gradient(145deg,#fff,#f8fbfd);min-width:0}.vehicle-card h3{font-size:16px;margin:7px 0 3px}.plate{display:inline-block;direction:ltr;background:#eaf0f6;border:1px solid #d4e0eb;border-radius:7px;padding:3px 8px;font-size:12px;font-weight:800;color:#314b67}.meta{color:var(--muted);font-size:12px}.badge{display:inline-block;border-radius:30px;padding:4px 9px;font-size:10px;font-weight:800;white-space:nowrap}.badge-green{background:var(--green);color:#17734c}.badge-amber{background:var(--amber);color:#966315}.badge-red{background:var(--red);color:#a33838}.badge-sky{background:var(--blue);color:#275b8c}.badge-violet{background:#f0e9ff;color:#6b46a1}.badge-slate{background:#edf1f5;color:#5c6d7e}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:11px}.table-w{width:100%;border-collapse:collapse;min-width:520px;font-size:12px}.table-w th{background:#f5f8fb;color:#53697f;text-align:right;padding:10px;font-weight:800}.table-w td{padding:10px;border-top:1px solid #edf1f5;vertical-align:top}.table-w tr:hover td{background:#fbfdfe}.money{font-weight:800;color:#075f5c;white-space:nowrap}.total-box{margin-top:13px;margin-right:auto;max-width:340px;background:#f5faf9;border-radius:11px;padding:12px;font-size:12px;line-height:2}.total-box .grand{font-size:17px;color:var(--teal);border-top:1px solid var(--line);padding-top:6px;margin-top:5px}.record{border:1px solid var(--line);border-radius:13px;margin-bottom:11px;overflow:hidden}.record summary{cursor:pointer;padding:13px 15px;background:#f8fafc;list-style:none}.record summary::-webkit-details-marker{display:none}.record summary::after{content:'⌄';float:left;color:var(--muted)}.record[open] summary::after{content:'⌃'}.record-body{padding:14px;border-top:1px solid var(--line)}.record-title{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.work-item,.estimate-item,.invoice-item{border:1px solid var(--line);border-radius:12px;padding:13px;margin:10px 0}.work-item h4,.estimate-item h4,.invoice-item h4{margin:0 0 5px;font-size:13px}.service-line{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed #edf1f5;font-size:12px}.service-line:last-child{border-bottom:0}.booking-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);gap:16px}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.day-card{border:1px solid var(--line);border-radius:11px;padding:9px;background:#fbfdff;min-width:0}.day-card h4{text-align:center;font-size:11px;margin:0 0 8px;min-height:38px}.day-card h4 span{display:block;color:var(--muted);font-size:10px;font-weight:400}.slot{display:block;width:100%;border:1px solid #c9e6df;background:#effaf7;color:#08706b;border-radius:7px;padding:6px 3px;margin:5px 0;font-size:11px;font-weight:800}.slot:hover,.slot.selected{background:var(--teal);color:#fff;border-color:var(--teal)}.no-slots{text-align:center;color:#a0adba;font-size:10px;padding:8px 0}.selected-slot{padding:10px;background:#e9f5f3;border-radius:9px;color:var(--teal);font-size:12px;font-weight:800;margin:10px 0}.appointment{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--line);border-radius:11px;padding:12px;margin:9px 0}.appointment-info{min-width:0}.appointment-info b{font-size:13px}.appointment-info div{font-size:11px;color:var(--muted)}.appointment-actions{display:flex;gap:6px;flex-wrap:wrap}.notice{border-right:4px solid var(--teal2);background:#f0faf8;padding:11px 13px;border-radius:8px;color:#276b67;font-size:12px;margin-bottom:14px}.footer-note{text-align:center;color:#8996a5;font-size:11px;padding:5px 0 20px}
+    @media(max-width:1000px){.login-shell{grid-template-columns:1fr;max-width:650px}.login-side{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.booking-layout{grid-template-columns:1fr}}
+    @media(max-width:650px){.login-shell{padding:20px 13px}.login-card{padding:23px 18px}.login-card h1{font-size:23px}.portal-header{padding:14px 16px;flex-wrap:wrap}.header-user{order:3;width:100%;text-align:right}.portal-main{padding:16px 12px}.portal-nav{padding:7px 10px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{padding:11px;gap:7px}.stat-icon{width:31px;height:31px;font-size:16px}.stat b{font-size:16px}.grid-2,.grid-3{grid-template-columns:1fr}.calendar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.portal-card{padding:14px}.page-title{display:block}.page-title .btn{margin-top:10px}.appointment{align-items:flex-start;flex-direction:column}.total-box{max-width:none}.portal-header .brand{font-size:17px}}
+  </style>
+</head>
+<body>
+<section id="loginView" class="login-shell">
+  <div class="login-card">
+    <div class="brand"><span class="brand-icon">🔧</span><span>اتو‌پرو</span></div>
+    <div class="eyebrow">Portal اختصاصی مشتری</div>
+    <h1>ورود امن به حساب شما</h1>
+    <p>برای دیدن خودروها، سوابق تعمیر، برآوردها و فاکتورها و ثبت نوبت آنلاین، شمارهٔ همراه ثبت‌شده در پذیرش را وارد کنید.</p>
+    <form id="otpForm" onsubmit="return false">
+      <div class="field"><label for="mobile">شمارهٔ همراه ثبت‌شده</label><input id="mobile" class="control" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="۰۹۱۲۳۴۵۶۷۸۹" required></div>
+      <button id="sendOtpBtn" class="btn btn-primary" type="button">دریافت کد یک‌بارمصرف</button>
+      <div id="otpStep" class="otp-box" hidden>
+        <div class="field"><label for="otpCode">کد ۶ رقمی پیامک‌شده</label><input id="otpCode" class="control" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------"></div>
+        <div class="form-row"><button id="verifyOtpBtn" class="btn btn-primary" type="button">تأیید و ورود</button><button id="resendOtpBtn" class="btn btn-light" type="button">ارسال دوباره</button></div>
+      </div>
+    </form>
+    <div id="loginMessage" class="message" hidden></div>
+    <div class="security-note">کد ورود کوتاه‌مدت است و فقط به همان شمارهٔ ثبت‌شده ارسال می‌شود. جلسه با کوکی امن HttpOnly نگهداری می‌شود؛ توکن ورود در صفحه قابل مشاهده نیست.</div>
+  </div>
+  <aside class="login-side">
+    <h2>همهٔ اطلاعات خودرو،<br>در یک جا</h2><p class="muted">Portal مشتری اتوپرو، ادامهٔ پروندهٔ تعمیر را بدون مراجعهٔ حضوری در اختیار شما می‌گذارد.</p>
+    <div class="feature-list">
+      <div class="feature"><span>🚗</span><div><b>خودروها و سوابق</b><small>پذیرش‌ها، خدمات انجام‌شده و کنترل کیفیت</small></div></div>
+      <div class="feature"><span>🧾</span><div><b>برآورد و فاکتور</b><small>جزئیات هزینه و وضعیت پرداخت</small></div></div>
+      <div class="feature"><span>📅</span><div><b>رزرو آنلاین</b><small>تقویم واقعی و بازه‌های آزاد تعمیرگاه</small></div></div>
+    </div>
+  </aside>
+</section>
+
+<section id="dashboardView" hidden>
+  <header class="portal-header">
+    <div class="brand"><span class="brand-icon">🔧</span><span>Portal مشتری · اتوپرو</span></div>
+    <div class="header-actions"><div id="headerUser" class="header-user"></div><button id="logoutBtn" class="btn btn-light btn-small" type="button">خروج ⏻</button></div>
+  </header>
+  <nav class="portal-nav" aria-label="بخش‌های Portal">
+    <button type="button" data-tab="overview" class="active">🏠 نمای کلی</button><button type="button" data-tab="vehicles">🚗 خودروهای من</button><button type="button" data-tab="history">🛠️ سوابق و کارهای جاری</button><button type="button" data-tab="estimates">🧾 برآوردها</button><button type="button" data-tab="invoices">💳 فاکتورها</button><button type="button" data-tab="booking">📅 نوبت و رزرو آنلاین</button>
+  </nav>
+  <main class="portal-main">
+    <div id="pageMessage" class="message" hidden></div>
+    <section id="tab-overview" class="tab-panel"><div class="page-title"><div><h1>نمای کلی حساب مشتری</h1><p>وضعیت خودروها، کارهای جاری و نوبت‌های شما در یک نگاه.</p></div><button class="btn btn-primary" type="button" data-go-booking>＋ ثبت نوبت جدید</button></div><div id="overviewContent"></div></section>
+    <section id="tab-vehicles" class="tab-panel" hidden><div class="page-title"><div><h1>خودروهای من</h1><p>اطلاعات خودرو و آخرین کیلومتر ثبت‌شده در پذیرش.</p></div></div><div id="vehiclesContent"></div></section>
+    <section id="tab-history" class="tab-panel" hidden><div class="page-title"><div><h1>سوابق و کارهای جاری</h1><p>جزئیات پذیرش، خدمات ایستگاه‌ها، آسیب‌های ثبت‌شده و نتیجهٔ کنترل کیفیت.</p></div></div><div id="historyContent"></div></section>
+    <section id="tab-estimates" class="tab-panel" hidden><div class="page-title"><div><h1>برآوردهای تعمیر</h1><p>نسخه‌های ارسال‌شده و وضعیت پاسخ شما به هر برآورد.</p></div></div><div id="estimatesContent"></div></section>
+    <section id="tab-invoices" class="tab-panel" hidden><div class="page-title"><div><h1>فاکتورها</h1><p>ریز اقلام، مبلغ نهایی و وضعیت پرداخت هر فاکتور.</p></div></div><div id="invoicesContent"></div></section>
+    <section id="tab-booking" class="tab-panel" hidden>
+      <div class="page-title"><div><h1>نوبت و رزرو آنلاین</h1><p>روز و بازهٔ آزاد را انتخاب کنید؛ ثبت نوبت بلافاصله در تقویم تعمیرگاه ثبت می‌شود.</p></div></div>
+      <div id="bookingMessage"></div>
+      <div class="booking-layout">
+        <div class="portal-card"><div class="card-head"><h2>📅 تقویم بازه‌های آزاد</h2><small>هفت روز آینده · زمان تهران</small></div><div id="calendar" class="calendar-grid"></div></div>
+        <form id="bookingForm" class="portal-card"><div class="card-head"><h2>اطلاعات نوبت</h2></div>
+          <div class="field"><label for="bookingVehicle">خودرو *</label><select id="bookingVehicle" class="control" required></select></div>
+          <div class="field"><label for="bookingTitle">عنوان خدمت</label><input id="bookingTitle" class="control" maxlength="200" value="نوبت سرویس" required></div>
+          <div class="field"><label for="bookingNote">توضیح برای تعمیرگاه</label><textarea id="bookingNote" class="control" rows="3" maxlength="1000" placeholder="مثلاً صدای غیرعادی هنگام ترمز"></textarea></div>
+          <div id="selectedSlot" class="selected-slot" hidden></div>
+          <button id="bookBtn" class="btn btn-primary" type="submit">ثبت درخواست نوبت</button>
+          <p class="tiny muted">نوبت جدید «در انتظار تأیید» ثبت می‌شود و پس از تأیید مسئول پذیرش قطعی می‌شود.</p>
+        </form>
+      </div>
+      <div class="portal-card" style="margin-top:17px"><div class="card-head"><h2>نوبت‌های من</h2></div><div id="appointmentsList"></div></div>
+    </section>
+    <div class="footer-note">این Portal فقط برای مشتریانی است که در پذیرش تعمیرگاه ثبت شده‌اند. برای تغییر شماره یا مالکیت خودرو با تعمیرگاه تماس بگیرید.</div>
+  </main>
+</section>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const state = { overview:null, mobile:'', selectedSlot:null, activeTab:'overview' };
+  const receptionStatuses={0:'پذیرش‌شده',1:'در حال تعمیر',2:'کنترل کیفیت',3:'آماده تحویل',4:'تحویل‌شده',5:'لغوشده',6:'در انتظار قطعه',7:'ترخیص موقت'};
+  const workStatuses={0:'در انتظار دریافت',1:'دریافت‌شده',2:'در حال انجام',3:'تمام‌شده',4:'برگشت‌خورده'};
+  const estimateStatuses={0:'پیش‌نویس',1:'در انتظار پاسخ',2:'تأیید شده',3:'رد شده',4:'منقضی شده'};
+  const appointmentStatuses={0:'در انتظار تأیید',1:'تأیید شده',2:'لغوشده',3:'انجام‌شده'};
+  const damageTypes={0:'خط‌وخش',1:'فرورفتگی',2:'آسیب رنگ',3:'ترک',4:'شکستگی',5:'زنگ‌زدگی',6:'سایر'};
+  const severities={0:'کم',1:'متوسط',2:'زیاد',3:'بحرانی'};
+  const qcResults={0:'در انتظار',1:'قبول QC',2:'رد QC'};
+  const lineTypes={0:'خدمت',1:'قطعه'};
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money = value => new Intl.NumberFormat('fa-IR').format(Number(value || 0)) + ' تومان';
+  const faNumber = value => new Intl.NumberFormat('fa-IR').format(Number(value || 0));
+  const asDate = value => { if(typeof value==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value)) value+='Z'; const d=new Date(value); return Number.isNaN(d.getTime()) ? null : d; };
+  const dateTime = value => { const d=asDate(value); return d ? new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(d) : '—'; };
+  const timeOnly = value => { const d=asDate(value); return d ? new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hour12:false}).format(d) : '—'; };
+  const dayKey = value => { const d=asDate(value); if(!d)return ''; const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d); const get=t=>p.find(x=>x.type===t)?.value||''; return `${get('year')}-${get('month')}-${get('day')}`; };
+  const addDays = (key,n) => { const d=new Date(key+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+  const dayTitle = key => new Intl.DateTimeFormat('fa-IR',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'}).format(new Date(key+'T12:00:00Z'));
+  const badge = (text,type='slate') => `<span class="badge badge-${type}">${esc(text)}</span>`;
+  const receptionBadge = status => badge(receptionStatuses[status]||'—', status===3||status===4?'green':status===5?'red':status===2?'violet':status===1||status===6||status===7?'amber':'sky');
+  const appointmentBadge = status => badge(appointmentStatuses[status]||'—',status===1?'green':status===2?'red':status===3?'slate':'amber');
+  const message = (id,text,type='info') => { const el=$(id); el.textContent=text; el.className=`message ${type}`; el.hidden=!text; };
+  const pageMessage = (text,type='info') => message('pageMessage',text,type);
+  const empty = text => `<div class="empty">${esc(text)}</div>`;
+  const clearDebugCode = () => { const old=$('debugCode'); if(old) old.remove(); };
+
+  async function request(path, options={}) {
+    const response=await fetch(path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
+    const text=await response.text(); let data={}; try{data=text?JSON.parse(text):{};}catch{data={message:text||'پاسخ سرویس نامعتبر است.'};}
+    if(!response.ok){ const error=new Error(data.message||`خطای سرویس (${response.status})`); error.status=response.status; throw error; }
+    return data;
+  }
+  function showLogin() {
+    $('dashboardView').hidden=true; $('loginView').hidden=false; $('otpStep').hidden=true; $('otpCode').value='';
+    $('mobile').value=''; state.mobile=''; state.selectedSlot=null; clearDebugCode();
+  }
+  function showDashboard() { $('loginView').hidden=true; $('dashboardView').hidden=false; clearDebugCode(); }
+  async function sendOtp() {
+    const mobile=$('mobile').value.trim(); if(!mobile){message('loginMessage','شمارهٔ همراه را وارد کنید.','error');return;}
+    state.mobile=mobile; clearDebugCode(); $('sendOtpBtn').disabled=true; message('loginMessage','در حال ارسال کد…','info');
+    try { const data=await request('/portal-api/otp/send',{method:'POST',body:JSON.stringify({mobile})});
+      if(!data.sent){message('loginMessage','اگر این شماره در پذیرش ثبت شده باشد، کد ارسال می‌شود. شماره را بررسی کنید یا با تعمیرگاه تماس بگیرید.','info');$('otpStep').hidden=true;return;}
+      $('otpStep').hidden=false; message('loginMessage',`اگر این شماره در پذیرش ثبت شده باشد، کد به شمارهٔ ${data.maskedMobile} ارسال می‌شود.`,'success');
+      if(data.debugCode){const box=document.createElement('div');box.id='debugCode';box.className='message info';box.innerHTML=`کد آزمایشی توسعه: <b class="debug-code">${esc(data.debugCode)}</b>`;$('loginMessage').after(box);}
+      $('otpCode').focus();
+    } catch(e){message('loginMessage',e.message,'error');} finally{$('sendOtpBtn').disabled=false;}
+  }
+  async function verifyOtp() {
+    const code=$('otpCode').value.trim(); if(!code){message('loginMessage','کد پیامکی را وارد کنید.','error');return;}
+    $('verifyOtpBtn').disabled=true;
+    try { await request('/portal-api/otp/verify',{method:'POST',body:JSON.stringify({mobile:$('mobile').value.trim(),code})});
+      const old=$('debugCode');if(old)old.remove(); message('loginMessage','ورود موفقیت‌آمیز بود؛ در حال بارگذاری اطلاعات…','success'); if(await loadOverview())showDashboard();
+    } catch(e){state.overview=null;state.selectedSlot=null;if(e.status!==401)message('loginMessage',e.message,'error');} finally{$('verifyOtpBtn').disabled=false;}
+  }
+  async function loadOverview() {
+    try { const data=await request('/portal-api/overview');if(!data||!data.customer||!Array.isArray(data.availableSlots))throw new Error('پاسخ سرویس overview معتبر نبود.');state.overview=data;renderAll();return true; }
+    catch(e){state.overview=null;state.selectedSlot=null;if(e.status===401){showLogin();message('loginMessage','جلسهٔ شما منقضی شده است؛ دوباره وارد شوید.','info');}else pageMessage(e.message,'error');throw e; }
+  }
+  async function logout() { try{await request('/portal-api/logout',{method:'POST',body:'{}'});}catch{} state.overview=null;state.selectedSlot=null;showLogin();message('loginMessage','از حساب خود خارج شدید.','success'); }
+
+  function renderAll() {
+    const o=state.overview;if(!o)return;
+    $('headerUser').innerHTML=`<b>${esc(o.customer.fullName)}</b><span>${esc(o.customer.maskedMobile)}</span>`;
+    renderOverview();renderVehicles();renderHistory();renderEstimates();renderInvoices();renderAppointments();renderCalendar();renderBookingVehicles();
+  }
+  function renderOverview() {
+    if(!state.overview)return;
+    const o=state.overview; const active=o.receptions.filter(r=>[0,1,2,6,7].includes(r.status)); const pending=o.estimates.filter(e=>e.status===1).length; const unpaid=o.invoices.filter(i=>!i.isPaid).length; const upcoming=o.appointments.filter(a=>[0,1].includes(a.status)&&asDate(a.startAt)>new Date()).length;
+    const currentJobs=active.flatMap(r=>r.workOrders.filter(w=>w.status!==3&&w.status!==4).map(w=>({r,w})));
+    $('overviewContent').innerHTML=`<div class="stats">
+      <div class="stat"><span class="stat-icon">🚗</span><div><b>${faNumber(o.vehicles.length)}</b><small>خودرو در پرونده</small></div></div>
+      <div class="stat"><span class="stat-icon">🔧</span><div><b>${faNumber(active.length)}</b><small>پذیرش در گردش</small></div></div>
+      <div class="stat"><span class="stat-icon">🧾</span><div><b>${faNumber(pending)}</b><small>برآورد در انتظار پاسخ</small></div></div>
+      <div class="stat"><span class="stat-icon">💳</span><div><b>${faNumber(unpaid)}</b><small>فاکتور پرداخت‌نشده</small></div></div></div>
+      <div class="grid-2"><div class="portal-card"><div class="card-head"><h2>📅 نوبت بعدی</h2><button class="btn btn-secondary btn-small" data-go-booking>رزرو نوبت</button></div>${nextAppointment(o.appointments)}</div>
+      <div class="portal-card"><div class="card-head"><h2>🔔 خلاصهٔ مالی</h2></div><div class="service-line"><span>برآوردهای قابل مشاهده</span><b>${o.estimates.length}</b></div><div class="service-line"><span>فاکتورهای پرداخت‌نشده</span><b>${unpaid}</b></div><div class="service-line"><span>کل مبلغ فاکتورهای پرداخت‌نشده</span><b class="money">${money(o.invoices.filter(i=>!i.isPaid).reduce((s,i)=>s+Number(i.grandTotal||0),0))}</b></div></div></div>
+      <div class="portal-card"><div class="card-head"><h2>🛠️ کارهای جاری</h2><small>${faNumber(currentJobs.length)} کار ایستگاه</small></div>${currentJobs.length?currentJobs.map(({r,w})=>`<div class="work-item"><div class="record-title"><h4>${esc(w.workStationName||'ایستگاه تعمیر')}</h4>${badge(workStatuses[w.status]||'—',w.status===2?'violet':w.status===3?'green':'amber')}</div><div class="meta">پذیرش ${esc(r.receptionNumber)} · ${esc(r.plateNumber)} ${w.technicianName?'· '+esc(w.technicianName):''}</div>${w.services.length?`<div style="margin-top:7px">${w.services.map(s=>`<div class="service-line"><span>${esc(s.serviceTitle)}</span><span>${esc(timeOnly(s.performedAt))}</span></div>`).join('')}</div>`:'<div class="tiny muted">هنوز خدمتی ثبت نشده است.</div>'}</div>`).join(''):empty('در حال حاضر کار جاری برای شما ثبت نشده است.')}</div>`;
+  }
+  function nextAppointment(list) { const next=list.filter(a=>[0,1].includes(a.status)&&asDate(a.startAt)>new Date()).sort((a,b)=>asDate(a.startAt)-asDate(b.startAt))[0]; return next?`<div class="appointment"><div class="appointment-info"><b>${esc(next.title)}</b><div>${esc(dateTime(next.startAt))} · ${esc(next.plateNumber)}</div></div>${appointmentBadge(next.status)}</div>`:empty('نوبت آینده‌ای ثبت نشده است. می‌توانید از تقویم یک بازه انتخاب کنید.'); }
+  function renderVehicles() {
+    if(!state.overview)return;
+    const list=state.overview.vehicles;
+    $('vehiclesContent').innerHTML=list.length?`<div class="grid-2">${list.map(v=>`<div class="vehicle-card"><div class="record-title"><span class="plate">${esc(v.plateNumber)}</span>${v.canBook?badge('قابل رزرو','green'):badge('فقط سابقه','slate')}</div><h3>${esc(v.brand)} ${esc(v.model)}</h3><div class="meta">${v.productionYear?esc(v.productionYear)+' · ':''}${esc(v.color||'بدون رنگ ثبت‌شده')}${v.vin?' · VIN '+esc(v.vin):''}</div><div class="service-line"><span>آخرین کیلومتر</span><b>${v.lastMileageKm==null?'—':new Intl.NumberFormat('fa-IR').format(v.lastMileageKm)+' کیلومتر'}</b></div><div class="service-line"><span>تعداد پذیرش</span><b>${new Intl.NumberFormat('fa-IR').format(v.receptionCount)}</b></div>${v.canBook?`<button class="btn btn-secondary btn-small" data-book-vehicle="${v.id}">رزرو برای این خودرو</button>`:''}</div>`).join('')}</div>`:empty('هنوز خودرویی به نام شما ثبت نشده است.');
+  }
+  function renderHistory() {
+    if(!state.overview)return;
+    const list=state.overview.receptions;
+    $('historyContent').innerHTML=list.length?list.map(r=>`<details class="record" ${r.status===1||r.status===2?'open':''}><summary><div class="record-title"><div><b>${esc(r.receptionNumber)}</b> <span class="meta">· ${esc(r.vehicleTitle)} · ${esc(r.plateNumber)}</span><div class="tiny muted">ورود: ${esc(dateTime(r.entryAt))} · ${new Intl.NumberFormat('fa-IR').format(r.mileageKm)} کیلومتر</div></div>${receptionBadge(r.status)}</div></summary><div class="record-body">
+      ${r.customerDescription?`<p><b>شرح اعلامی شما:</b> ${esc(r.customerDescription)}</p>`:''}${r.accompanyingItems.length?`<p class="tiny"><b>اقلام همراه:</b> ${r.accompanyingItems.map(esc).join('، ')}</p>`:''}
+      <h4>🔧 کارهای ایستگاه</h4>${r.workOrders.length?r.workOrders.map(w=>`<div class="work-item"><div class="record-title"><b>${esc(w.workStationName||'ایستگاه')}</b>${badge(workStatuses[w.status]||'—',w.status===2?'violet':w.status===3?'green':'amber')}</div><div class="tiny muted">تکنسین: ${esc(w.technicianName||'—')}${w.startedAt?' · شروع: '+esc(dateTime(w.startedAt)):''}</div>${w.services.length?w.services.map(s=>`<div class="service-line"><span>${esc(s.serviceTitle)}${s.description?' — '+esc(s.description):''}</span><span>${esc(timeOnly(s.performedAt))}</span></div>`).join(''):'<div class="tiny muted">خدمتی ثبت نشده است.</div>'}</div>`).join(''):empty('برای این پذیرش کاری ثبت نشده است.')}
+      <div class="grid-2" style="margin-top:12px"><div><h4>🚗 آسیب‌های ثبت‌شده</h4>${r.damageMarkers.length?r.damageMarkers.map(d=>`<div class="service-line"><span>${esc(d.bodyPart)} · ${esc(damageTypes[d.damageType]||'سایر')}</span><span>${esc(severities[d.severity]||'—')}</span></div>`).join(''):'<div class="tiny muted">آسیبی ثبت نشده است.</div>'}</div><div><h4>✅ کنترل کیفیت</h4>${r.qualityControls.length?r.qualityControls.map(q=>`<div class="service-line"><span>${esc(dateTime(q.inspectedAt))}</span>${badge(qcResults[q.result]||'—',q.result===1?'green':q.result===2?'red':'amber')}</div>`).join(''):'<div class="tiny muted">نتیجه‌ای ثبت نشده است.</div>'}</div></div>
+    </div></details>`).join(''):empty('هنوز پذیرشی در پروندهٔ شما ثبت نشده است.');
+  }
+  function renderEstimates() {
+    if(!state.overview)return;
+    const list=state.overview.estimates;
+    $('estimatesContent').innerHTML=list.length?list.map(e=>`<div class="estimate-item"><div class="record-title"><div><h4>${esc(e.title)} · نسخه ${e.revision}</h4><div class="tiny muted">پذیرش ${esc(e.receptionNumber)} · ${esc(dateTime(e.createdAt))}</div></div>${badge(estimateStatuses[e.status]||'—',e.status===2?'green':e.status===3||e.status===4?'red':'amber')}</div>${e.note?`<p class="tiny">${esc(e.note)}</p>`:''}<div class="table-wrap"><table class="table-w"><thead><tr><th>نوع</th><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th></tr></thead><tbody>${e.lines.map(l=>`<tr><td>${esc(l.category)}</td><td>${esc(l.title)}</td><td>${l.quantity}</td><td>${money(l.unitPrice)}</td><td class="money">${money(l.lineTotal)}</td></tr>`).join('')}</tbody></table></div><div class="total-box"><div class="service-line"><span>جمع ردیف‌ها</span><span>${money(e.subTotal)}</span></div><div class="service-line"><span>تخفیف</span><span>− ${money(e.discount)}</span></div><div class="service-line"><span>مالیات (${e.taxPercent}٪)</span><span>+ ${money(e.taxAmount)}</span></div><div class="grand money">مبلغ نهایی: ${money(e.grandTotal)}</div></div></div>`).join(''):empty('برآورد ارسال‌شده‌ای در پروندهٔ شما وجود ندارد.');
+  }
+  function renderInvoices() {
+    if(!state.overview)return;
+    const list=state.overview.invoices;
+    $('invoicesContent').innerHTML=list.length?list.map(i=>`<div class="invoice-item"><div class="record-title"><div><h4>${esc(i.invoiceNumber)}</h4><div class="tiny muted">پذیرش ${esc(i.receptionNumber)} · ${esc(dateTime(i.issuedAt))}</div></div>${badge(i.isPaid?'پرداخت‌شده':'پرداخت‌نشده',i.isPaid?'green':'amber')}</div><div class="table-wrap"><table class="table-w"><thead><tr><th>نوع</th><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th></tr></thead><tbody>${i.lines.map(l=>`<tr><td>${esc(lineTypes[l.lineType]||'—')}</td><td>${esc(l.title)}</td><td>${l.quantity}</td><td>${money(l.unitPrice)}</td><td class="money">${money(l.lineTotal)}</td></tr>`).join('')}</tbody></table></div><div class="total-box"><div class="service-line"><span>جمع ردیف‌ها</span><span>${money(i.subTotal)}</span></div><div class="service-line"><span>تخفیف</span><span>− ${money(i.discount)}</span></div><div class="service-line"><span>مالیات (${i.taxPercent}٪)</span><span>+ ${money(i.taxAmount)}</span></div><div class="grand money">مبلغ قابل پرداخت: ${money(i.grandTotal)}</div></div></div>`).join(''):empty('هنوز فاکتوری برای شما صادر نشده است.');
+  }
+  function renderAppointments() {
+    if(!state.overview)return;
+    const list=[...state.overview.appointments].sort((a,b)=>asDate(b.startAt)-asDate(a.startAt));
+    $('appointmentsList').innerHTML=list.length?list.map(a=>`<div class="appointment"><div class="appointment-info"><b>${esc(a.title)} · ${esc(a.plateNumber)}</b><div>${esc(dateTime(a.startAt))} تا ${esc(timeOnly(a.endAt))} ${a.note?'· '+esc(a.note):''}</div></div><div class="appointment-actions">${appointmentBadge(a.status)}${a.canCancel?`<button class="btn btn-danger btn-small" data-cancel="${a.id}">لغو نوبت</button>`:''}</div></div>`).join(''):empty('هنوز نوبتی ثبت نشده است.');
+  }
+  function renderCalendar() {
+    if(!state.overview){$('calendar').innerHTML=empty('اطلاعات حساب در حال بارگذاری است.');return;}
+    const availableSlots=Array.isArray(state.overview.availableSlots)?state.overview.availableSlots:[];
+    if(state.selectedSlot && !availableSlots.some(s=>s.startAt===state.selectedSlot)) state.selectedSlot=null;
+    const groups=new Map(); for(const slot of availableSlots){const key=dayKey(slot.startAt);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(slot);}
+    const start=dayKey(new Date()); let html='';
+    for(let i=0;i<7;i++){const key=addDays(start,i),slots=groups.get(key)||[];html+=`<div class="day-card"><h4>${esc(dayTitle(key))}<span>${esc(key)}</span></h4>${slots.length?slots.map(s=>`<button type="button" class="slot ${state.selectedSlot===s.startAt?'selected':''}" data-slot="${esc(s.startAt)}">${esc(timeOnly(s.startAt))} تا ${esc(timeOnly(s.endAt))}</button>`).join(''):'<div class="no-slots">بازه‌ای آزاد نیست</div>'}</div>`;}
+    $('calendar').innerHTML=html;
+    if(state.selectedSlot){$('selectedSlot').hidden=false;$('selectedSlot').textContent=`بازهٔ انتخاب‌شده: ${dateTime(state.selectedSlot)}`;}else{$('selectedSlot').hidden=true;$('selectedSlot').textContent='';}
+  }
+  function renderBookingVehicles() {
+    if(!state.overview)return;
+    const list=state.overview.vehicles.filter(v=>v.canBook); const select=$('bookingVehicle'); const previous=select.value; select.innerHTML=list.length?list.map(v=>`<option value="${v.id}">${esc(v.brand)} ${esc(v.model)} · ${esc(v.plateNumber)}</option>`).join(''):'<option value="">خودروی قابل رزرو ندارید</option>';if(previous&&list.some(v=>String(v.id)===previous))select.value=previous;
+  }
+  function switchTab(tab) { state.activeTab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==`tab-${tab}`);if(tab==='booking')renderCalendar();window.scrollTo({top:0,behavior:'smooth'}); }
+
+  $('mobile').addEventListener('input',()=>{state.mobile=$('mobile').value.trim();clearDebugCode();});
+  $('sendOtpBtn').addEventListener('click',sendOtp);$('resendOtpBtn').addEventListener('click',sendOtp);$('verifyOtpBtn').addEventListener('click',verifyOtp);$('logoutBtn').addEventListener('click',logout);
+  $('otpCode').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();verifyOtp();}});
+  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+  document.addEventListener('click',e=>{const go=e.target.closest('[data-go-booking]');if(go)switchTab('booking');const book=e.target.closest('[data-book-vehicle]');if(book){switchTab('booking');$('bookingVehicle').value=book.dataset.bookVehicle;}const slot=e.target.closest('[data-slot]');if(slot){state.selectedSlot=slot.dataset.slot;renderCalendar();}const cancel=e.target.closest('[data-cancel]');if(cancel)cancelAppointment(Number(cancel.dataset.cancel),cancel);});
+  $('bookingForm').addEventListener('submit',async e=>{e.preventDefault();if(!state.selectedSlot){$('bookingMessage').innerHTML='<div class="message error">لطفاً یک بازهٔ آزاد از تقویم انتخاب کنید.</div>';return;}if(!$('bookingVehicle').value){$('bookingMessage').innerHTML='<div class="message error">خودروی قابل رزرو انتخاب کنید.</div>';return;}const btn=$('bookBtn');btn.disabled=true;$('bookingMessage').innerHTML='<div class="message info">در حال ثبت نوبت…</div>';try{await request('/portal-api/appointments',{method:'POST',body:JSON.stringify({vehicleId:Number($('bookingVehicle').value),startAt:state.selectedSlot,title:$('bookingTitle').value.trim(),note:$('bookingNote').value.trim()})});state.selectedSlot=null;$('bookingNote').value='';$('bookingMessage').innerHTML='<div class="message success">نوبت شما با موفقیت ثبت شد و در انتظار تأیید تعمیرگاه است.</div>';await loadOverview();}catch(err){$('bookingMessage').innerHTML=`<div class="message error">${esc(err.message)}</div>`;}finally{btn.disabled=false;}});
+  async function cancelAppointment(id,button){button.disabled=true;try{await request(`/portal-api/appointments/${id}/cancel`,{method:'POST',body:'{}'});pageMessage('نوبت با موفقیت لغو شد و بازه دوباره آزاد شد.','success');await loadOverview();}catch(e){pageMessage(e.message,'error');}finally{button.disabled=false;}}
+
+  (async function init(){try{const session=await request('/portal-api/session');if(session.authenticated===false){showLogin();return;}showDashboard();await loadOverview();}catch(e){if(e.status!==401)message('loginMessage','سرویس در دسترس نیست؛ بعداً تلاش کنید.','error');else showLogin();}})();
+})();
+</script>
+</body>
+</html>

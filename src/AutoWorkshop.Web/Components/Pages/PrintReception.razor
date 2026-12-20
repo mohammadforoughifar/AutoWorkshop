@@ -1,0 +1,73 @@
+@page "/print/reception/{Id:int}"
+@attribute [Authorize]
+@layout PrintLayout
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>برگ پذیرش @_r?.ReceptionNumber</PageTitle>
+
+@if (_r is null) { <div class="empty">در حال بارگذاری…</div> }
+else
+{
+    <div class="print-page">
+        <div class="print-head">
+            <div><div class="print-logo">🚗 اتوپرو</div><div class="print-sub">برگ پذیرش خودرو — تعمیرگاه تخصصی</div></div>
+            <div class="print-meta">شماره پذیرش: <b>@_r.ReceptionNumber</b><br />تاریخ ورود: @_faEntry<br />وضعیت: @Labels.Status(_r.Status)</div>
+        </div>
+
+        <table class="print-table">
+            <tr><th>پلاک</th><td class="mono">@_r.PlateNumber</td><th>خودرو</th><td>@_r.VehicleTitle</td><th>رنگ</th><td>@_r.Color</td></tr>
+            <tr><th>شماره شاسی</th><td class="mono">@_r.Vin</td><th>مالک</th><td>@_r.OwnerName</td><th>تماس</th><td class="mono">@_r.OwnerMobile</td></tr>
+            <tr><th>کیلومتر ورود</th><td>@_r.MileageKm.ToString("N0")</td><th>میزان سوخت</th><td>@Labels.FaDigits(_r.FuelLevelPercent.ToString())٪</td><th>اقلام همراه</th><td>@string.Join("، ", _r.AccompanyingItems)</td></tr>
+        </table>
+
+        <h4>شرح مشتری</h4>
+        <p class="print-box">@(string.IsNullOrWhiteSpace(_r.CustomerDescription) ? "—" : _r.CustomerDescription)</p>
+
+        <h4>نقاط آسیب بدنه ثبت‌شده در نمای سه‌بعدی (@_r.DamageMarkers.Count)</h4>
+        @if (_r.DamageMarkers.Count == 0) { <p>آسیبی هنگام پذیرش ثبت نشده است.</p> }
+        else
+        {
+            <table class="print-table">
+                <thead><tr><th>#</th><th>قطعه بدنه</th><th>نما</th><th>نوع آسیب</th><th>شدت</th><th>توضیحات</th><th>عکس‌ها</th></tr></thead>
+                <tbody>
+                @for (var i = 0; i < _r.DamageMarkers.Count; i++)
+                {
+                    var m = _r.DamageMarkers[i];
+                    <tr><td>@(i + 1)</td><td>@m.BodyPart</td><td>@m.ViewName</td><td>@Labels.Damage(m.DamageType)</td><td>@Labels.Severity(m.Severity)</td><td>@m.Description</td>
+                    <td>@foreach (var ph in m.PhotoDetails) { <img src="@WorkshopApiClient.PhotoSrc(ph.Url)" alt="عکس آسیب" style="width:74px;height:52px;object-fit:cover;border-radius:5px;margin:2px" /> }</td></tr>
+                }
+                </tbody>
+            </table>
+        }
+
+        <h4>ایرادهای اعلامی مشتری</h4>
+        <ul>@foreach (var i in _r.Issues.Where(x => x.Source == IssueSource.CustomerReported)) { <li>@i.Title — @i.Description</li> }</ul>
+        <h4>ایرادهای تشخیص تعمیرگاه</h4>
+        <ul>@foreach (var i in _r.Issues.Where(x => x.Source == IssueSource.WorkshopDiagnosed)) { <li>@i.Title — @i.Description</li> }</ul>
+
+        <div class="sign-row">
+            <div>امضای مشتری<br /><br />________________</div>
+            <div>امضای پذیرش<br /><br />________________</div>
+            <div>مهر تعمیرگاه<br /><br />________________</div>
+        </div>
+
+        <div class="no-print" style="margin-top:22px;display:flex;gap:8px">
+            <button class="btn-main" @onclick="PrintAsync">🖨 چاپ</button>
+            <a class="btn-ghost" href="/receptions/@_r.Id">بازگشت به جزئیات</a>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private ReceptionDetailDto? _r;
+    private string _faEntry = "";
+    protected override async Task OnParametersSetAsync()
+    {
+        _r = await Api.GetReceptionAsync(Id);
+        if (_r is not null) _faEntry = Labels.ToFa(_r.EntryAt);
+    }
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
+}

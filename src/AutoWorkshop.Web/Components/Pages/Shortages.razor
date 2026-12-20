@@ -1,0 +1,153 @@
+@page "/shortages"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper,Receptionist,Technician")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>کسری قطعه و خرید | اتوپرو</PageTitle>
+<div class="page-head">
+    <div><h1>🧾 پرونده‌های کسری قطعه و خرید</h1><p>وقتی انبار کالا ندارد: از مشتری می‌پرسیم خودرو بماند یا موقت ترخیص شود؛ خرید ثبت می‌شود و به محض رسیدن قطعه، هشدار داخل برنامه و پیامک آماده فعال می‌شود.</p></div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_msg is not null) { <div class="alert-ok">@_msg</div> }
+
+<div class="grid grid-4" style="margin-bottom:16px">
+    <div class="card stat"><div class="icon">❓</div><div><div class="num">@_list.Count(x => x.Status == ShortageStatus.AwaitingCustomerDecision)</div><div class="lbl">منتظر تصمیم مشتری</div></div></div>
+    <div class="card stat"><div class="icon">🛒</div><div><div class="num">@_list.Count(x => x.Status == ShortageStatus.WaitingPurchase)</div><div class="lbl">در انتظار رسیدن خرید</div></div></div>
+    <div class="card stat"><div class="icon">🔴</div><div><div class="num">@_list.Count(x => x.IsOverdue)</div><div class="lbl">از موعد رسید گذشته</div></div></div>
+    <div class="card stat"><div class="icon">📦</div><div><div class="num">@_list.Count(x => x.Status == ShortageStatus.PartArrived)</div><div class="lbl">قطعه رسیده، آماده اقدام</div></div></div>
+</div>
+
+@if (_list.Count == 0) { <div class="card empty">پرونده کسری بازی نیست. از جزئیات درخواست قطعه در انبار، «ثبت کسری و شروع خرید» را بزنید.</div> }
+else
+{
+    <div class="grid" style="grid-template-columns:1.25fr .75fr;align-items:start">
+        <div>
+            @foreach (var s in _list.Where(x => x.Status is not (ShortageStatus.Resolved or ShortageStatus.Cancelled)))
+            {
+                <div class="req-group">
+                    <div class="req-group-head">
+                        <span class="plate">@s.PlateNumber</span><b>@s.VehicleTitle</b>
+                        <span>🔧 @s.WorkStationName</span><span>@s.ReceptionNumber</span>
+                        <span class="badge @Labels.ShortageCss(s.Status)" style="margin-inline-start:auto">@Labels.ShortageStatus(s.Status)</span>
+                        @if (s.IsOverdue) { <span class="badge badge-red">⏰ تأخیر در رسید</span> }
+                    </div>
+                    <div class="req-row" @onclick="() => _selected = s">
+                        <div style="flex:1"><b>@s.PartName</b> <span class="mono">@s.PartCode</span> · کسری: @s.MissingQuantity · موجودی: @s.CurrentStock
+                            <div style="font-size:12px;color:var(--muted)">تصمیم: @Labels.Decision(s.Decision) · @s.WaitingDays روز در انتظار · خرید: @s.ReceivedQuantity/@s.PurchasedQuantity</div></div>
+                        <span>مدیریت ←</span>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            <h3>🛠️ مدیریت پرونده کسری</h3>
+            @if (_selected is null) { <div class="empty">یک پرونده را از فهرست انتخاب کنید.</div> }
+            else
+            {
+                var s = _selected;
+                <table class="table-w"><tbody>
+                    <tr><td>خودرو/مشتری</td><td><span class="plate">@s.PlateNumber</span> @s.VehicleTitle<div>@s.OwnerName <span class="mono">@s.OwnerMobile</span></div></td></tr>
+                    <tr><td>قطعه و کسری</td><td><b>@s.PartName</b> · کسری @s.MissingQuantity · موجودی @s.CurrentStock</td></tr>
+                    <tr><td>وضعیت</td><td><span class="badge @Labels.ShortageCss(s.Status)">@Labels.ShortageStatus(s.Status)</span></td></tr>
+                    <tr><td>تصمیم مشتری</td><td>@Labels.Decision(s.Decision) <div style="color:var(--muted);font-size:12px">@s.DecisionNote</div></td></tr>
+                    <tr><td>خرید</td><td>@(s.SupplierName ?? "—") · سفارش @s.PurchasedQuantity · رسید @s.ReceivedQuantity @(s.ExpectedArrivalDate is null ? "" : "· موعد: " + Labels.ToFa(s.ExpectedArrivalDate.Value))</td></tr>
+                </tbody></table>
+
+                @if (s.Decision == ShortageDecision.PendingCustomer)
+                {
+                    <div class="field" style="margin-top:12px"><label class="lbl">نتیجه تماس با مشتری (دلیل/توضیح)</label>
+                        <input class="form-control" @bind="_decisionNote" placeholder="مثلا: مشتری گفت خودرو می‌ماند" /></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button class="btn-main" @onclick="() => DecideAsync(ShortageDecision.StayInWorkshop)">🚗 مشتری گفت خودرو بماند</button>
+                        <button class="btn-ghost" @onclick="() => DecideAsync(ShortageDecision.ReleaseTemporary)">↗ ترخیص موقت خودرو</button>
+                    </div>
+                }
+                @if (s.Status is ShortageStatus.AwaitingCustomerDecision or ShortageStatus.WaitingPurchase)
+                {
+                    <h4 style="margin-top:16px;font-size:14px">🛒 سفارش خرید</h4>
+                    <div class="grid grid-3">
+                        <div class="field"><label class="lbl">تأمین‌کننده</label><input class="form-control" @bind="_supplier" /></div>
+                        <div class="field"><label class="lbl">تعداد سفارش</label><input class="form-control" type="number" @bind="_orderQty" /></div>
+                        <div class="field"><label class="lbl">موعد رسیدن</label><input class="form-control" type="date" @bind="_expected" /></div>
+                    </div>
+                    <button class="btn-main" @onclick="OrderAsync">ثبت/به‌روزرسانی سفارش خرید</button>
+                }
+                @if (s.Status is ShortageStatus.WaitingPurchase or ShortageStatus.PartArrived)
+                {
+                    <h4 style="margin-top:16px;font-size:14px">📥 رسید خرید به انبار</h4>
+                    <div style="display:flex;gap:8px">
+                        <input class="form-control" type="number" style="max-width:130px" @bind="_receiveQty" />
+                        <button class="btn-main" @onclick="ReceiveAsync">ثبت رسید و افزایش موجودی</button>
+                    </div>
+                }
+                @if (s.Status == ShortageStatus.PartArrived)
+                {
+                    @if (s.Decision == ShortageDecision.ReleaseTemporary)
+                    {
+                        <div class="alert-ok" style="margin-top:12px">📱 پیامک آماده برای @s.SmsPhone:<br />@s.SmsText</div>
+                        <button class="btn-main" @onclick="NotifyAsync">✔ ثبت «به مشتری اطلاع داده شد»</button>
+                    }
+                    else { <div class="alert-ok" style="margin-top:12px">خودرو به گردش تعمیر برگشته است؛ از ایستگاه کار را ادامه دهید.</div> }
+                    <button class="btn-ghost" style="margin-top:8px" @onclick="ResolveAsync">بستن پرونده کسری (تمام‌شده)</button>
+                }
+                @if (s.Status == ShortageStatus.CustomerNotified)
+                { <button class="btn-ghost" @onclick="ResolveAsync">بستن پرونده کسری (تمام‌شده)</button> }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<ShortageDto> _list = new();
+    private ShortageDto? _selected;
+    private string _decisionNote = "", _supplier = "";
+    private int _orderQty = 1, _receiveQty = 1;
+    private DateTime? _expected;
+    private string? _error, _msg;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _error = null; _list = await Api.GetShortagesAsync();
+            if (_selected is not null) _selected = _list.FirstOrDefault(x => x.Id == _selected.Id);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task DecideAsync(ShortageDecision d)
+    {
+        if (_selected is null) return;
+        var (ok, err) = await Api.ShortageDecisionAsync(_selected.Id, d, _decisionNote);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = d == ShortageDecision.StayInWorkshop ? "خودرو در مجموعه می‌ماند و در صف «در انتظار قطعه» قرار گرفت." : "خودرو موقت ترخیص شد؛ سوابق کسری در پرونده خودرو می‌ماند.";
+        await LoadAsync();
+    }
+    private async Task OrderAsync()
+    {
+        if (_selected is null) return;
+        var (ok, err) = await Api.ShortageOrderAsync(_selected.Id, new ShortageOrderInput { SupplierName = _supplier, ExpectedArrivalDate = _expected, Quantity = _orderQty });
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = "سفارش خرید ثبت شد."; await LoadAsync();
+    }
+    private async Task ReceiveAsync()
+    {
+        if (_selected is null) return;
+        var (ok, err) = await Api.ShortageReceiveAsync(_selected.Id, _receiveQty);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = "رسید ثبت و موجودی زیاد شد. اگر کسری کامل رسید، هشدارها ساخته شده‌اند."; await LoadAsync();
+    }
+    private async Task NotifyAsync() { if (_selected is not null) { await Api.ShortageNotifyAsync(_selected.Id); _msg = "اطلاع به مشتری ثبت شد."; await LoadAsync(); } }
+    private async Task ResolveAsync() { if (_selected is not null) { await Api.ShortageResolveAsync(_selected.Id); _msg = "پرونده کسری بسته شد."; _selected = null; await LoadAsync(); } }
+
+    private static string PrettyErr(string? err)
+    {
+        if (string.IsNullOrWhiteSpace(err)) return "خطای نامشخص";
+        try { var d = System.Text.Json.JsonDocument.Parse(err); if (d.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? err; } catch { }
+        return err;
+    }
+}

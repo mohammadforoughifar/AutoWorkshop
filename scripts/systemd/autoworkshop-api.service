@@ -1,0 +1,14 @@
+[Unit]
+Description=AutoWorkshop API (5101)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/autoworkshop/api
+ExecStart=/usr/bin/dotnet /opt/autoworkshop/api/AutoWorkshop.Api.dll --urls http://0.0.0.0:5101
+Restart=always
+RestartSec=10
+User=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+
+[Install]
+WantedBy=multi-user.target

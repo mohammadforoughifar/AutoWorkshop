@@ -1,0 +1,178 @@
+@page "/admin/definitions"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>تعاریف و تنظیمات | اتوپرو</PageTitle>
+<div class="page-head">
+    <div><h1>⚙️ تعاریف و تنظیمات پایه</h1><p>اقلام همراه خودرو، ایستگاه‌های کاری و تکنسین‌ها از اینجا تعریف و مدیریت می‌شوند و بلافاصله در فرم‌ها دیده می‌شوند.</p></div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_msg is not null) { <div class="alert-ok">@_msg</div> }
+
+<div class="grid grid-3" style="align-items:start">
+    <div class="card">
+        <h3>🎒 اقلام همراه خودرو (فرم پذیرش)</h3>
+        <div style="display:flex;gap:8px;margin-bottom:12px">
+            <input class="form-control" @bind="_newItem" placeholder="نام قلم جدید، مثلا: شارژر" />
+            <button class="btn-main" @onclick="AddItemAsync">＋</button>
+        </div>
+        @foreach (var i in _items)
+        {
+            <div class="marker-row"><div style="flex:1">@i.Name @if (!i.IsActive) { <span class="badge badge-slate">غیرفعال</span> }</div>
+                <button class="btn-ghost" style="padding:5px 11px" @onclick="() => ToggleItemAsync(i)">@(i.IsActive ? "غیرفعال" : "فعال")</button></div>
+        }
+    </div>
+
+    <div class="card">
+        <h3>🔧 ایستگاه‌های کاری</h3>
+        <div class="field"><label class="lbl">نام ایستگاه جدید</label><input class="form-control" @bind="_stationForm.Name" placeholder="مثلا: دیاگ و عیب‌یابی" /></div>
+        <div class="field"><label class="lbl">توضیح</label><input class="form-control" @bind="_stationForm.Description" /></div>
+        <button class="btn-main" @onclick="SaveStationAsync">@(_editingStation is null ? "ساخت ایستگاه" : "ذخیره ویرایش")</button>
+        @if (_editingStation is not null) { <button class="btn-ghost" @onclick="() => _editingStation = null">انصراف</button> }
+        <div style="margin-top:14px">
+        @foreach (var s in _stations)
+        {
+            <div class="marker-row"><div style="flex:1"><b>@s.Name</b> @if (!s.IsActive) { <span class="badge badge-slate">غیرفعال</span> }<div style="font-size:12px;color:var(--muted)">⏳ @s.WaitingCount · ⚙️ @s.InProgressCount · ✅ @s.DoneCount</div></div>
+                <button class="btn-ghost" style="padding:5px 11px" @onclick="() => EditStation(s)">ویرایش</button>
+                <button class="btn-ghost" style="padding:5px 11px" @onclick="() => ToggleStationAsync(s)">@(s.IsActive ? "غیرفعال" : "فعال")</button></div>
+        }
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>🧑‍🔧 تکنسین‌ها</h3>
+        <div style="text-align:center;margin-bottom:10px">
+            @if (!string.IsNullOrWhiteSpace(_techForm.PhotoFileName))
+            { <img class="tech-avatar-lg" src="@WorkshopApiClient.TechPhotoSrc(_techForm.PhotoFileName)" alt="عکس تکنسین" /> }
+            else { <div class="tech-avatar-lg tech-avatar-empty">👤</div> }
+            <div><label class="btn-ghost file-btn" for="tech-photo">📷 انتخاب عکس تکنسین</label>
+                <InputFile id="tech-photo" class="file-hidden" accept="image/*" OnChange="UploadTechPhotoAsync" /></div>
+        </div>
+        <div class="field"><label class="lbl">نام و نام خانوادگی *</label><input class="form-control" @bind="_techForm.FullName" /></div>
+        <div class="grid grid-2">
+            <div class="field"><label class="lbl">موبایل</label><input class="form-control" @bind="_techForm.Mobile" /></div>
+            <div class="field"><label class="lbl">نام کاربری ورود</label><input class="form-control mono" @bind="_techForm.Username" placeholder="tech" /></div>
+        </div>
+        <div class="field"><label class="lbl">ایستگاه محل خدمت *</label>
+            <select class="form-select" @bind="_techForm.WorkStationId">
+                <option value="0">— انتخاب ایستگاه —</option>
+                @foreach (var s in _stations) { <option value="@s.Id">@s.Name</option> }
+            </select>
+            <div style="font-size:11.5px;color:var(--muted)">تکنسینی که نام کاربری داشته باشد، هنگام ورود فقط همین ایستگاه خودش را می‌بیند.</div></div>
+        <button class="btn-main" @onclick="SaveTechAsync">@(_editingTech is null ? "ثبت تکنسین" : "ذخیره ویرایش")</button>
+        @if (_editingTech is not null) { <button class="btn-ghost" @onclick="CancelTechEdit">انصراف</button> }
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <h3>👥 فهرست تکنسین‌ها بر اساس ایستگاه</h3>
+    @foreach (var group in _technicians.GroupBy(x => x.WorkStationName))
+    {
+        <h4 style="font-size:14px;margin:14px 0 8px">🔧 @group.Key</h4>
+        <div class="tech-grid">
+            @foreach (var tech in group)
+            {
+                <div class="tech-card">
+                    @if (!string.IsNullOrWhiteSpace(tech.PhotoFileName))
+                    { <img class="tech-avatar-lg" src="@WorkshopApiClient.TechPhotoSrc(tech.PhotoFileName)" alt="@tech.FullName" /> }
+                    else { <div class="tech-avatar-lg tech-avatar-empty">👤</div> }
+                    <b>@tech.FullName</b>
+                    <div style="font-size:12px;color:var(--muted)">@tech.Mobile · <span class="mono">@tech.Username</span></div>
+                    @if (!tech.IsActive) { <span class="badge badge-slate">غیرفعال</span> }
+                    <div style="display:flex;gap:6px">
+                        <button class="btn-ghost" style="padding:5px 11px" @onclick="() => EditTech(tech)">ویرایش</button>
+                        <button class="btn-ghost" style="padding:5px 11px" @onclick="() => ToggleTechAsync(tech)">@(tech.IsActive ? "غیرفعال" : "فعال")</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    @if (_technicians.Count == 0) { <div class="empty">هنوز تکنسینی ثبت نشده است.</div> }
+</div>
+
+@code {
+    private List<NamedDefDto> _items = new();
+    private List<WorkStationDto> _stations = new();
+    private List<TechnicianDto> _technicians = new();
+    private string _newItem = "";
+    private WorkStationInput _stationForm = new();
+    private WorkStationDto? _editingStation;
+    private TechnicianInput _techForm = new();
+    private TechnicianDto? _editingTech;
+    private string? _error, _msg;
+
+    protected override async Task OnInitializedAsync() => await LoadAllAsync();
+
+    private async Task LoadAllAsync()
+    {
+        try
+        {
+            _error = null;
+            _items = await Api.GetAccompanyingItemsAsync();
+            _stations = await Api.GetWorkStationsAsync();
+            _technicians = await Api.GetTechniciansAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task AddItemAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newItem)) return;
+        var (ok, err) = await Api.AddAccompanyingItemAsync(_newItem);
+        if (!ok) { _error = err; return; }
+        _newItem = ""; _msg = "قلم به فهرست اقلام همراه اضافه شد و در فرم پذیرش دیده می‌شود.";
+        await LoadAllAsync();
+    }
+    private async Task ToggleItemAsync(NamedDefDto i) { await Api.ToggleAccompanyingItemAsync(i.Id); await LoadAllAsync(); }
+
+    private async Task ToggleStationAsync(WorkStationDto s) { await Api.ToggleWorkStationAsync(s.Id); await LoadAllAsync(); }
+
+    private void EditStation(WorkStationDto s)
+    {
+        _editingStation = s;
+        _stationForm = new WorkStationInput { Name = s.Name };
+    }
+    private async Task SaveStationAsync()
+    {
+        var (ok, err) = _editingStation is null
+            ? await Api.CreateWorkStationAsync(_stationForm)
+            : await Api.UpdateWorkStationAsync(_editingStation.Id, _stationForm);
+        if (!ok) { _error = err; return; }
+        _msg = "ایستگاه ذخیره شد."; _editingStation = null; _stationForm = new();
+        await LoadAllAsync();
+    }
+
+    private async Task UploadTechPhotoAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        var (ok, err, fileName) = await Api.UploadImageAsync(file);
+        if (!ok) { _error = err; return; }
+        _techForm.PhotoFileName = fileName;
+        _msg = "عکس تکنسین آپلود شد.";
+    }
+
+    private void EditTech(TechnicianDto tech)
+    {
+        _editingTech = tech;
+        _techForm = new TechnicianInput
+        {
+            FullName = tech.FullName, Mobile = tech.Mobile, PhotoFileName = tech.PhotoFileName,
+            WorkStationId = tech.WorkStationId, Username = tech.Username
+        };
+    }
+    private void CancelTechEdit() { _editingTech = null; _techForm = new TechnicianInput(); }
+
+    private async Task SaveTechAsync()
+    {
+        if (_techForm.WorkStationId == 0) { _error = "ایستگاه تکنسین را انتخاب کنید."; return; }
+        var (ok, err) = _editingTech is null
+            ? await Api.CreateTechnicianAsync(_techForm)
+            : await Api.UpdateTechnicianAsync(_editingTech.Id, _techForm);
+        if (!ok) { _error = err; return; }
+        _msg = "تکنسین ذخیره شد."; CancelTechEdit();
+        await LoadAllAsync();
+    }
+    private async Task ToggleTechAsync(TechnicianDto tech) { await Api.ToggleTechnicianAsync(tech.Id); await LoadAllAsync(); }
+}

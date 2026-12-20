@@ -1,0 +1,2561 @@
+using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.WebUtilities;
+using AutoWorkshop.Domain;
+using AutoWorkshop.Infrastructure;
+using AutoWorkshop.Api.Services;
+using AutoWorkshop.Api;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
+if (builder.Environment.IsDevelopment() && string.Equals(builder.Configuration["Sms:Provider"], "Console", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddScoped<ISmsSender, ConsoleSmsSender>();
+else
+    builder.Services.AddScoped<ISmsSender, KavenegarSmsSender>();
+builder.Services.AddHostedService<EstimateReminderWorker>();
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+    p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
+
+// دیتابیس: پیش‌فرض SQL Server (محیط واقعی تعمیرگاه).
+// فقط برای اجرای نمایشی/توسعه محلی بدون SQL Server می‌توان Provider را روی Sqlite گذاشت.
+var provider = builder.Configuration["Database:Provider"] ?? "SqlServer";
+builder.Services.AddDbContext<WorkshopDbContext>(opt =>
+{
+    if (string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
+        opt.UseSqlite(builder.Configuration.GetConnectionString("Sqlite"));
+    else
+        opt.UseSqlServer(builder.Configuration.GetConnectionString("Default"));
+});
+
+var app = builder.Build();
+app.UseCors();
+// خطاهای سرور با پیام واقعی برمی‌گردند تا علت دقیق (مثلا خطای SQL) در صفحه دیده شود، نه فقط «500»
+app.UseExceptionHandler(handler => handler.Run(async ctx =>
+{
+    var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+    Console.WriteLine("[API ERROR] " + ex);
+    ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    await ctx.Response.WriteAsJsonAsync(new
+    {
+        message = "خطای داخلی سرور: " + (ex?.Message ?? "نامشخص"),
+        detail = ex?.InnerException?.Message
+    });
+}));
+// عکس‌های آسیب در پوشه uploads کنار API نگهداری و با مسیر /uploads سرو می‌شوند
+var uploadsRoot = Path.Combine(app.Environment.ContentRootPath, "uploads", "damages");
+Directory.CreateDirectory(uploadsRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsRoot),
+    RequestPath = "/uploads/damages"
+});
+var imagesRoot = Path.Combine(app.Environment.ContentRootPath, "uploads", "images");
+Directory.CreateDirectory(imagesRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(imagesRoot),
+    RequestPath = "/uploads/images"
+});
+// Swagger در همه محیط‌ها با مسیر صریح: ریشه سایت کاربر را مستقیم به مستندات API می‌برد.
+// (قبلا فقط Development بود و نشانی نسبی داشت؛ پشت پروکسی/اجرای غیرتوسعه‌ای خطای «Select a definition» می‌داد.)
+app.UseSwagger();
+app.UseSwaggerUI(c =>
+{
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "AutoWorkshop API v1");
+    c.RoutePrefix = "swagger";
+});
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+
+// کلید سرویس بین وب و API: اگر Api:ApiKey تنظیم شده باشد، همه /apiها (جز health) این هدر را می‌خواهند.
+// توجه فاز ۲: این «کلید سرویس» است، نه احراز هویت کاربر نهایی در API — JWT کاربری در سخت‌سازی بعدی می‌آید.
+var apiKey = builder.Configuration["Api:ApiKey"];
+app.Use(async (ctx, next) =>
+{
+    if (!string.IsNullOrWhiteSpace(apiKey)
+        && ctx.Request.Path.StartsWithSegments("/api")
+        && !ctx.Request.Path.Equals("/api/health", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(ctx.Request.Headers["X-Api-Key"], apiKey, StringComparison.Ordinal))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await ctx.Response.WriteAsJsonAsync(new { message = "کلید سرویس API معتبر نیست." });
+        return;
+    }
+    await next();
+});
+
+// ثبت رویدادها (Audit): هر عملیات تغییردهنده API با کاربر انجام‌دهنده ذخیره می‌شود.
+// کاربر از هدر X-Acting-User می‌آید (وب آن را از روی لاگین فعلی می‌فرستد)؛ فراخوانی مستقیم API «مستقیم/API» ثبت می‌شود.
+app.Use(async (ctx, next) =>
+{
+    var isAuditPath = ctx.Request.Path.StartsWithSegments("/api")
+        && !ctx.Request.Path.Equals("/api/health", StringComparison.OrdinalIgnoreCase)
+        && !ctx.Request.Path.StartsWithSegments("/api/audit-logs");
+    var isMutation = HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsPut(ctx.Request.Method) || HttpMethods.IsDelete(ctx.Request.Method);
+    if (!isAuditPath || !isMutation) { await next(); return; }
+
+    // برای ورود ناموفق هم رویداد می‌خواهیم؛ نام کاربری از بدنه خوانده می‌شود
+    string? loginUsername = null;
+    if (ctx.Request.Path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Request.EnableBuffering();
+        using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
+        var bodyText = await reader.ReadToEndAsync();
+        ctx.Request.Body.Position = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(bodyText);
+            if (doc.RootElement.TryGetProperty("username", out var u)) loginUsername = u.GetString();
+        }
+        catch { /* بدنه نامعتبر؛ رویداد بدون نام ثبت می‌شود */ }
+    }
+
+    // گرفتن شناسه ساخته‌شده از پاسخ (برای ساخت‌های 201)
+    var originalBody = ctx.Response.Body;
+    using var buffer = new MemoryStream();
+    ctx.Response.Body = buffer;
+    await next();
+    var responseText = "";
+    if (buffer.Length > 0)
+    {
+        buffer.Position = 0;
+        responseText = await new StreamReader(buffer).ReadToEndAsync();
+        buffer.Position = 0;
+        await buffer.CopyToAsync(originalBody);
+    }
+    ctx.Response.Body = originalBody;
+
+    try
+    {
+        var requestPath = ctx.Request.Path.Value ?? "";
+        var safeAuditPath = requestPath;
+        if (requestPath.StartsWith("/api/public/estimates/", StringComparison.OrdinalIgnoreCase))
+        {
+            var pathParts = requestPath.Split('/');
+            if (pathParts.Length > 4) pathParts[4] = "[token-redacted]";
+            safeAuditPath = string.Join('/', pathParts);
+        }
+        var (action, entityType, entityIdFromPath) = DescribeAudit(ctx.Request.Method, requestPath);
+        string? entityId = entityIdFromPath;
+        if (entityId is null && responseText.StartsWith("{"))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(responseText);
+                if (doc.RootElement.TryGetProperty("id", out var idProp)) entityId = idProp.ToString();
+            }
+            catch { }
+        }
+        var actor = ctx.Request.Headers["X-Acting-User"].ToString();
+        var isLogin = ctx.Request.Path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase);
+        var username = isLogin ? (loginUsername ?? "نامشخص") : (string.IsNullOrWhiteSpace(actor) ? "مستقیم/API" : actor);
+        var success = ctx.Response.StatusCode is >= 200 and < 300;
+        if (isLogin) action = success ? "ورود موفق به سیستم" : "تلاش ناموفق برای ورود";
+
+        using var scope = app.Services.CreateScope();
+        var auditDb = scope.ServiceProvider.GetRequiredService<WorkshopDbContext>();
+        var user = await auditDb.AppUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Username == username);
+        auditDb.AuditLogs.Add(new AuditLog
+        {
+            Username = username, FullName = user?.FullName, Role = user?.Role.ToString(),
+            Action = action, EntityType = entityType, EntityId = entityId,
+            Description = $"{ctx.Request.Method} {safeAuditPath} -> {ctx.Response.StatusCode}",
+            Success = success
+        });
+        await auditDb.SaveChangesAsync();
+
+        // پخش زنده برای مانیتورینگ (SignalR) — بدون خطا دادن به عملیات اصلی
+        try
+        {
+            var hub = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.SignalR.IHubContext<AutoWorkshop.Api.Hubs.WorkshopHub>>();
+            await hub.Clients.All.SendAsync("WorkshopChanged", new
+            {
+                action, entityType, entityId,
+                path = ctx.Request.Path.Value,
+                at = DateTime.UtcNow
+            });
+        }
+        catch { /* مانیتورینگ نباید عملیات اصلی را خراب کند */ }
+    }
+    catch (Exception ex) { Console.WriteLine("[Audit] failed: " + ex.Message); } // خطای ثبت رویداد نباید عملیات اصلی را خراب کند
+});
+
+// ساخت دیتابیس: توسعه محلی = EnsureCreated روی SQLite | تولید (SQL Server) = Migration رسمی در صورت فعال‌بودن Database:AutoMigrate
+// اگر دیتابیس مشکل داشته باشد API نباید کرش کند: بالا می‌ماند تا Swagger و /api/health خطای واقعی را نشان دهند.
+string? startupDbError = null;
+var isSqlite = string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase);
+try
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<WorkshopDbContext>();
+    // Repair the DVI columns before Migrate/Seed so an older SQL Server database cannot
+    // fail the Portal overview query during startup. The script is a no-op on a new database.
+    if (!isSqlite)
+        await DviEndpoints.EnsureSchemaAsync(db, false);
+    if (isSqlite && app.Environment.IsDevelopment()) db.Database.EnsureCreated();
+    else if (!isSqlite && builder.Configuration.GetValue("Database:AutoMigrate", false))
+    {
+        await BaselineExistingDatabaseAsync(db); // ترمیم دیتابیس‌های قدیمی EnsureCreated قبل از Migration
+        await db.Database.MigrateAsync();
+    }
+    if (isSqlite || builder.Configuration.GetValue("Database:AutoMigrate", false))
+    {
+        await EnsureEstimateSchemaAsync(db, isSqlite);
+            await EnsureWorkshopJobSchemaAsync(db, isSqlite);
+            await EnsureCustomerPortalSchemaAsync(db, isSqlite);
+            await DviEndpoints.EnsureSchemaAsync(db, isSqlite);
+            if (isSqlite)
+        {
+            await EnsureEstimateOtpColumnsAsync(db);
+            await EnsureSmsSchemaAsync(db);
+        }
+    }
+    await SeedAsync(db, seedDemoData: app.Environment.IsDevelopment(),
+        initialAdminPassword: builder.Configuration["Auth:InitialAdminPassword"]);
+}
+catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 18456) // Login failed
+{
+    Console.ForegroundColor = ConsoleColor.Red;
+    Console.WriteLine();
+    Console.WriteLine("SQL SERVER LOGIN FAILED: کاربر جاری اجازه ورود به SQL Server ندارد.");
+    Console.WriteLine("این خطا ربطی به رمز کاربران برنامه ندارد؛ خود API نمی‌تواند به دیتابیس وصل شود.");
+    Console.WriteLine("راه‌حل: اسکریپت docs/fix-sql-login.sql را در SSMS با حساب sysadmin اجرا کنید");
+    Console.WriteLine("یا در appsettings.json یک کاربر SQL اختصاصی (User Id/Password) بگذارید.");
+    Console.ResetColor();
+    startupDbError = "SQL Server login failed (18456): " + ex.Message;
+}
+catch (Exception ex)
+{
+    Console.ForegroundColor = ConsoleColor.Red;
+    Console.WriteLine();
+    Console.WriteLine("DATABASE STARTUP FAILED: " + ex.Message);
+    Console.WriteLine("API بالا می‌ماند تا خطا را از /api/health ببینید؛ بعد از رفع مشکل دیتابیس، API را ری‌استارت کنید.");
+    Console.ResetColor();
+    startupDbError = ex.Message;
+}
+
+app.MapHub<AutoWorkshop.Api.Hubs.WorkshopHub>("/hubs/workshop");
+
+app.MapGet("/api/health", () => startupDbError is null
+    ? Results.Ok(new { status = "ok", provider, database = "connected", time = DateTime.UtcNow })
+    : Results.Json(new
+    {
+        status = "db-error", provider, database = "unavailable", error = startupDbError,
+        hint = "مشکل اتصال/ورود SQL Server را رفع و API را ری‌استارت کنید. راهنما: docs/fix-sql-login.sql"
+    }, statusCode: StatusCodes.Status503ServiceUnavailable));
+
+// ---------------- جست‌وجوی خودرو با پلاک یا VIN ----------------
+app.MapGet("/api/vehicles/search", async (string? q, WorkshopDbContext db) =>
+{
+    if (!string.IsNullOrWhiteSpace(q)) q = IranianPlate.NormalizeDigits(q); // جست‌وجو با ارقام فارسی هم کار کند
+    var query = db.Vehicles.AsNoTracking().AsQueryable();
+    if (!string.IsNullOrWhiteSpace(q))
+        query = query.Where(v => v.PlateNumber.Contains(q) || (v.Vin != null && v.Vin.Contains(q))
+                              || v.Brand.Contains(q) || v.Model.Contains(q));
+    var vehicles = await query.OrderByDescending(v => v.Id).Take(50).ToListAsync();
+    var result = new List<VehicleSummaryDto>();
+    foreach (var v in vehicles) result.Add(await ToSummaryAsync(db, v));
+    return Results.Ok(result);
+});
+
+// ---------------- پرونده خودرو: سوابق پذیرش + مالکین قبلی و جاری ----------------
+app.MapGet("/api/vehicles/{id:int}", async (int id, WorkshopDbContext db) =>
+{
+    var v = await db.Vehicles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+    if (v is null) return Results.NotFound();
+    var summary = await ToSummaryAsync(db, v);
+    var detail = new VehicleDetailDto
+    {
+        Id = summary.Id, PlateNumber = summary.PlateNumber, Vin = summary.Vin, Brand = summary.Brand,
+        Model = summary.Model, ProductionYear = summary.ProductionYear, Color = summary.Color,
+        CurrentOwnerName = summary.CurrentOwnerName, CurrentOwnerMobile = summary.CurrentOwnerMobile,
+        ReceptionCount = summary.ReceptionCount, LastEntryAt = summary.LastEntryAt,
+        Owners = await db.VehicleOwnerships.AsNoTracking().Where(o => o.VehicleId == id)
+            .OrderByDescending(o => o.FromDate)
+            .Select(o => new OwnerDto
+            {
+                CustomerId = o.CustomerId, FullName = o.Customer!.FullName, Mobile = o.Customer.Mobile,
+                FromDate = o.FromDate, ToDate = o.ToDate, IsCurrent = o.ToDate == null, TransferNote = o.TransferNote
+            }).ToListAsync(),
+        Receptions = await db.Receptions.AsNoTracking().Include(r => r.Vehicle).Include(r => r.ReceivedByCustomer)
+            .Where(r => r.VehicleId == id).OrderByDescending(r => r.EntryAt)
+            .Select(r => new ReceptionSummaryDto
+            {
+                Id = r.Id, ReceptionNumber = r.ReceptionNumber, VehicleId = r.VehicleId,
+                PlateNumber = r.Vehicle!.PlateNumber, VehicleTitle = r.Vehicle.Brand + " " + r.Vehicle.Model,
+                OwnerName = r.ReceivedByCustomer!.FullName, EntryAt = r.EntryAt, Status = r.Status,
+                MileageKm = r.MileageKm, MarkerCount = r.DamageMarkers.Count
+            }).ToListAsync(),
+        Shortages = await db.PartShortages.AsNoTracking().Include(c => c.Part).Include(c => c.Reception)
+            .Where(c => c.Reception!.VehicleId == id).OrderByDescending(c => c.CreatedAt)
+            .Select(c => new VehicleShortageSummary
+            {
+                Id = c.Id, PartName = c.Part!.Name, MissingQuantity = c.MissingQuantity,
+                Decision = c.Decision, Status = c.Status, CreatedAt = c.CreatedAt,
+                ReceptionNumber = c.Reception!.ReceptionNumber
+            }).ToListAsync()
+    };
+    return Results.Ok(detail);
+});
+
+// ---------------- انتقال مالکیت ----------------
+app.MapPost("/api/vehicles/{id:int}/transfer-ownership", async (int id, TransferOwnershipRequest req, WorkshopDbContext db) =>
+{
+    var vehicle = await db.Vehicles.FirstOrDefaultAsync(v => v.Id == id);
+    if (vehicle is null) return Results.NotFound();
+    var customer = await db.Customers.FirstOrDefaultAsync(c => c.Mobile == req.NewOwnerMobile)
+        ?? new Customer { FullName = req.NewOwnerFullName, Mobile = req.NewOwnerMobile };
+    if (customer.Id == 0) db.Customers.Add(customer);
+    var now = DateTime.UtcNow;
+    var current = await db.VehicleOwnerships.FirstOrDefaultAsync(o => o.VehicleId == id && o.ToDate == null);
+    if (current is not null) current.ToDate = now; // بستن مالکیت قبلی
+    db.VehicleOwnerships.Add(new VehicleOwnership
+    { VehicleId = id, Customer = customer, FromDate = now, TransferNote = req.Note });
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "مالکیت منتقل شد", newOwner = req.NewOwnerFullName });
+});
+
+// ---------------- پذیرش‌ها ----------------
+app.MapGet("/api/receptions", async (string? q, ReceptionStatus? status, WorkshopDbContext db) =>
+{
+    if (!string.IsNullOrWhiteSpace(q)) q = IranianPlate.NormalizeDigits(q);
+    var query = db.Receptions.AsNoTracking().Include(r => r.Vehicle).Include(r => r.ReceivedByCustomer).Include(r => r.DamageMarkers).AsQueryable();
+    if (status is not null) query = query.Where(r => r.Status == status);
+    if (!string.IsNullOrWhiteSpace(q))
+        query = query.Where(r => r.Vehicle!.PlateNumber.Contains(q) || (r.Vehicle.Vin != null && r.Vehicle.Vin.Contains(q))
+                              || r.ReceptionNumber.Contains(q));
+    var list = await query.OrderByDescending(r => r.EntryAt).Take(100).ToListAsync();
+    return Results.Ok(list.Select(ToSummary).ToList());
+});
+
+app.MapGet("/api/receptions/{id:int}", async (int id, WorkshopDbContext db) =>
+{
+    var r = await db.Receptions.AsNoTracking().Include(x => x.Vehicle).Include(x => x.ReceivedByCustomer)
+        .Include(x => x.DamageMarkers).ThenInclude(m => m.Photos).Include(x => x.Issues)
+        .FirstOrDefaultAsync(x => x.Id == id);
+    if (r is null) return Results.NotFound();
+    var s = ToSummary(r);
+    return Results.Ok(new ReceptionDetailDto
+    {
+        Id = s.Id, ReceptionNumber = s.ReceptionNumber, VehicleId = s.VehicleId, PlateNumber = s.PlateNumber,
+        VehicleTitle = s.VehicleTitle, OwnerName = s.OwnerName, EntryAt = s.EntryAt, Status = s.Status,
+        MileageKm = s.MileageKm, MarkerCount = s.MarkerCount,
+        Vin = r.Vehicle?.Vin, Color = r.Vehicle?.Color, OwnerMobile = r.ReceivedByCustomer?.Mobile ?? "",
+        FuelLevelPercent = r.FuelLevelPercent, CustomerDescription = r.CustomerDescription,
+        AccompanyingItems = string.IsNullOrWhiteSpace(r.AccompanyingItems)
+            ? new() : JsonSerializer.Deserialize<List<string>>(r.AccompanyingItems) ?? new(),
+        DamageMarkers = r.DamageMarkers.OrderBy(m => m.CreatedAt).Select(m => new MarkerDto
+        {
+            Id = m.Id, X = m.X, Y = m.Y, Z = m.Z, NormalX = m.NormalX, NormalY = m.NormalY, NormalZ = m.NormalZ,
+            BodyPart = m.BodyPart, ViewName = m.ViewName, DamageType = m.DamageType, Severity = m.Severity,
+            Description = m.Description, CreatedAt = m.CreatedAt,
+            Photos = m.Photos.Select(ph => new DamagePhotoInput { Url = ph.Url, OriginalFileName = ph.OriginalFileName }).ToList(),
+            PhotoDetails = m.Photos.OrderBy(ph => ph.CreatedAt).Select(ph => new DamagePhotoDto
+            { Id = ph.Id, Url = ph.Url, OriginalFileName = ph.OriginalFileName, CreatedAt = ph.CreatedAt }).ToList()
+        }).ToList(),
+        Issues = r.Issues.OrderBy(i => i.CreatedAt).Select(i => new IssueDto
+        {
+            Id = i.Id, Source = i.Source, Title = i.Title, Description = i.Description, Status = i.Status
+        }).ToList()
+    });
+});
+
+// ثبت پذیرش کامل: خودرو+مالک+پذیرش+مارکرهای سه‌بعدی+ایرادها در یک تراکنش
+app.MapPost("/api/receptions", async (CreateReceptionRequest req, WorkshopDbContext db, ISmsSender sms) =>
+{
+    if (string.IsNullOrWhiteSpace(req.PlateNumber) || string.IsNullOrWhiteSpace(req.OwnerFullName))
+        return Results.BadRequest(new { message = "پلاک و نام مالک الزامی است." });
+    var canonicalPlate = IranianPlate.TryCanonicalize(req.PlateNumber);
+    if (canonicalPlate is null)
+        return Results.BadRequest(new { message = "قالب پلاک معتبر نیست. قالب درست: ۱۲ ب ۳۴۵ - ۶۷ (دو رقم، حرف، سه رقم، خط تیره، دو رقم)." });
+    req.PlateNumber = canonicalPlate;
+    if (!string.IsNullOrWhiteSpace(req.Vin)) req.Vin = req.Vin.Trim().ToUpperInvariant();
+    if (req.FuelLevelPercent is < 0 or > 100)
+        return Results.BadRequest(new { message = "میزان سوخت باید بین ۰ تا ۱۰۰ باشد." });
+
+    var vehicle = await db.Vehicles.FirstOrDefaultAsync(v => v.PlateNumber == req.PlateNumber);
+    if (vehicle is null)
+    {
+        vehicle = new Vehicle
+        {
+            PlateNumber = req.PlateNumber.Trim(), Vin = req.Vin, Brand = req.Brand, Model = req.Model,
+            ProductionYear = req.ProductionYear, Color = req.Color
+        };
+        db.Vehicles.Add(vehicle);
+    }
+    else
+    {   // به‌روزرسانی مشخصات پایه در صورت تغییر
+        vehicle.Vin = req.Vin ?? vehicle.Vin; vehicle.Brand = req.Brand; vehicle.Model = req.Model;
+        vehicle.ProductionYear = req.ProductionYear ?? vehicle.ProductionYear; vehicle.Color = req.Color ?? vehicle.Color;
+    }
+
+    var customer = await db.Customers.FirstOrDefaultAsync(c => c.Mobile == req.OwnerMobile);
+    if (customer is null)
+    {
+        customer = new Customer { FullName = req.OwnerFullName, Mobile = req.OwnerMobile, NationalCode = req.OwnerNationalCode };
+        db.Customers.Add(customer);
+    }
+    else customer.FullName = req.OwnerFullName;
+
+    await db.SaveChangesAsync();
+
+    // اگر مراجعه‌کننده مالک جاری نیست، یعنی انتقال مالکیت رخ داده است
+    var current = await db.VehicleOwnerships.FirstOrDefaultAsync(o => o.VehicleId == vehicle.Id && o.ToDate == null);
+    if (current is null || current.CustomerId != customer.Id)
+    {
+        if (current is not null) current.ToDate = DateTime.UtcNow;
+        db.VehicleOwnerships.Add(new VehicleOwnership { VehicleId = vehicle.Id, CustomerId = customer.Id });
+    }
+
+    var yearPrefix = $"R-{DateTime.UtcNow:yyyy}-";
+    var lastNumber = await db.Receptions.Where(r => r.ReceptionNumber.StartsWith(yearPrefix))
+        .Select(r => r.ReceptionNumber).ToListAsync();
+    var nextSeq = lastNumber
+        .Select(n => int.TryParse(n[yearPrefix.Length..], out var v) ? v : 0)
+        .DefaultIfEmpty(0).Max() + 1;
+    var reception = new Reception
+    {
+        ReceptionNumber = $"{yearPrefix}{nextSeq:D4}",
+        VehicleId = vehicle.Id, ReceivedByCustomerId = customer.Id,
+        MileageKm = req.MileageKm, FuelLevelPercent = req.FuelLevelPercent,
+        CustomerDescription = req.CustomerDescription,
+        AccompanyingItems = JsonSerializer.Serialize(req.AccompanyingItems),
+        Status = ReceptionStatus.Received,
+        DamageMarkers = req.DamageMarkers.Select(m => new DamageMarker
+        {
+            X = m.X, Y = m.Y, Z = m.Z, NormalX = m.NormalX, NormalY = m.NormalY, NormalZ = m.NormalZ,
+            BodyPart = m.BodyPart, ViewName = m.ViewName, DamageType = m.DamageType,
+            Severity = m.Severity, Description = m.Description,
+            Photos = m.Photos
+                .Where(ph => ph.Url.StartsWith("/uploads/damages/", StringComparison.OrdinalIgnoreCase))
+                .Select(ph => new DamagePhoto { StoredFileName = Path.GetFileName(ph.Url), OriginalFileName = ph.OriginalFileName })
+                .ToList()
+        }).ToList(),
+        Issues = req.Issues.Where(i => !string.IsNullOrWhiteSpace(i.Title)).Select(i => new VehicleIssue
+        { Source = i.Source, Title = i.Title, Description = i.Description }).ToList()
+    };
+    foreach (var marker in reception.DamageMarkers)
+        foreach (var photo in marker.Photos) photo.Reception = reception; // اتصال درست کلید خارجی قبل از ذخیره
+    db.Receptions.Add(reception);
+    await db.SaveChangesAsync();
+    try
+    {
+        var phone = KavenegarSmsSender.NormalizeIranianMobile(customer.Mobile);
+        var text = $"اتوپرو: خودروی شما پذیرش شد. شماره پذیرش {reception.ReceptionNumber}. وضعیت را از طریق تعمیرگاه پیگیری کنید.";
+        await SendSmsTextAndLogAsync(db, sms, phone, text, "ثبت پذیرش", reception.Id, null);
+    }
+    catch (InvalidOperationException) { /* شماره نامعتبر؛ پذیرش اصلی نباید به‌خاطر پیامک شکست بخورد */ }
+    return Results.Created($"/api/receptions/{reception.Id}", new { reception.Id, reception.ReceptionNumber });
+});
+
+
+// آپلود یک عکس آسیب (از دوربین گوشی یا گالری) — فایل روی سرور ذخیره و نشانی آن برمی‌گردد
+app.MapPost("/api/uploads/damage-photo", async (HttpRequest request) =>
+{
+    if (!request.HasFormContentType) return Results.BadRequest(new { message = "فایل ارسال نشده است." });
+    var form = await request.ReadFormAsync();
+    var file = form.Files.FirstOrDefault();
+    if (file is null || file.Length == 0) return Results.BadRequest(new { message = "فایل خالی است." });
+    if (file.Length > 10 * 1024 * 1024) return Results.BadRequest(new { message = "حجم عکس باید کمتر از ۱۰ مگابایت باشد." });
+    var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+    if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp") || !file.ContentType.StartsWith("image/"))
+        return Results.BadRequest(new { message = "فقط فایل تصویری (jpg/png/webp) مجاز است." });
+    var stored = $"{Guid.NewGuid():N}{ext}";
+    var path = Path.Combine(uploadsRoot, stored);
+    await using (var stream = System.IO.File.Create(path)) await file.CopyToAsync(stream);
+    return Results.Ok(new { url = $"/uploads/damages/{stored}", originalFileName = file.FileName });
+});
+
+// پیوست عکس به یک مارکر موجود در پرونده ثبت‌شده
+app.MapPost("/api/receptions/{id:int}/markers/{markerId:int}/photos", async (int id, int markerId, HttpRequest request, WorkshopDbContext db) =>
+{
+    var marker = await db.DamageMarkers.FirstOrDefaultAsync(m => m.Id == markerId && m.ReceptionId == id);
+    if (marker is null) return Results.NotFound();
+    if (!request.HasFormContentType) return Results.BadRequest(new { message = "فایل ارسال نشده است." });
+    var form = await request.ReadFormAsync();
+    var file = form.Files.FirstOrDefault();
+    if (file is null || file.Length == 0) return Results.BadRequest(new { message = "فایل خالی است." });
+    if (file.Length > 10 * 1024 * 1024) return Results.BadRequest(new { message = "حجم عکس باید کمتر از ۱۰ مگابایت باشد." });
+    var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+    if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp") || !file.ContentType.StartsWith("image/"))
+        return Results.BadRequest(new { message = "فقط فایل تصویری مجاز است." });
+    var stored = $"{Guid.NewGuid():N}{ext}";
+    var path = Path.Combine(uploadsRoot, stored);
+    await using (var stream = System.IO.File.Create(path)) await file.CopyToAsync(stream);
+    var photo = new DamagePhoto { ReceptionId = id, DamageMarkerId = markerId, StoredFileName = stored, OriginalFileName = file.FileName };
+    db.DamagePhotos.Add(photo);
+    await db.SaveChangesAsync();
+    return Results.Created(photo.Url, new DamagePhotoDto { Id = photo.Id, Url = photo.Url, OriginalFileName = photo.OriginalFileName, CreatedAt = photo.CreatedAt });
+});
+
+app.MapPost("/api/receptions/{id:int}/markers", async (int id, DamageMarkerInput input, WorkshopDbContext db) =>
+{
+    if (!await db.Receptions.AnyAsync(r => r.Id == id)) return Results.NotFound();
+    var m = new DamageMarker
+    {
+        ReceptionId = id, X = input.X, Y = input.Y, Z = input.Z, NormalX = input.NormalX, NormalY = input.NormalY,
+        NormalZ = input.NormalZ, BodyPart = input.BodyPart, ViewName = input.ViewName,
+        DamageType = input.DamageType, Severity = input.Severity, Description = input.Description
+    };
+    db.DamageMarkers.Add(m); await db.SaveChangesAsync();
+    return Results.Created($"/api/receptions/{id}/markers/{m.Id}", new { m.Id });
+});
+
+app.MapDelete("/api/receptions/{id:int}/markers/{markerId:int}", async (int id, int markerId, WorkshopDbContext db) =>
+{
+    var m = await db.DamageMarkers.FirstOrDefaultAsync(x => x.Id == markerId && x.ReceptionId == id);
+    if (m is null) return Results.NotFound();
+    db.DamageMarkers.Remove(m); await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
+// تغییر وضعیت با دروازه QC: «آماده تحویل» فقط با آخرین QC تأییدشده
+app.MapPut("/api/receptions/{id:int}/status", async (int id, StatusChangeRequest req, WorkshopDbContext db) =>
+{
+    var r = await db.Receptions.FirstOrDefaultAsync(x => x.Id == id);
+    if (r is null) return Results.NotFound();
+    if (req.Status == ReceptionStatus.ReadyForDelivery)
+    {
+        var lastQc = await db.QualityControls.Where(q => q.ReceptionId == id)
+            .OrderByDescending(q => q.InspectedAt).FirstOrDefaultAsync();
+        if (lastQc?.Result != QcResult.Approved)
+            return Results.BadRequest(new { message = "بدون تأیید کنترل کیفیت، وضعیت «آماده تحویل» ممکن نیست." });
+    }
+    r.Status = req.Status;
+    if (req.Status == ReceptionStatus.Delivered) r.ExitAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { r.Id, r.Status });
+});
+
+// ---------------- ایستگاه‌های کاری (گام ۲) ----------------
+app.MapGet("/api/workstations", async (WorkshopDbContext db) =>
+{
+    var stations = await db.WorkStations.AsNoTracking().OrderBy(s => s.Id).ToListAsync();
+    var orders = await db.WorkOrders.AsNoTracking().ToListAsync();
+    return Results.Ok(stations.Select(s => new WorkStationDto
+    {
+        Id = s.Id, Name = s.Name, Description = s.Description, IsActive = s.IsActive,
+        WaitingCount = orders.Count(o => o.WorkStationId == s.Id && o.Status is WorkOrderStatus.Waiting or WorkOrderStatus.Received),
+        InProgressCount = orders.Count(o => o.WorkStationId == s.Id && o.Status == WorkOrderStatus.InProgress),
+        DoneCount = orders.Count(o => o.WorkStationId == s.Id && o.Status == WorkOrderStatus.Done)
+    }).ToList());
+});
+
+app.MapGet("/api/workorders", async (int? stationId, int? receptionId, HttpContext ctx, WorkshopDbContext db) =>
+{
+    // تکنسین واردشده فقط سفارش‌های ایستگاه خودش را می‌گیرد (محدودیت سمت سرور، نه فقط رابط)
+    var actorName = ctx.Request.Headers["X-Acting-User"].ToString();
+    if (!string.IsNullOrWhiteSpace(actorName))
+    {
+        var myTech = await db.Technicians.AsNoTracking().FirstOrDefaultAsync(x => x.Username == actorName && x.IsActive);
+        if (myTech is not null) stationId = myTech.WorkStationId;
+    }
+    var q = db.WorkOrders.AsNoTracking()
+        .Include(o => o.WorkStation).Include(o => o.Services).Include(o => o.PartRequests).ThenInclude(pr => pr.Part!)
+        .Include(o => o.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(o => o.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .AsQueryable();
+    if (stationId is not null) q = q.Where(o => o.WorkStationId == stationId);
+    if (receptionId is not null) q = q.Where(o => o.ReceptionId == receptionId);
+    var list = await q.OrderByDescending(o => o.Id).Take(200).ToListAsync();
+    return Results.Ok(list.Select(ToWorkOrder).ToList());
+});
+
+app.MapGet("/api/my-station", async (HttpContext ctx, WorkshopDbContext db) =>
+{
+    var actor = ctx.Request.Headers["X-Acting-User"].ToString();
+    if (string.IsNullOrWhiteSpace(actor)) return Results.Ok(new { isTechnician = false });
+    var tech = await db.Technicians.AsNoTracking().Include(x => x.WorkStation)
+        .FirstOrDefaultAsync(x => x.Username == actor && x.IsActive);
+    if (tech is null) return Results.Ok(new { isTechnician = false });
+    return Results.Ok(new { isTechnician = true, technicianId = tech.Id, fullName = tech.FullName, stationId = tech.WorkStationId, stationName = tech.WorkStation?.Name });
+});
+
+app.MapGet("/api/workorders/{id:int}", async (int id, WorkshopDbContext db) =>
+{
+    var o = await db.WorkOrders.AsNoTracking()
+        .Include(x => x.WorkStation).Include(x => x.Services).Include(x => x.PartRequests).ThenInclude(pr => pr.Part!)
+        .Include(x => x.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(x => x.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstOrDefaultAsync(x => x.Id == id);
+    return o is null ? Results.NotFound() : Results.Ok(ToWorkOrder(o));
+});
+
+// ارجاع یک پذیرش به یک ایستگاه کاری
+app.MapPost("/api/receptions/{id:int}/workorders", async (int id, AssignWorkOrderRequest req, WorkshopDbContext db) =>
+{
+    var reception = await db.Receptions.FirstOrDefaultAsync(r => r.Id == id);
+    if (reception is null) return Results.NotFound();
+    if (reception.Status is ReceptionStatus.Delivered or ReceptionStatus.Cancelled)
+        return Results.BadRequest(new { message = "پذیرش بسته‌شده قابل ارجاع نیست." });
+    var estimate = await db.RepairEstimates.AsNoTracking().FirstOrDefaultAsync(e => e.ReceptionId == id && e.IsCurrent);
+    if (estimate is not null && estimate.Status != EstimateStatus.Approved)
+        return Results.BadRequest(new { message = "برای این پذیرش برآوردی ثبت شده؛ شروع تعمیر تا تأیید برآورد توسط مشتری و امضای او متوقف است." });
+    if (!await db.WorkStations.AnyAsync(s => s.Id == req.WorkStationId && s.IsActive))
+        return Results.BadRequest(new { message = "ایستگاه کاری یافت نشد." });
+    var duplicate = await db.WorkOrders.AnyAsync(o => o.ReceptionId == id && o.WorkStationId == req.WorkStationId
+        && o.Status != WorkOrderStatus.Done && o.Status != WorkOrderStatus.Returned);
+    if (duplicate) return Results.BadRequest(new { message = "این خودرو هم‌اکنون در این ایستگاه کار فعال دارد." });
+
+    string? techName = req.TechnicianName;
+    if (req.TechnicianId is not null)
+    {
+        var tech = await db.Technicians.FirstOrDefaultAsync(x => x.Id == req.TechnicianId && x.WorkStationId == req.WorkStationId && x.IsActive);
+        if (tech is null) return Results.BadRequest(new { message = "تکنسین انتخاب‌شده متعلق به این ایستگاه نیست." });
+        techName = tech.FullName;
+    }
+    var wo = new WorkOrder
+    { ReceptionId = id, WorkStationId = req.WorkStationId, TechnicianId = req.TechnicianId, TechnicianName = techName, Status = WorkOrderStatus.Waiting };
+    db.WorkOrders.Add(wo);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/workorders/{wo.Id}", new { wo.Id });
+});
+
+// چرخه کار ایستگاه: Waiting -> Received -> InProgress -> Done  (Done همه = رفتن پذیرش به QC)
+app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStatusRequest req, WorkshopDbContext db, ISmsSender sms) =>
+{
+    var wo = await db.WorkOrders.Include(o => o.Reception).FirstOrDefaultAsync(o => o.Id == id);
+    if (wo is null) return Results.NotFound();
+    var allowed = new Dictionary<WorkOrderStatus, WorkOrderStatus[]>
+    {
+        [WorkOrderStatus.Waiting] = new[] { WorkOrderStatus.Received },
+        [WorkOrderStatus.Received] = new[] { WorkOrderStatus.InProgress, WorkOrderStatus.Returned },
+        [WorkOrderStatus.InProgress] = new[] { WorkOrderStatus.Done, WorkOrderStatus.Returned },
+        [WorkOrderStatus.Returned] = new[] { WorkOrderStatus.Received },
+        [WorkOrderStatus.Done] = Array.Empty<WorkOrderStatus>()
+    };
+    if (!allowed[wo.Status].Contains(req.Status))
+        return Results.BadRequest(new { message = $"انتقال وضعیت از {wo.Status} به {req.Status} مجاز نیست." });
+
+    var now = DateTime.UtcNow;
+    wo.Status = req.Status;
+    if (!string.IsNullOrWhiteSpace(req.TechnicianName)) wo.TechnicianName = req.TechnicianName;
+    if (req.TechnicianId is not null)
+    {
+        var tech = await db.Technicians.FirstOrDefaultAsync(x => x.Id == req.TechnicianId && x.WorkStationId == wo.WorkStationId && x.IsActive);
+        if (tech is not null) { wo.TechnicianId = tech.Id; wo.TechnicianName = tech.FullName; }
+    }
+    if (req.Status == WorkOrderStatus.Received)
+    {
+        wo.ReceivedAt ??= now;
+        if (wo.Reception is not null && wo.Reception.Status == ReceptionStatus.Received)
+            wo.Reception.Status = ReceptionStatus.InProgress;
+    }
+    if (req.Status == WorkOrderStatus.InProgress) wo.StartedAt ??= now;
+    if (req.Status == WorkOrderStatus.Done)
+    {
+        wo.CompletedAt = now;
+        await db.SaveChangesAsync();
+        var siblings = await db.WorkOrders.Where(o => o.ReceptionId == wo.ReceptionId).ToListAsync();
+        if (siblings.Count > 0 && siblings.All(o => o.Status == WorkOrderStatus.Done)
+            && wo.Reception is not null && wo.Reception.Status is ReceptionStatus.Received or ReceptionStatus.InProgress)
+            wo.Reception.Status = ReceptionStatus.QualityControl;
+    }
+    await db.SaveChangesAsync();
+
+    var full = await db.WorkOrders.AsNoTracking()
+        .Include(x => x.WorkStation).Include(x => x.Services).Include(x => x.PartRequests).ThenInclude(pr => pr.Part!)
+        .Include(x => x.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(x => x.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstAsync(x => x.Id == id);
+    if (full.Reception?.ReceivedByCustomer is { } customer &&
+        (req.Status == WorkOrderStatus.InProgress || (req.Status == WorkOrderStatus.Done && full.Reception.Status == ReceptionStatus.QualityControl)))
+    {
+        try
+        {
+            var phone = KavenegarSmsSender.NormalizeIranianMobile(customer.Mobile);
+            var plate = full.Reception?.Vehicle?.PlateNumber ?? "خودرو";
+            var station = full.WorkStation?.Name ?? "ایستگاه تعمیر";
+            var message = req.Status == WorkOrderStatus.InProgress
+                ? $"اتوپرو: تعمیر خودروی {plate} در ایستگاه {station} آغاز شد."
+                : $"اتوپرو: عملیات تعمیر خودروی {plate} تکمیل و خودرو برای کنترل کیفیت ارسال شد.";
+            await SendSmsTextAndLogAsync(db, sms, phone, message, "به‌روزرسانی وضعیت تعمیر", full.ReceptionId, null);
+        }
+        catch (InvalidOperationException) { }
+    }
+    return Results.Ok(ToWorkOrder(full));
+});
+
+// ثبت خدمت انجام‌شده روی کار ایستگاه (فقط بعد از دریافت کار)
+app.MapPost("/api/workorders/{id:int}/services", async (int id, AddServiceRequest req, WorkshopDbContext db) =>
+{
+    var wo = await db.WorkOrders.FirstOrDefaultAsync(o => o.Id == id);
+    if (wo is null) return Results.NotFound();
+    if (wo.Status == WorkOrderStatus.Waiting) return Results.BadRequest(new { message = "ابتدا کار را در ایستگاه دریافت کنید." });
+    if (wo.Status == WorkOrderStatus.Done) return Results.BadRequest(new { message = "کار تمام‌شده قابل ویرایش نیست." });
+    var estimateGate = await db.RepairEstimates.AsNoTracking().FirstOrDefaultAsync(e => e.ReceptionId == wo.ReceptionId && e.IsCurrent);
+    if (estimateGate is not null && estimateGate.Status != EstimateStatus.Approved)
+        return Results.BadRequest(new { message = "ثبت خدمت/هزینه جدید تا تأیید برآورد توسط مشتری مجاز نیست." });
+    if (string.IsNullOrWhiteSpace(req.ServiceTitle)) return Results.BadRequest(new { message = "عنوان خدمت الزامی است." });
+    var svc = new ServiceRecord
+    {
+        WorkOrderId = id, ServiceTitle = req.ServiceTitle, Description = req.Description,
+        LaborCost = req.LaborCost, DurationMinutes = Math.Max(0, req.DurationMinutes)
+    };
+    db.ServiceRecords.Add(svc);
+    if (wo.Status == WorkOrderStatus.Received) { wo.Status = WorkOrderStatus.InProgress; wo.StartedAt ??= DateTime.UtcNow; }
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/workorders/{id}/services/{svc.Id}",
+        new ServiceDto { Id = svc.Id, ServiceTitle = svc.ServiceTitle, Description = svc.Description, LaborCost = svc.LaborCost, DurationMinutes = svc.DurationMinutes, PerformedAt = svc.PerformedAt });
+});
+
+// ---------------- انبار و درخواست قطعه (گام ۳) ----------------
+// قانون موجودی: «درخواست» موجودی را کم نمی‌کند؛ «تحویل» کسر می‌کند؛ «برگشت» برمی‌گرداند؛ فاکتور فقط «مصرف» را می‌بیند.
+app.MapGet("/api/parts", async (string? q, string? category, WorkshopDbContext db) =>
+{
+    var query = db.Parts.AsNoTracking().AsQueryable();
+    if (!string.IsNullOrWhiteSpace(q))
+        query = query.Where(x => x.Name.Contains(q) || x.Code.Contains(q) || (x.Brand != null && x.Brand.Contains(q)));
+    if (!string.IsNullOrWhiteSpace(category)) query = query.Where(x => x.Category == category);
+    var list = await query.OrderBy(x => x.Category).ThenBy(x => x.Name).ToListAsync();
+    return Results.Ok(list.Select(ToPart).ToList());
+});
+
+app.MapPost("/api/parts", async (PartInput req, WorkshopDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Code) || string.IsNullOrWhiteSpace(req.Name))
+        return Results.BadRequest(new { message = "کد و نام قطعه الزامی است." });
+    if (await db.Parts.AnyAsync(p => p.Code == req.Code))
+        return Results.BadRequest(new { message = "این کد قطعه قبلا ثبت شده است." });
+    var part = new Part
+    {
+        Code = req.Code.Trim(), Name = req.Name.Trim(), Category = req.Category, Brand = req.Brand,
+        FitsFor = req.FitsFor, Location = req.Location, Unit = req.Unit,
+        PurchasePrice = req.PurchasePrice, SalePrice = req.SalePrice,
+        MinStockLevel = Math.Max(0, req.MinStockLevel), StockQuantity = Math.Max(0, req.StockQuantity)
+    };
+    db.Parts.Add(part);
+    await db.SaveChangesAsync();
+    if (part.StockQuantity > 0)
+    {
+        db.InventoryTransactions.Add(new InventoryTransaction
+        { PartId = part.Id, QuantityChange = part.StockQuantity, BalanceAfter = part.StockQuantity, TransactionType = "Initial", Note = "موجودی اولیه" });
+        await db.SaveChangesAsync();
+    }
+    return Results.Created($"/api/parts/{part.Id}", ToPart(part));
+});
+
+// ویرایش مشخصات کالا (موجودی فقط از مسیر تعدیل انبار عوض می‌شود)
+app.MapPut("/api/parts/{id:int}", async (int id, PartInput req, WorkshopDbContext db) =>
+{
+    var part = await db.Parts.FirstOrDefaultAsync(x => x.Id == id);
+    if (part is null) return Results.NotFound();
+    if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest(new { message = "نام قطعه الزامی است." });
+    if (!string.IsNullOrWhiteSpace(req.Code) && req.Code.Trim() != part.Code
+        && await db.Parts.AnyAsync(x => x.Code == req.Code.Trim()))
+        return Results.BadRequest(new { message = "این کد قطعه قبلا ثبت شده است." });
+    if (!string.IsNullOrWhiteSpace(req.Code)) part.Code = req.Code.Trim();
+    part.Name = req.Name.Trim(); part.Category = req.Category; part.Brand = req.Brand;
+    part.FitsFor = req.FitsFor; part.Location = req.Location; part.Unit = req.Unit;
+    part.PurchasePrice = req.PurchasePrice; part.SalePrice = req.SalePrice;
+    part.MinStockLevel = Math.Max(0, req.MinStockLevel);
+    await db.SaveChangesAsync();
+    return Results.Ok(ToPart(part));
+});
+
+// تعدیل دستی انبار (ورود خرید / اصلاح / برگشت متفرقه) — خروجی منفی بیش از موجودی ممنوع
+app.MapPost("/api/parts/{id:int}/stock-adjustment", async (int id, StockAdjustmentRequest req, WorkshopDbContext db) =>
+{
+    var part = await db.Parts.FirstOrDefaultAsync(p => p.Id == id);
+    if (part is null) return Results.NotFound();
+    if (req.QuantityChange == 0) return Results.BadRequest(new { message = "تعداد تعدیل نمی‌تواند صفر باشد." });
+    var balance = part.StockQuantity + req.QuantityChange;
+    if (balance < 0) return Results.BadRequest(new { message = "موجودی نمی‌تواند منفی شود." });
+    part.StockQuantity = balance;
+    db.InventoryTransactions.Add(new InventoryTransaction
+    { PartId = id, QuantityChange = req.QuantityChange, BalanceAfter = balance, TransactionType = "Adjustment", Note = req.Note });
+    await db.SaveChangesAsync();
+    return Results.Ok(new PartDto { Id = part.Id, Code = part.Code, Name = part.Name, Unit = part.Unit, SalePrice = part.SalePrice, StockQuantity = part.StockQuantity });
+});
+
+app.MapGet("/api/parts/{id:int}/transactions", async (int id, WorkshopDbContext db) =>
+    Results.Ok(await db.InventoryTransactions.AsNoTracking().Where(t => t.PartId == id)
+        .OrderByDescending(t => t.CreatedAt)
+        .Select(t => new InventoryTransactionDto { Id = t.Id, QuantityChange = t.QuantityChange, BalanceAfter = t.BalanceAfter, TransactionType = t.TransactionType, CreatedAt = t.CreatedAt, Note = t.Note })
+        .ToListAsync()));
+
+// شمارش سراسری برای کارت‌های پنل انبار؛ مستقل از فیلتر فهرست درخواست‌ها
+app.MapGet("/api/partrequests/summary", async (WorkshopDbContext db) =>
+{
+    var counts = await db.PartRequests.AsNoTracking()
+        .GroupBy(pr => pr.Status)
+        .Select(g => new { Status = g.Key, Count = g.Count() })
+        .ToListAsync();
+    return Results.Ok(new PartRequestSummaryDto
+    {
+        Total = counts.Sum(x => x.Count),
+        Pending = counts.Where(x => x.Status == PartRequestStatus.Pending).Sum(x => x.Count),
+        Approved = counts.Where(x => x.Status == PartRequestStatus.Approved).Sum(x => x.Count)
+    });
+});
+
+app.MapGet("/api/partrequests", async (PartRequestStatus? status, int? workOrderId, int? receptionId, int? stationId, string? q, WorkshopDbContext db) =>
+{
+    var query = db.PartRequests.AsNoTracking().Include(pr => pr.Part)
+        .Include(pr => pr.WorkOrder!).ThenInclude(o => o.WorkStation)
+        .Include(pr => pr.WorkOrder!).ThenInclude(o => o.Reception!).ThenInclude(r => r.Vehicle)
+        .AsQueryable();
+    if (status is not null) query = query.Where(pr => pr.Status == status);
+    if (workOrderId is not null) query = query.Where(pr => pr.WorkOrderId == workOrderId);
+    if (receptionId is not null) query = query.Where(pr => pr.WorkOrder!.ReceptionId == receptionId);
+    if (stationId is not null) query = query.Where(pr => pr.WorkOrder!.WorkStationId == stationId);
+    if (!string.IsNullOrWhiteSpace(q))
+    {
+        var nq = IranianPlate.NormalizeDigits(q);
+        query = query.Where(pr => pr.Part!.Name.Contains(q) || pr.Part.Code.Contains(q)
+            || pr.WorkOrder!.Reception!.Vehicle!.PlateNumber.Contains(nq)
+            || pr.WorkOrder.Reception.ReceptionNumber.Contains(q));
+    }
+    var list = await query.OrderByDescending(pr => pr.RequestedAt).Take(300).ToListAsync();
+    return Results.Ok(list.Select(pr => ToPartRequest(pr)).ToList());
+});
+
+// جزئیات کامل یک درخواست برای پنل انباردار
+app.MapGet("/api/partrequests/{id:int}", async (int id, WorkshopDbContext db) =>
+{
+    var pr = await db.PartRequests.AsNoTracking().Include(x => x.Part)
+        .Include(x => x.WorkOrder!).ThenInclude(o => o.WorkStation)
+        .Include(x => x.WorkOrder!).ThenInclude(o => o.Services)
+        .Include(x => x.WorkOrder!).ThenInclude(o => o.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(x => x.WorkOrder!).ThenInclude(o => o.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstOrDefaultAsync(x => x.Id == id);
+    if (pr is null) return Results.NotFound();
+    var b = ToPartRequest(pr);
+    return Results.Ok(new PartRequestDetailDto
+    {
+        Id = b.Id, WorkOrderId = b.WorkOrderId, ReceptionId = b.ReceptionId, ReceptionNumber = b.ReceptionNumber,
+        PlateNumber = b.PlateNumber, VehicleTitle = b.VehicleTitle, WorkStationName = b.WorkStationName,
+        PartId = b.PartId, PartCode = b.PartCode, PartName = b.PartName, Quantity = b.Quantity, Priority = b.Priority, RequestNote = b.RequestNote, Status = b.Status,
+        WarehouseNote = b.WarehouseNote, RequestedAt = b.RequestedAt, DecidedAt = b.DecidedAt, DeliveredAt = b.DeliveredAt,
+        ConsumedQuantity = b.ConsumedQuantity, ReturnedQuantity = b.ReturnedQuantity, UnitPrice = b.UnitPrice,
+        OwnerName = pr.WorkOrder?.Reception?.ReceivedByCustomer?.FullName ?? "",
+        OwnerMobile = pr.WorkOrder?.Reception?.ReceivedByCustomer?.Mobile ?? "",
+        TechnicianName = pr.WorkOrder?.TechnicianName,
+        WorkOrderStatus = pr.WorkOrder?.Status ?? WorkOrderStatus.Waiting,
+        ReceptionStatus = pr.WorkOrder?.Reception?.Status ?? ReceptionStatus.Received,
+        CustomerDescription = pr.WorkOrder?.Reception?.CustomerDescription,
+        CurrentPartStock = pr.Part?.StockQuantity ?? 0,
+        Services = (pr.WorkOrder?.Services ?? new()).OrderBy(s => s.PerformedAt).Select(s => new ServiceDto
+        {
+            Id = s.Id, ServiceTitle = s.ServiceTitle, Description = s.Description,
+            LaborCost = s.LaborCost, DurationMinutes = s.DurationMinutes, PerformedAt = s.PerformedAt
+        }).ToList()
+    });
+});
+
+// درخواست قطعه از ایستگاه — موجودی در این مرحله دست نمی‌خورد
+app.MapPost("/api/workorders/{id:int}/partrequests", async (int id, CreatePartRequestInput req, WorkshopDbContext db) =>
+{
+    var wo = await db.WorkOrders.FirstOrDefaultAsync(o => o.Id == id);
+    if (wo is null) return Results.NotFound();
+    if (wo.Status == WorkOrderStatus.Done) return Results.BadRequest(new { message = "کار تمام‌شده نمی‌تواند درخواست قطعه بدهد." });
+    var estimateGate = await db.RepairEstimates.AsNoTracking().FirstOrDefaultAsync(e => e.ReceptionId == wo.ReceptionId && e.IsCurrent);
+    if (estimateGate is not null && estimateGate.Status != EstimateStatus.Approved)
+        return Results.BadRequest(new { message = "درخواست قطعه/هزینه جدید تا تأیید برآورد توسط مشتری مجاز نیست." });
+    if (!await db.Parts.AnyAsync(p => p.Id == req.PartId)) return Results.BadRequest(new { message = "قطعه یافت نشد." });
+    if (req.Quantity <= 0) return Results.BadRequest(new { message = "تعداد باید بیشتر از صفر باشد." });
+    var pr = new PartRequest { WorkOrderId = id, PartId = req.PartId, Quantity = req.Quantity, Priority = req.Priority, RequestNote = req.RequestNote, Status = PartRequestStatus.Pending };
+    db.PartRequests.Add(pr);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/partrequests/{pr.Id}", new { pr.Id });
+});
+
+// لغو درخواست توسط ایستگاه (فقط وقتی هنوز انبار تصمیم نگرفته است)
+app.MapPut("/api/partrequests/{id:int}/cancel", async (int id, WorkshopDbContext db) =>
+{
+    var pr = await db.PartRequests.FirstOrDefaultAsync(x => x.Id == id);
+    if (pr is null) return Results.NotFound();
+    if (pr.Status != PartRequestStatus.Pending)
+        return Results.BadRequest(new { message = "فقط درخواست «در انتظار» قابل لغو است." });
+    pr.Status = PartRequestStatus.Cancelled;
+    await db.SaveChangesAsync();
+    return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
+});
+
+// تصمیم انبار: تأیید یا رد — باز هم موجودی کم نمی‌شود
+app.MapPut("/api/partrequests/{id:int}/decision", async (int id, WarehouseDecisionRequest req, WorkshopDbContext db) =>
+{
+    var pr = await db.PartRequests.FirstOrDefaultAsync(x => x.Id == id);
+    if (pr is null) return Results.NotFound();
+    if (pr.Status != PartRequestStatus.Pending)
+        return Results.BadRequest(new { message = "فقط درخواست «در انتظار» قابل تصمیم‌گیری است." });
+    pr.Status = req.Approve ? PartRequestStatus.Approved : PartRequestStatus.Rejected;
+    pr.WarehouseNote = req.Note; pr.DecidedAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
+});
+
+// تحویل قطعه به ایستگاه: اینجاست که موجودی کسر و قیمت برای فاکتور قفل می‌شود
+app.MapPut("/api/partrequests/{id:int}/deliver", async (int id, WorkshopDbContext db) =>
+{
+    var pr = await db.PartRequests.Include(x => x.Part).FirstOrDefaultAsync(x => x.Id == id);
+    if (pr is null) return Results.NotFound();
+    if (pr.Status != PartRequestStatus.Approved)
+        return Results.BadRequest(new { message = "فقط درخواست تأییدشده قابل تحویل است." });
+    if (pr.Part!.StockQuantity < pr.Quantity)
+        return Results.BadRequest(new { message = $"موجودی کافی نیست (موجود: {pr.Part.StockQuantity}). ابتدا انبار را تعدیل کنید." });
+    pr.Part.StockQuantity -= pr.Quantity;
+    pr.UnitPrice = pr.Part.SalePrice;
+    pr.Status = PartRequestStatus.Delivered; pr.DeliveredAt = DateTime.UtcNow;
+    db.InventoryTransactions.Add(new InventoryTransaction
+    {
+        PartId = pr.PartId, QuantityChange = -pr.Quantity, BalanceAfter = pr.Part.StockQuantity,
+        TransactionType = "IssueToStation", PartRequestId = pr.Id, Note = $"تحویل به ایستگاه (درخواست {pr.Id})"
+    });
+    await db.SaveChangesAsync();
+    return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
+});
+
+// ثبت مصرف واقعی توسط ایستگاه — فقط تا سقف تحویل‌شده منهای برگشتی
+app.MapPost("/api/partrequests/{id:int}/consume", async (int id, QuantityRequest req, WorkshopDbContext db) =>
+{
+    var pr = await db.PartRequests.FirstOrDefaultAsync(x => x.Id == id);
+    if (pr is null) return Results.NotFound();
+    if (pr.Status != PartRequestStatus.Delivered) return Results.BadRequest(new { message = "مصرف فقط بعد از تحویل قابل ثبت است." });
+    var available = pr.Quantity - pr.ConsumedQuantity - pr.ReturnedQuantity;
+    if (req.Quantity <= 0 || req.Quantity > available)
+        return Results.BadRequest(new { message = $"تعداد مصرف نامعتبر است (قابل مصرف: {available})." });
+    pr.ConsumedQuantity += req.Quantity;
+    await db.SaveChangesAsync();
+    return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
+});
+
+// برگشت قطعه مصرف‌نشده به انبار — موجودی برمی‌گردد
+app.MapPost("/api/partrequests/{id:int}/return", async (int id, QuantityRequest req, WorkshopDbContext db) =>
+{
+    var pr = await db.PartRequests.Include(x => x.Part).FirstOrDefaultAsync(x => x.Id == id);
+    if (pr is null) return Results.NotFound();
+    if (pr.Status != PartRequestStatus.Delivered) return Results.BadRequest(new { message = "برگشت فقط بعد از تحویل قابل ثبت است." });
+    var available = pr.Quantity - pr.ConsumedQuantity - pr.ReturnedQuantity;
+    if (req.Quantity <= 0 || req.Quantity > available)
+        return Results.BadRequest(new { message = $"تعداد برگشت نامعتبر است (قابل برگشت: {available})." });
+    pr.ReturnedQuantity += req.Quantity;
+    pr.Part!.StockQuantity += req.Quantity;
+    db.InventoryTransactions.Add(new InventoryTransaction
+    {
+        PartId = pr.PartId, QuantityChange = req.Quantity, BalanceAfter = pr.Part.StockQuantity,
+        TransactionType = "Return", PartRequestId = pr.Id, Note = $"برگشت از ایستگاه (درخواست {pr.Id})"
+    });
+    await db.SaveChangesAsync();
+    return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
+});
+
+// ---------------- کنترل کیفیت، فاکتور و تحویل (گام ۴) ----------------
+app.MapGet("/api/receptions/{id:int}/qc", async (int id, WorkshopDbContext db) =>
+    Results.Ok((await db.QualityControls.AsNoTracking().Where(q => q.ReceptionId == id)
+        .OrderByDescending(q => q.InspectedAt).ToListAsync()).Select(ToQc).ToList()));
+
+// ثبت نتیجه QC: قبول = آماده تحویل | رد = برگشت به تعمیر (ارجاع مجدد به ایستگاه ممکن است)
+app.MapPost("/api/receptions/{id:int}/qc", async (int id, SubmitQcRequest req, WorkshopDbContext db, ISmsSender sms) =>
+{
+    var reception = await db.Receptions.Include(r => r.ReceivedByCustomer).FirstOrDefaultAsync(r => r.Id == id);
+    if (reception is null) return Results.NotFound();
+    if (reception.Status != ReceptionStatus.QualityControl)
+        return Results.BadRequest(new { message = "فقط خودروی «در صف کنترل کیفیت» قابل بازرسی است." });
+    if (string.IsNullOrWhiteSpace(req.InspectorName))
+        return Results.BadRequest(new { message = "نام کارشناس QC الزامی است." });
+    if (req.Approved && req.Checklist.Count > 0 && req.Checklist.Values.Any(v => !v))
+        return Results.BadRequest(new { message = "با وجود مورد تأییدنشده در چک‌لیست، قبول QC ممکن نیست؛ یا موارد را رفع کنید یا QC را رد کنید." });
+
+    var qc = new QualityControl
+    {
+        ReceptionId = id, InspectorName = req.InspectorName,
+        Result = req.Approved ? QcResult.Approved : QcResult.Rejected,
+        ChecklistJson = JsonSerializer.Serialize(req.Checklist), Notes = req.Notes
+    };
+    db.QualityControls.Add(qc);
+    reception.Status = req.Approved ? ReceptionStatus.ReadyForDelivery : ReceptionStatus.InProgress;
+    await db.SaveChangesAsync();
+    if (req.Approved && reception.ReceivedByCustomer is not null)
+    {
+        try
+        {
+            var phone = KavenegarSmsSender.NormalizeIranianMobile(reception.ReceivedByCustomer.Mobile);
+            await SendSmsTextAndLogAsync(db, sms, phone,
+                $"اتوپرو: خودروی شما با موفقیت کنترل کیفیت شد و آمادهٔ تحویل است. شماره پذیرش {reception.ReceptionNumber}.",
+                "آماده تحویل", id, null);
+        }
+        catch (InvalidOperationException) { }
+    }
+    return Results.Created($"/api/receptions/{id}/qc/{qc.Id}", ToQc(qc));
+});
+
+// ---------------- تنظیمات پیامک و گزارش ارسال ----------------
+app.MapGet("/api/admin/sms-settings", async (WorkshopDbContext db, IConfiguration config) =>
+{
+    var s = await db.SmsGatewaySettings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1);
+    return Results.Ok(new SmsGatewaySettingsDto
+    {
+        Enabled = s?.Enabled ?? false, SenderNumber = s?.SenderNumber ?? "",
+        VerifyTemplate = s?.VerifyTemplate ?? config["Sms:Kavenegar:VerifyTemplate"] ?? "",
+        EstimateReminderHours = s?.EstimateReminderHours ?? 24, UpdatedAt = s?.UpdatedAt ?? DateTime.UtcNow,
+        ApiKeyConfigured = !string.IsNullOrWhiteSpace(config["Sms:Kavenegar:ApiKey"])
+    });
+});
+
+app.MapPut("/api/admin/sms-settings", async (SaveSmsGatewaySettingsRequest req, WorkshopDbContext db, IConfiguration config, IWebHostEnvironment env) =>
+{
+    if (req.SenderNumber?.Length > 30 || req.VerifyTemplate?.Length > 100 || req.EstimateReminderHours is < 2 or > 168)
+        return Results.BadRequest(new { message = "شماره فرستنده، نام الگو یا فاصله یادآوری معتبر نیست." });
+    var consoleMode = env.IsDevelopment() && string.Equals(config["Sms:Provider"], "Console", StringComparison.OrdinalIgnoreCase);
+    if (req.Enabled && !consoleMode && (string.IsNullOrWhiteSpace(req.SenderNumber) || string.IsNullOrWhiteSpace(req.VerifyTemplate) || string.IsNullOrWhiteSpace(config["Sms:Kavenegar:ApiKey"])))
+        return Results.BadRequest(new { message = "برای فعال‌سازی، شماره فرستنده، نام الگوی تأییدشده و API Key سرور لازم است." });
+    var s = await db.SmsGatewaySettings.FirstOrDefaultAsync(x => x.Id == 1);
+    if (s is null) { s = new SmsGatewaySettings { Id = 1 }; db.SmsGatewaySettings.Add(s); }
+    s.Enabled = req.Enabled; s.SenderNumber = req.SenderNumber?.Trim() ?? "";
+    s.VerifyTemplate = req.VerifyTemplate?.Trim() ?? ""; s.EstimateReminderHours = req.EstimateReminderHours;
+    s.UpdatedAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    return Results.Ok(new SmsGatewaySettingsDto
+    {
+        Enabled = s.Enabled, SenderNumber = s.SenderNumber, VerifyTemplate = s.VerifyTemplate,
+        EstimateReminderHours = s.EstimateReminderHours, UpdatedAt = s.UpdatedAt,
+        ApiKeyConfigured = !string.IsNullOrWhiteSpace(config["Sms:Kavenegar:ApiKey"])
+    });
+});
+
+app.MapGet("/api/admin/sms-deliveries", async (WorkshopDbContext db) =>
+    Results.Ok(await db.SmsDeliveryLogs.AsNoTracking().OrderByDescending(x => x.AttemptedAt).Take(200)
+        .Select(x => new SmsDeliveryLogDto
+        {
+            Id = x.Id, ReceptionId = x.ReceptionId, EstimateId = x.EstimateId, MessageType = x.MessageType,
+            MaskedPhone = x.MaskedPhone, Success = x.Success, ProviderMessageId = x.ProviderMessageId,
+            ErrorMessage = x.ErrorMessage, AttemptedAt = x.AttemptedAt
+        }).ToListAsync()));
+
+app.MapPost("/api/admin/sms-settings/test", async (SmsTestRequest req, WorkshopDbContext db, ISmsSender sms) =>
+{
+    string phone;
+    try { phone = KavenegarSmsSender.NormalizeIranianMobile(req.Mobile); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { message = ex.Message }); }
+    var (sent, _, error) = await SendSmsTextAndLogAsync(db, sms, phone,
+        "پیام آزمایشی سامانه اتوپرو؛ تنظیمات پیامک فعال است.", "آزمایش تنظیمات", null, null);
+    return sent ? Results.Ok(new { message = "پیام آزمایشی برای شمارهٔ واردشده ارسال شد." })
+        : Results.BadRequest(new { message = error ?? "ارسال پیامک ناموفق بود." });
+});
+
+// ---------------- برآورد تعمیر، لینک تأیید و امضای الکترونیکی مشتری ----------------
+app.MapGet("/api/receptions/{id:int}/estimate", async (int id, WorkshopDbContext db) =>
+{
+    if (!await db.Receptions.AnyAsync(r => r.Id == id)) return Results.NotFound();
+    var estimate = await db.RepairEstimates.AsNoTracking().Include(e => e.Lines)
+        .FirstOrDefaultAsync(e => e.ReceptionId == id && e.IsCurrent);
+    return estimate is null ? Results.NotFound() : Results.Ok(await LoadEstimateAsync(db, estimate.Id));
+});
+
+app.MapGet("/api/receptions/{id:int}/estimates/history", async (int id, WorkshopDbContext db) =>
+{
+    var ids = await db.RepairEstimates.AsNoTracking().Where(e => e.ReceptionId == id)
+        .OrderByDescending(e => e.Revision).Select(e => e.Id).ToListAsync();
+    var items = new List<RepairEstimateDto>();
+    foreach (var estimateId in ids) items.Add(await LoadEstimateAsync(db, estimateId));
+    return Results.Ok(items);
+});
+
+app.MapPost("/api/receptions/{id:int}/estimate", async (int id, SaveEstimateRequest req, WorkshopDbContext db) =>
+{
+    var reception = await db.Receptions.FirstOrDefaultAsync(r => r.Id == id);
+    if (reception is null) return Results.NotFound();
+    if (reception.Status is ReceptionStatus.Delivered or ReceptionStatus.Cancelled)
+        return Results.BadRequest(new { message = "برای پذیرش بسته‌شده نمی‌توان برآورد ساخت." });
+    req.Lines ??= new();
+    var estimate = await db.RepairEstimates.Include(e => e.Lines)
+        .FirstOrDefaultAsync(e => e.ReceptionId == id && e.IsCurrent);
+    // ردیف‌های ساخته‌شده از DVI در ویرایشگر دستی برآورد حذف/بازنویسی نمی‌شوند.
+    var dviSourceLines = estimate?.Lines.Where(l => l.DviInspectionItemId is not null).ToList() ?? new();
+    if ((req.Lines.Count == 0 && dviSourceLines.Count == 0) || req.Lines.Count + dviSourceLines.Count > 50)
+        return Results.BadRequest(new { message = "برآورد باید بین ۱ تا ۵۰ ردیف داشته باشد." });
+    if (req.Lines.Any(l => l.PartId is <= 0))
+        return Results.BadRequest(new { message = "شناسه کالای انتخاب‌شده معتبر نیست." });
+
+    // اگر کالا انتخاب شده باشد، نام و قیمت فروش را از خود کاتالوگ می‌خوانیم؛
+    // ارسال قیمت جعلی از سمت مرورگر تاثیری روی مبلغ ثبت‌شده ندارد.
+    var partIds = req.Lines.Where(l => l.PartId is not null).Select(l => l.PartId!.Value).Distinct().ToList();
+    var parts = partIds.Count == 0
+        ? new List<Part>()
+        : await db.Parts.AsNoTracking().Where(p => partIds.Contains(p.Id)).ToListAsync();
+    if (parts.Count != partIds.Count || parts.Any(p => !p.IsActive))
+        return Results.BadRequest(new { message = "یکی از کالاهای انتخاب‌شده در انبار پیدا نشد یا غیرفعال است." });
+    foreach (var line in req.Lines)
+    {
+        if (line.PartId is int partId)
+        {
+            var part = parts.Single(p => p.Id == partId);
+            if (part.SalePrice is < 0 or > 1000000000000m)
+                return Results.BadRequest(new { message = "قیمت فروش یکی از کالاها معتبر نیست." });
+            line.PartId = part.Id;
+            line.Category = "قطعه";
+            line.Title = part.Name;
+            line.UnitPrice = part.SalePrice;
+        }
+        if (string.IsNullOrWhiteSpace(line.Title) || line.Title.Length > 200 || (line.Category?.Length ?? 0) > 40 || line.Quantity is < 1 or > 1000 || line.UnitPrice is < 0 or > 1000000000000m)
+            return Results.BadRequest(new { message = "شرح، تعداد یا قیمت یکی از ردیف‌ها معتبر نیست." });
+    }
+    if (req.Discount < 0 || req.TaxPercent is < 0 or > 100 || (req.Title?.Length ?? 0) > 120 || (req.Note?.Length ?? 0) > 1000)
+        return Results.BadRequest(new { message = "عنوان، تخفیف یا مالیات معتبر نیست." });
+    var subtotal = req.Lines.Sum(l => l.Quantity * l.UnitPrice) + dviSourceLines.Sum(l => l.Quantity * l.UnitPrice);
+    if (req.Discount > subtotal) return Results.BadRequest(new { message = "تخفیف نمی‌تواند از جمع برآورد بیشتر باشد." });
+
+    if (estimate is not null && estimate.Status == EstimateStatus.Sent && estimate.ExpiresAt <= DateTime.UtcNow)
+        estimate.Status = EstimateStatus.Expired;
+    var cloneDviLines = false;
+    if (estimate is not null && (estimate.Status is EstimateStatus.Rejected or EstimateStatus.Expired or EstimateStatus.Approved))
+    {
+        estimate.IsCurrent = false;
+        estimate = new RepairEstimate { ReceptionId = id, Revision = estimate.Revision + 1 };
+        db.RepairEstimates.Add(estimate);
+        cloneDviLines = true;
+    }
+    else if (estimate is not null && estimate.Status != EstimateStatus.Draft)
+        return Results.BadRequest(new { message = "تا وقتی برآورد منتظر پاسخ است یا تأیید شده، تغییر مبلغ ممکن نیست. برای پاسخ‌نداده‌ها ابتدا منتظر پاسخ/انقضا بمانید." });
+    else if (estimate is null)
+    {
+        var previous = await db.RepairEstimates.AsNoTracking().Where(e => e.ReceptionId == id)
+            .OrderByDescending(e => e.Revision).Select(e => (int?)e.Revision).FirstOrDefaultAsync();
+        estimate = new RepairEstimate { ReceptionId = id, Revision = (previous ?? 0) + 1 };
+        db.RepairEstimates.Add(estimate);
+    }
+    else
+    {
+        // فقط ردیف‌های دستی قبلی حذف می‌شوند؛ ردیف‌های DVI tracked باقی می‌مانند.
+        db.RepairEstimateLines.RemoveRange(estimate.Lines.Where(l => l.DviInspectionItemId is null));
+    }
+    // هر ویرایش مبلغ/شرح، امضای حضوری نسخهٔ قبلی را باطل می‌کند.
+    if (estimate.InPersonSignatureAttachedAt is not null)
+    {
+        estimate.InPersonSignatureImageBase64 = null;
+        estimate.InPersonSignatureContentType = null;
+        estimate.InPersonSignatureSha256 = null;
+        estimate.InPersonSignatureFileName = null;
+        estimate.InPersonSignatureAttachedAt = null;
+    }
+    estimate.Title = string.IsNullOrWhiteSpace(req.Title) ? "برآورد هزینه تعمیر" : req.Title.Trim();
+    estimate.Note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
+    estimate.Discount = req.Discount;
+    estimate.TaxPercent = req.TaxPercent;
+    var manualLines = req.Lines.Select(l => new RepairEstimateLine
+    {
+        PartId = l.PartId,
+        Category = string.IsNullOrWhiteSpace(l.Category) ? "اجرت" : l.Category.Trim(),
+        Title = l.Title.Trim(), Quantity = l.Quantity, UnitPrice = l.UnitPrice
+    }).ToList();
+    if (cloneDviLines)
+    {
+        var clonedDviLines = dviSourceLines.Select(l => new RepairEstimateLine
+        {
+            DviInspectionItemId = l.DviInspectionItemId, PartId = l.PartId, Category = l.Category,
+            Title = l.Title, Quantity = l.Quantity, UnitPrice = l.UnitPrice
+        }).ToList();
+        estimate.Lines = manualLines.Concat(clonedDviLines).ToList();
+    }
+    else estimate.Lines = manualLines.Concat(dviSourceLines).ToList();
+    await db.SaveChangesAsync();
+    if (cloneDviLines)
+    {
+        // در نسخهٔ جدید، پیوند بند DVI به شناسهٔ ردیف تازه به‌روز می‌شود.
+        foreach (var line in estimate.Lines.Where(l => l.DviInspectionItemId is not null))
+        {
+            var item = await db.DviInspectionItems.FirstOrDefaultAsync(x => x.Id == line.DviInspectionItemId);
+            if (item is not null)
+            {
+                item.EstimateLineId = line.Id;
+                item.Disposition = DviDisposition.Included;
+            }
+        }
+        await db.SaveChangesAsync();
+    }
+    return Results.Ok(await LoadEstimateAsync(db, estimate.Id));
+});
+
+app.MapPost("/api/receptions/{id:int}/estimate/in-person-signature", async (int id, EstimateInPersonSignatureRequest req, WorkshopDbContext db) =>
+{
+    var estimate = await db.RepairEstimates.FirstOrDefaultAsync(e => e.ReceptionId == id && e.IsCurrent);
+    if (estimate is null) return Results.NotFound();
+    if (!TryDecodeSignatureImage(req.SignatureDataUrl, out var image, out var contentType))
+        return Results.BadRequest(new { message = "تصویر امضا معتبر نیست؛ PNG، JPG یا WebP تا حداکثر ۲ مگابایت ارسال کنید." });
+    var fileName = string.IsNullOrWhiteSpace(req.FileName) ? "signature" : Path.GetFileName(req.FileName.Replace('\\', '/'));
+    if (fileName.Length > 255) fileName = fileName[..255];
+    estimate.InPersonSignatureImageBase64 = Convert.ToBase64String(image);
+    estimate.InPersonSignatureContentType = contentType;
+    estimate.InPersonSignatureSha256 = Convert.ToHexString(SHA256.HashData(image));
+    estimate.InPersonSignatureFileName = fileName;
+    estimate.InPersonSignatureAttachedAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    return Results.Ok(await LoadEstimateAsync(db, estimate.Id));
+});
+
+app.MapPost("/api/estimates/{id:int}/send", async (int id, WorkshopDbContext db, ISmsSender sms, IConfiguration config, IWebHostEnvironment env) =>
+{
+    var estimate = await db.RepairEstimates.Include(e => e.Lines).FirstOrDefaultAsync(e => e.Id == id);
+    if (estimate is null) return Results.NotFound();
+    if (!estimate.IsCurrent || (estimate.Status is EstimateStatus.Approved or EstimateStatus.Rejected))
+        return Results.BadRequest(new { message = "برآوردی که مشتری درباره‌اش تصمیم گرفته دوباره ارسال نمی‌شود." });
+    if (estimate.Lines.Count == 0) return Results.BadRequest(new { message = "ابتدا ردیف‌های هزینه را ثبت کنید." });
+    var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+    estimate.PublicTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    estimate.Status = EstimateStatus.Sent;
+    estimate.SentAt = DateTime.UtcNow;
+    estimate.ExpiresAt = DateTime.UtcNow.AddDays(7);
+    estimate.RespondedAt = null;
+    estimate.RespondedName = null;
+    estimate.RespondedMobile = null;
+    estimate.ResponseNote = null;
+    estimate.SignaturePngBase64 = null;
+    estimate.SignatureSha256 = null;
+    estimate.SignatureConsent = null;
+    estimate.SignatureIp = null;
+    estimate.SignatureUserAgent = null;
+    estimate.OtpCodeHash = null; estimate.OtpSalt = null; estimate.OtpExpiresAt = null;
+    estimate.OtpSentAt = null; estimate.OtpWindowStartedAt = null; estimate.OtpSendCount = 0;
+    estimate.OtpAttempts = 0; estimate.OtpVerifiedAt = null; estimate.OtpProofHash = null; estimate.OtpProofExpiresAt = null;
+    await db.SaveChangesAsync();
+    var customerMobile = await db.Receptions.AsNoTracking().Where(r => r.Id == estimate.ReceptionId)
+        .Select(r => r.ReceivedByCustomer!.Mobile).FirstOrDefaultAsync();
+    var baseUrl = config["PublicBaseUrl"]?.TrimEnd('/');
+    var smsSent = false;
+    string? smsMessage = null;
+    if (!string.IsNullOrWhiteSpace(baseUrl) && !string.IsNullOrWhiteSpace(customerMobile))
+    {
+        try
+        {
+            var phone = KavenegarSmsSender.NormalizeIranianMobile(customerMobile);
+            var link = $"{baseUrl}/estimate/{token}";
+            var text = $"اتوپرو: برآورد تعمیر {estimate.ReceptionId} آماده است. برای مشاهده و تأیید امن: {link} (اعتبار ۷ روز)";
+            var send = await SendSmsTextAndLogAsync(db, sms, phone, text, "لینک برآورد", estimate.ReceptionId, estimate.Id);
+            smsSent = send.Sent; smsMessage = send.Error;
+        }
+        catch (InvalidOperationException ex) { smsMessage = ex.Message; }
+    }
+    else smsMessage = "نشانی عمومی وب در تنظیمات PublicBaseUrl تنظیم نشده؛ پیوند را دستی ارسال کنید.";
+    var simulated = env.IsDevelopment() && string.Equals(config["Sms:Provider"], "Console", StringComparison.OrdinalIgnoreCase);
+    return Results.Ok(new SendEstimateResult { Token = token, ExpiresAt = estimate.ExpiresAt.Value, SmsSent = smsSent,
+        SmsSimulated = simulated, SmsMessage = smsMessage });
+});
+
+app.MapGet("/api/public/estimates/{token}", async (string token, WorkshopDbContext db) =>
+{
+    var estimate = await FindEstimateByTokenAsync(db, token);
+    if (estimate is null || estimate.Status == EstimateStatus.Draft || estimate.Reception?.ReceivedByCustomer is null)
+        return Results.NotFound();
+    string masked;
+    try { masked = ConsoleSmsSender.MaskPhone(KavenegarSmsSender.NormalizeIranianMobile(estimate.Reception.ReceivedByCustomer.Mobile)); }
+    catch { masked = "شماره ثبت‌شده نامعتبر"; }
+    var status = estimate.Status == EstimateStatus.Sent && estimate.ExpiresAt <= DateTime.UtcNow
+        ? EstimateStatus.Expired : estimate.Status;
+    var canRespond = estimate.IsCurrent && status == EstimateStatus.Sent && estimate.ExpiresAt > DateTime.UtcNow;
+    return Results.Ok(new PublicEstimateGateDto { Status = status, MaskedMobile = masked, ExpiresAt = estimate.ExpiresAt, CanRespond = canRespond });
+});
+
+app.MapPost("/api/public/estimates/{token}/otp/send", async (string token, WorkshopDbContext db, ISmsSender sms, IConfiguration config, IWebHostEnvironment env, ILogger<Program> logger) =>
+{
+    var estimate = await FindEstimateByTokenAsync(db, token);
+    if (estimate is null || estimate.Status == EstimateStatus.Draft || estimate.Reception?.ReceivedByCustomer is null)
+        return Results.NotFound();
+    var now = DateTime.UtcNow;
+    if (estimate.OtpSentAt is not null && now - estimate.OtpSentAt.Value < TimeSpan.FromSeconds(Math.Clamp(config.GetValue("Otp:CooldownSeconds", 60), 30, 300)))
+        return Results.BadRequest(new { message = "برای ارسال مجدد کد، کمی صبر کنید." });
+    if (estimate.OtpWindowStartedAt is null || now - estimate.OtpWindowStartedAt.Value >= TimeSpan.FromHours(1))
+    { estimate.OtpWindowStartedAt = now; estimate.OtpSendCount = 0; }
+    if (estimate.OtpSendCount >= Math.Clamp(config.GetValue("Otp:MaxSendsPerHour", 3), 1, 5))
+        return Results.BadRequest(new { message = "سقف ارسال کد برای این پیوند تمام شده است؛ یک ساعت دیگر یا با تعمیرگاه تماس بگیرید." });
+
+    string receptor;
+    try { receptor = KavenegarSmsSender.NormalizeIranianMobile(estimate.Reception.ReceivedByCustomer.Mobile); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { message = ex.Message }); }
+    var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+    var salt = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+    estimate.OtpSalt = salt;
+    estimate.OtpCodeHash = HashOtp(code, salt);
+    estimate.OtpExpiresAt = now.AddMinutes(Math.Clamp(config.GetValue("Otp:CodeLifetimeMinutes", 5), 2, 10));
+    estimate.OtpSentAt = now;
+    estimate.OtpAttempts = 0;
+    estimate.OtpSendCount++;
+    estimate.OtpProofHash = null;
+    estimate.OtpProofExpiresAt = null;
+    await db.SaveChangesAsync();
+
+    string? providerMessageId;
+    try { providerMessageId = await sms.SendOtpAsync(receptor, code); }
+    catch (Exception ex)
+    {
+        logger.LogError("OTP delivery failed for estimate {EstimateId}; {ErrorType}", estimate.Id, ex.GetType().Name);
+        db.SmsDeliveryLogs.Add(new SmsDeliveryLog { ReceptionId = estimate.ReceptionId, EstimateId = estimate.Id,
+            MessageType = "کد تأیید OTP", MaskedPhone = ConsoleSmsSender.MaskPhone(receptor), Success = false,
+            ErrorMessage = SafeSmsError(ex), AttemptedAt = DateTime.UtcNow });
+        estimate.OtpCodeHash = null; estimate.OtpSalt = null; estimate.OtpExpiresAt = null;
+        await db.SaveChangesAsync();
+        return Results.Json(new { message = "ارسال پیامک ناموفق بود؛ تنظیمات پنل پیامک را بررسی کنید یا بعداً تلاش کنید." }, statusCode: StatusCodes.Status502BadGateway);
+    }
+    var maskedMobile = ConsoleSmsSender.MaskPhone(receptor);
+    db.SmsDeliveryLogs.Add(new SmsDeliveryLog { ReceptionId = estimate.ReceptionId, EstimateId = estimate.Id,
+        MessageType = "کد تأیید OTP", MaskedPhone = maskedMobile, Success = true,
+        ProviderMessageId = providerMessageId, AttemptedAt = DateTime.UtcNow });
+    await db.SaveChangesAsync();
+    return Results.Ok(new SendEstimateOtpResult { MaskedMobile = maskedMobile, DebugCode = env.IsDevelopment() ? code : null });
+});
+
+app.MapPost("/api/public/estimates/{token}/otp/verify", async (string token, VerifyEstimateOtpRequest req, WorkshopDbContext db, IConfiguration config) =>
+{
+    var estimate = await FindEstimateByTokenAsync(db, token);
+    if (estimate is null || estimate.Status == EstimateStatus.Draft) return Results.NotFound();
+    if (estimate.OtpCodeHash is null || estimate.OtpSalt is null || estimate.OtpExpiresAt <= DateTime.UtcNow)
+        return Results.BadRequest(new { message = "کد منقضی شده یا درخواست کد نداده‌اید؛ کد تازه بگیرید." });
+    if (estimate.OtpAttempts >= Math.Clamp(config.GetValue("Otp:MaxAttempts", 5), 3, 8))
+        return Results.BadRequest(new { message = "تعداد تلاش ناموفق بیش از حد مجاز است؛ کد تازه بگیرید." });
+    var code = new string(IranianPlate.NormalizeDigits(req.Code ?? "").Where(char.IsAsciiDigit).ToArray());
+    var suppliedHash = HashOtp(code, estimate.OtpSalt);
+    var expectedBytes = Convert.FromHexString(estimate.OtpCodeHash);
+    var suppliedBytes = Convert.FromHexString(suppliedHash);
+    if (code.Length != 6 || !CryptographicOperations.FixedTimeEquals(expectedBytes, suppliedBytes))
+    {
+        estimate.OtpAttempts++;
+        if (estimate.OtpAttempts >= Math.Clamp(config.GetValue("Otp:MaxAttempts", 5), 3, 8))
+        { estimate.OtpCodeHash = null; estimate.OtpSalt = null; estimate.OtpExpiresAt = null; }
+        await db.SaveChangesAsync();
+        return Results.BadRequest(new { message = "کد تأیید نادرست است." });
+    }
+    var proof = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+    estimate.OtpProofHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proof)));
+    estimate.OtpProofExpiresAt = DateTime.UtcNow.AddMinutes(Math.Clamp(config.GetValue("Otp:ProofLifetimeMinutes", 15), 5, 30));
+    estimate.OtpVerifiedAt = DateTime.UtcNow;
+    estimate.OtpCodeHash = null; estimate.OtpSalt = null; estimate.OtpExpiresAt = null;
+    await db.SaveChangesAsync();
+    var verifiedMobile = KavenegarSmsSender.NormalizeIranianMobile(estimate.Reception?.ReceivedByCustomer?.Mobile ?? "");
+    return Results.Ok(new VerifyEstimateOtpResult { VerificationToken = proof, VerifiedMobile = verifiedMobile, Estimate = await LoadPublicEstimateAsync(db, estimate) });
+});
+
+app.MapPost("/api/public/estimates/{token}/response", async (string token, EstimateCustomerResponse req, HttpContext context, WorkshopDbContext db, ISmsSender sms) =>
+{
+    var estimate = await FindEstimateByTokenAsync(db, token);
+    if (estimate is null) return Results.NotFound();
+    if (string.IsNullOrWhiteSpace(req.VerificationToken) || estimate.OtpProofHash is null || estimate.OtpProofExpiresAt <= DateTime.UtcNow)
+        return Results.Unauthorized();
+    var suppliedProofHash = SHA256.HashData(Encoding.UTF8.GetBytes(req.VerificationToken));
+    var expectedProofHash = Convert.FromHexString(estimate.OtpProofHash);
+    if (!CryptographicOperations.FixedTimeEquals(expectedProofHash, suppliedProofHash)) return Results.Unauthorized();
+    if (!estimate.IsCurrent || estimate.Status != EstimateStatus.Sent)
+        return Results.BadRequest(new { message = "این نسخه دیگر برای ثبت پاسخ فعال نیست." });
+    if (estimate.ExpiresAt <= DateTime.UtcNow)
+    {
+        estimate.Status = EstimateStatus.Expired;
+        await db.SaveChangesAsync();
+        return Results.BadRequest(new { message = "مهلت این برآورد پایان یافته است؛ از تعمیرگاه لینک تازه بگیرید." });
+    }
+    if (string.IsNullOrWhiteSpace(req.FullName) || req.FullName.Trim().Length > 120 || string.IsNullOrWhiteSpace(req.Mobile) || req.Mobile.Trim().Length > 30)
+        return Results.BadRequest(new { message = "نام و شماره تماس معتبر لازم است." });
+    if (!req.Approved && string.IsNullOrWhiteSpace(req.Note))
+        return Results.BadRequest(new { message = "برای رد برآورد، لطفاً دلیل را بنویسید." });
+    string verifiedMobile;
+    try
+    {
+        verifiedMobile = KavenegarSmsSender.NormalizeIranianMobile(req.Mobile);
+        var registeredMobile = KavenegarSmsSender.NormalizeIranianMobile(estimate.Reception?.ReceivedByCustomer?.Mobile ?? "");
+        if (!string.Equals(verifiedMobile, registeredMobile, StringComparison.Ordinal))
+            return Results.BadRequest(new { message = "شمارهٔ واردشده با شماره‌ای که کد تأیید به آن ارسال شد مطابقت ندارد." });
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { message = ex.Message }); }
+
+    string? signatureBase64 = null;
+    string? signatureHash = null;
+    if (req.Approved)
+    {
+        if (!req.ConsentAccepted) return Results.BadRequest(new { message = "برای تأیید، پذیرش متن رضایت و شرایط لازم است." });
+        const string prefix = "data:image/png;base64,";
+        if (string.IsNullOrWhiteSpace(req.SignatureDataUrl) || !req.SignatureDataUrl.StartsWith(prefix, StringComparison.Ordinal) || req.SignatureDataUrl.Length > 600_000)
+            return Results.BadRequest(new { message = "امضای الکترونیکی معتبر ثبت نشده یا اندازه آن بیش از حد مجاز است." });
+        try
+        {
+            var png = Convert.FromBase64String(req.SignatureDataUrl[prefix.Length..]);
+            var pngHeader = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
+            if (png.Length < 100 || png.Length > 450_000 || !png.Take(8).SequenceEqual(pngHeader))
+                return Results.BadRequest(new { message = "تصویر امضا معتبر نیست." });
+            signatureBase64 = Convert.ToBase64String(png);
+            signatureHash = Convert.ToHexString(SHA256.HashData(png));
+        }
+        catch (FormatException) { return Results.BadRequest(new { message = "تصویر امضا معتبر نیست." }); }
+    }
+
+    estimate.Status = req.Approved ? EstimateStatus.Approved : EstimateStatus.Rejected;
+    estimate.RespondedAt = DateTime.UtcNow;
+    estimate.RespondedName = req.FullName.Trim();
+    estimate.RespondedMobile = verifiedMobile;
+    estimate.ResponseNote = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim()[..Math.Min(1000, req.Note.Trim().Length)];
+    estimate.SignaturePngBase64 = signatureBase64;
+    estimate.SignatureSha256 = signatureHash;
+    estimate.SignatureConsent = req.Approved ? "اینجانب برآورد هزینه و شرح خدمات را مطالعه و تأیید می‌کنم و اجازه شروع تعمیرات مندرج در این برآورد را می‌دهم." : null;
+    estimate.SignatureIp = context.Connection.RemoteIpAddress?.ToString();
+    var userAgent = context.Request.Headers["User-Agent"].ToString();
+    estimate.SignatureUserAgent = userAgent[..Math.Min(500, userAgent.Length)];
+    estimate.OtpProofHash = null; estimate.OtpProofExpiresAt = null;
+    await db.SaveChangesAsync();
+    var confirmation = req.Approved
+        ? $"اتوپرو: تأیید برآورد شما برای پذیرش {estimate.ReceptionId} ثبت شد."
+        : $"اتوپرو: رد برآورد شما برای پذیرش {estimate.ReceptionId} ثبت شد. تعمیرگاه برای هماهنگی با شما تماس می‌گیرد.";
+    await SendSmsTextAndLogAsync(db, sms, verifiedMobile, confirmation, "تأیید/رد برآورد", estimate.ReceptionId, estimate.Id);
+    return Results.Ok(await LoadPublicEstimateAsync(db, estimate));
+});
+
+// ساخت فاکتور از خدمات انجام‌شده + قطعات مصرف‌شده (قیمت قفل‌شده هنگام تحویل)
+app.MapPost("/api/receptions/{id:int}/invoice", async (int id, CreateInvoiceRequest req, WorkshopDbContext db) =>
+{
+    var reception = await db.Receptions.Include(r => r.Invoice).FirstOrDefaultAsync(r => r.Id == id);
+    if (reception is null) return Results.NotFound();
+    if (reception.Status != ReceptionStatus.ReadyForDelivery)
+        return Results.BadRequest(new { message = "فاکتور فقط برای خودروی «آماده تحویل» (بعد از تأیید QC) صادر می‌شود." });
+    if (reception.Invoice is not null)
+        return Results.BadRequest(new { message = "برای این پذیرش قبلا فاکتور صادر شده است." });
+    if (req.Discount < 0 || req.TaxPercent < 0)
+        return Results.BadRequest(new { message = "تخفیف و مالیات نمی‌توانند منفی باشند." });
+
+    var invoice = new Invoice
+    {
+        ReceptionId = id, Discount = req.Discount, TaxPercent = req.TaxPercent,
+        InvoiceNumber = $"INV-{DateTime.UtcNow:yyyy}-{(await db.Invoices.CountAsync()) + 1:D4}"
+    };
+
+    var services = await db.ServiceRecords.AsNoTracking()
+        .Include(s => s.WorkOrder!).ThenInclude(o => o.WorkStation)
+        .Where(s => s.WorkOrder!.ReceptionId == id).OrderBy(s => s.PerformedAt).ToListAsync();
+    foreach (var s in services)
+        invoice.Lines.Add(new InvoiceLine
+        {
+            LineType = InvoiceLineType.Service, Title = $"{s.ServiceTitle} ({s.WorkOrder?.WorkStation?.Name})",
+            Quantity = 1, UnitPrice = s.LaborCost, ServiceRecordId = s.Id
+        });
+
+    var consumedParts = await db.PartRequests.AsNoTracking().Include(pr => pr.Part)
+        .Where(pr => pr.WorkOrder!.ReceptionId == id && pr.Status == PartRequestStatus.Delivered && pr.ConsumedQuantity > 0)
+        .ToListAsync();
+    foreach (var pr in consumedParts)
+        invoice.Lines.Add(new InvoiceLine
+        {
+            LineType = InvoiceLineType.Part, Title = pr.Part?.Name ?? "قطعه",
+            Quantity = pr.ConsumedQuantity, UnitPrice = pr.UnitPrice, PartRequestId = pr.Id
+        });
+
+    if (invoice.Lines.Count == 0)
+        return Results.BadRequest(new { message = "هیچ خدمت یا قطعه مصرف‌شده‌ای برای صدور فاکتور وجود ندارد." });
+    if (req.Discount > invoice.Lines.Sum(l => l.Quantity * l.UnitPrice))
+        return Results.BadRequest(new { message = "تخفیف نمی‌تواند از جمع فاکتور بیشتر باشد." });
+
+    db.Invoices.Add(invoice);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/invoices/{invoice.Id}", await LoadInvoiceAsync(db, invoice.Id));
+});
+
+app.MapGet("/api/receptions/{id:int}/invoice", async (int id, WorkshopDbContext db) =>
+{
+    var invoice = await db.Invoices.AsNoTracking().FirstOrDefaultAsync(i => i.ReceptionId == id);
+    return invoice is null ? Results.NotFound() : Results.Ok(await LoadInvoiceAsync(db, invoice.Id));
+});
+
+app.MapGet("/api/invoices", async (WorkshopDbContext db) =>
+{
+    var ids = await db.Invoices.AsNoTracking().OrderByDescending(i => i.IssuedAt).Select(i => i.Id).Take(200).ToListAsync();
+    var result = new List<InvoiceDto>();
+    foreach (var invId in ids) result.Add(await LoadInvoiceAsync(db, invId));
+    return Results.Ok(result);
+});
+
+app.MapGet("/api/invoices/{id:int}", async (int id, WorkshopDbContext db) =>
+    await db.Invoices.AnyAsync(i => i.Id == id)
+        ? Results.Ok(await LoadInvoiceAsync(db, id)) : Results.NotFound());
+
+app.MapPut("/api/invoices/{id:int}/payment", async (int id, WorkshopDbContext db) =>
+{
+    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id);
+    if (invoice is null) return Results.NotFound();
+    invoice.IsPaid = true;
+    await db.SaveChangesAsync();
+    return Results.Ok(await LoadInvoiceAsync(db, id));
+});
+
+// تحویل نهایی: نیازمند فاکتور صادرشده؛ زمان خروج ثبت و پرونده بسته می‌شود
+app.MapPost("/api/receptions/{id:int}/deliver", async (int id, WorkshopDbContext db, ISmsSender sms) =>
+{
+    var reception = await db.Receptions.Include(r => r.ReceivedByCustomer).FirstOrDefaultAsync(r => r.Id == id);
+    if (reception is null) return Results.NotFound();
+    if (reception.Status != ReceptionStatus.ReadyForDelivery)
+        return Results.BadRequest(new { message = "خودرو هنوز «آماده تحویل» نیست." });
+    if (!await db.Invoices.AnyAsync(i => i.ReceptionId == id))
+        return Results.BadRequest(new { message = "قبل از تحویل باید فاکتور صادر شود." });
+    reception.Status = ReceptionStatus.Delivered;
+    reception.ExitAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    if (reception.ReceivedByCustomer is not null)
+    {
+        try
+        {
+            var phone = KavenegarSmsSender.NormalizeIranianMobile(reception.ReceivedByCustomer.Mobile);
+            await SendSmsTextAndLogAsync(db, sms, phone,
+                $"اتوپرو: خودروی شما تحویل شد. با تشکر از اعتمادتان؛ شماره پذیرش {reception.ReceptionNumber}.",
+                "تحویل خودرو", id, null);
+        }
+        catch (InvalidOperationException) { }
+    }
+    return Results.Ok(new { reception.Id, reception.Status, reception.ExitAt });
+});
+
+// ---------------- کاربران و ورود (فاز ۲) ----------------
+app.MapPost("/api/auth/login", async (LoginRequest req, WorkshopDbContext db) =>
+{
+    var user = await db.AppUsers.FirstOrDefaultAsync(u => u.Username == req.Username.Trim());
+    if (user is null || !user.IsActive || !Passwords.Verify(req.Password, user.PasswordHash))
+        return Results.BadRequest(new { message = "نام کاربری یا رمز عبور نادرست است." });
+    user.LastLoginAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    return Results.Ok(ToUser(user));
+});
+
+app.MapGet("/api/users", async (WorkshopDbContext db) =>
+    Results.Ok((await db.AppUsers.AsNoTracking().OrderBy(u => u.Id).ToListAsync()).Select(ToUser).ToList()));
+
+app.MapPost("/api/users", async (CreateUserRequest req, WorkshopDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.FullName))
+        return Results.BadRequest(new { message = "نام کاربری و نام کامل الزامی است." });
+    if (req.Password.Length < 6) return Results.BadRequest(new { message = "رمز عبور باید حداقل ۶ نویسه باشد." });
+    if (await db.AppUsers.AnyAsync(u => u.Username == req.Username.Trim()))
+        return Results.BadRequest(new { message = "این نام کاربری قبلا گرفته شده است." });
+    var user = new AppUser
+    {
+        Username = req.Username.Trim(), FullName = req.FullName.Trim(), Role = req.Role,
+        PasswordHash = Passwords.Hash(req.Password)
+    };
+    db.AppUsers.Add(user);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/users/{user.Id}", ToUser(user));
+});
+
+app.MapPut("/api/users/{id:int}/set-active", async (int id, SetActiveRequest req, WorkshopDbContext db) =>
+{
+    var user = await db.AppUsers.FirstOrDefaultAsync(u => u.Id == id);
+    if (user is null) return Results.NotFound();
+    if (!req.IsActive && user.Role == UserRole.Admin
+        && await db.AppUsers.CountAsync(u => u.Role == UserRole.Admin && u.IsActive) <= 1)
+        return Results.BadRequest(new { message = "آخرین مدیر سیستم را نمی‌توان غیرفعال کرد." });
+    user.IsActive = req.IsActive;
+    await db.SaveChangesAsync();
+    return Results.Ok(ToUser(user));
+});
+
+app.MapPost("/api/users/{id:int}/reset-password", async (int id, ResetPasswordRequest req, WorkshopDbContext db) =>
+{
+    var user = await db.AppUsers.FirstOrDefaultAsync(u => u.Id == id);
+    if (user is null) return Results.NotFound();
+    if (req.NewPassword.Length < 6) return Results.BadRequest(new { message = "رمز عبور باید حداقل ۶ نویسه باشد." });
+    user.PasswordHash = Passwords.Hash(req.NewPassword);
+    await db.SaveChangesAsync();
+    return Results.Ok(ToUser(user));
+});
+
+// ---------------- تعاریف داینامیک: اقلام همراه، ایستگاه‌ها، تکنسین‌ها ----------------
+app.MapGet("/api/settings/accompanying-items", async (WorkshopDbContext db) =>
+    Results.Ok(await db.AccompanyingItems.AsNoTracking().OrderBy(i => i.SortOrder)
+        .Select(i => new NamedDefDto { Id = i.Id, Name = i.Name, IsActive = i.IsActive, SortOrder = i.SortOrder }).ToListAsync()));
+
+app.MapPost("/api/settings/accompanying-items", async (NamedDefInput req, WorkshopDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest(new { message = "نام قلم الزامی است." });
+    var item = new AccompanyingItemDef { Name = req.Name.Trim(), SortOrder = await db.AccompanyingItems.CountAsync() };
+    db.AccompanyingItems.Add(item); await db.SaveChangesAsync();
+    return Results.Created($"/api/settings/accompanying-items/{item.Id}",
+        new NamedDefDto { Id = item.Id, Name = item.Name, IsActive = item.IsActive, SortOrder = item.SortOrder });
+});
+
+app.MapPut("/api/settings/accompanying-items/{id:int}/toggle", async (int id, WorkshopDbContext db) =>
+{
+    var item = await db.AccompanyingItems.FirstOrDefaultAsync(i => i.Id == id);
+    if (item is null) return Results.NotFound();
+    item.IsActive = !item.IsActive; await db.SaveChangesAsync();
+    return Results.Ok(new NamedDefDto { Id = item.Id, Name = item.Name, IsActive = item.IsActive, SortOrder = item.SortOrder });
+});
+
+app.MapPost("/api/workstations", async (WorkStationInput req, WorkshopDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest(new { message = "نام ایستگاه الزامی است." });
+    var s = new WorkStation { Name = req.Name.Trim(), Description = req.Description };
+    db.WorkStations.Add(s); await db.SaveChangesAsync();
+    return Results.Created($"/api/workstations/{s.Id}", new { s.Id });
+});
+
+app.MapPut("/api/workstations/{id:int}", async (int id, WorkStationInput req, WorkshopDbContext db) =>
+{
+    var s = await db.WorkStations.FirstOrDefaultAsync(x => x.Id == id);
+    if (s is null) return Results.NotFound();
+    if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest(new { message = "نام ایستگاه الزامی است." });
+    s.Name = req.Name.Trim(); s.Description = req.Description; await db.SaveChangesAsync();
+    return Results.Ok(new { s.Id, s.Name });
+});
+
+app.MapPut("/api/workstations/{id:int}/toggle", async (int id, WorkshopDbContext db) =>
+{
+    var s = await db.WorkStations.FirstOrDefaultAsync(x => x.Id == id);
+    if (s is null) return Results.NotFound();
+    s.IsActive = !s.IsActive; await db.SaveChangesAsync();
+    return Results.Ok(new { s.Id, s.IsActive });
+});
+
+static TechnicianDto ToTechnician(Technician x) => new()
+{
+    Id = x.Id, FullName = x.FullName, Mobile = x.Mobile, PhotoFileName = x.PhotoFileName,
+    WorkStationId = x.WorkStationId, WorkStationName = x.WorkStation?.Name ?? "",
+    Username = x.Username, IsActive = x.IsActive
+};
+
+app.MapGet("/api/technicians", async (int? stationId, WorkshopDbContext db) =>
+{
+    var q = db.Technicians.AsNoTracking().Include(x => x.WorkStation).AsQueryable();
+    if (stationId is not null) q = q.Where(x => x.WorkStationId == stationId);
+    var list = await q.OrderBy(x => x.WorkStationId).ThenBy(x => x.FullName).ToListAsync();
+    return Results.Ok(list.Select(ToTechnician).ToList());
+});
+
+app.MapPost("/api/technicians", async (TechnicianInput req, WorkshopDbContext db) =>
+{
+    if (string.IsNullOrWhiteSpace(req.FullName)) return Results.BadRequest(new { message = "نام تکنسین الزامی است." });
+    if (!await db.WorkStations.AnyAsync(s => s.Id == req.WorkStationId)) return Results.BadRequest(new { message = "ایستگاه انتخاب نشده است." });
+    var tech = new Technician { FullName = req.FullName.Trim(), Mobile = req.Mobile, PhotoFileName = req.PhotoFileName, WorkStationId = req.WorkStationId, Username = req.Username };
+    db.Technicians.Add(tech); await db.SaveChangesAsync();
+    tech.WorkStation = await db.WorkStations.FindAsync(req.WorkStationId);
+    return Results.Created($"/api/technicians/{tech.Id}", ToTechnician(tech));
+});
+
+app.MapPut("/api/technicians/{id:int}", async (int id, TechnicianInput req, WorkshopDbContext db) =>
+{
+    var tech = await db.Technicians.FirstOrDefaultAsync(x => x.Id == id);
+    if (tech is null) return Results.NotFound();
+    tech.FullName = req.FullName.Trim(); tech.Mobile = req.Mobile; tech.PhotoFileName = req.PhotoFileName;
+    tech.WorkStationId = req.WorkStationId; tech.Username = req.Username;
+    await db.SaveChangesAsync();
+    tech.WorkStation = await db.WorkStations.FindAsync(req.WorkStationId);
+    return Results.Ok(ToTechnician(tech));
+});
+
+app.MapPut("/api/technicians/{id:int}/toggle", async (int id, WorkshopDbContext db) =>
+{
+    var tech = await db.Technicians.FirstOrDefaultAsync(x => x.Id == id);
+    if (tech is null) return Results.NotFound();
+    tech.IsActive = !tech.IsActive; await db.SaveChangesAsync();
+    return Results.Ok(new { tech.Id, tech.IsActive });
+});
+
+// آپلود عکس عمومی (مثلا عکس تکنسین)
+app.MapPost("/api/uploads/image", async (HttpRequest request) =>
+{
+    if (!request.HasFormContentType) return Results.BadRequest(new { message = "فایل ارسال نشده است." });
+    var form = await request.ReadFormAsync();
+    var file = form.Files.FirstOrDefault();
+    if (file is null || file.Length == 0) return Results.BadRequest(new { message = "فایل خالی است." });
+    if (file.Length > 5 * 1024 * 1024) return Results.BadRequest(new { message = "حجم عکس باید کمتر از ۵ مگابایت باشد." });
+    var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+    if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp") || !file.ContentType.StartsWith("image/"))
+        return Results.BadRequest(new { message = "فقط فایل تصویری مجاز است." });
+    var stored = $"{Guid.NewGuid():N}{ext}";
+    await using (var stream = System.IO.File.Create(Path.Combine(imagesRoot, stored))) await file.CopyToAsync(stream);
+    return Results.Ok(new { url = $"/uploads/images/{stored}", fileName = stored });
+});
+
+// ---------------- کسری قطعه و فرایند خرید ----------------
+static ShortageDto ToShortage(PartShortageCase c) => new()
+{
+    Id = c.Id, PartRequestId = c.PartRequestId, ReceptionId = c.ReceptionId,
+    ReceptionNumber = c.Reception?.ReceptionNumber ?? "",
+    PlateNumber = c.Reception?.Vehicle?.PlateNumber ?? "",
+    VehicleTitle = c.Reception?.Vehicle is null ? "" : $"{c.Reception.Vehicle.Brand} {c.Reception.Vehicle.Model}".Trim(),
+    OwnerName = c.Reception?.ReceivedByCustomer?.FullName ?? "",
+    OwnerMobile = c.Reception?.ReceivedByCustomer?.Mobile ?? "",
+    WorkStationName = c.PartRequest?.WorkOrder?.WorkStation?.Name ?? "",
+    PartName = c.Part?.Name ?? "", PartCode = c.Part?.Code ?? "",
+    MissingQuantity = c.MissingQuantity, CurrentStock = c.Part?.StockQuantity ?? 0,
+    Decision = c.Decision, DecisionNote = c.DecisionNote, Status = c.Status,
+    SupplierName = c.SupplierName, ExpectedArrivalDate = c.ExpectedArrivalDate,
+    PurchasedQuantity = c.PurchasedQuantity, ReceivedQuantity = c.ReceivedQuantity,
+    CreatedAt = c.CreatedAt, ArrivedAt = c.ArrivedAt, CustomerNotifiedAt = c.CustomerNotifiedAt,
+    SmsPhone = c.SmsPhone, SmsText = c.SmsText
+};
+
+static async Task<PartShortageCase?> LoadShortageAsync(WorkshopDbContext db, int id) =>
+    await db.PartShortages.Include(c => c.Part).Include(c => c.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(c => c.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .Include(c => c.PartRequest!).ThenInclude(pr => pr.WorkOrder!).ThenInclude(o => o.WorkStation)
+        .FirstOrDefaultAsync(c => c.Id == id);
+
+static async Task NotifyAsync(WorkshopDbContext db, string title, string message, string role, int shortageId)
+{
+    db.AppNotifications.Add(new AppNotification
+    { Title = title, Message = message, ForRole = role, RelatedType = "Shortage", RelatedId = shortageId });
+    await Task.CompletedTask;
+}
+
+app.MapGet("/api/shortages", async (ShortageStatus? status, string? q, WorkshopDbContext db) =>
+{
+    var query = db.PartShortages.AsNoTracking().Include(c => c.Part).Include(c => c.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(c => c.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .Include(c => c.PartRequest!).ThenInclude(pr => pr.WorkOrder!).ThenInclude(o => o.WorkStation)
+        .AsQueryable();
+    if (status is not null) query = query.Where(c => c.Status == status);
+    if (!string.IsNullOrWhiteSpace(q))
+        query = query.Where(c => c.Part!.Name.Contains(q) || c.Reception!.Vehicle!.PlateNumber.Contains(q));
+    var list = await query.OrderByDescending(c => c.CreatedAt).Take(200).ToListAsync();
+    return Results.Ok(list.Select(ToShortage).ToList());
+});
+
+// ساخت پرونده کسری از روی یک درخواست قطعه (وقتی انبار موجودی کافی ندارد)
+app.MapPost("/api/partrequests/{id:int}/shortage", async (int id, CreateShortageInput req, WorkshopDbContext db) =>
+{
+    var pr = await db.PartRequests.Include(x => x.Part).Include(x => x.WorkOrder)
+        .FirstOrDefaultAsync(x => x.Id == id);
+    if (pr is null) return Results.NotFound();
+    if (pr.Status is PartRequestStatus.Delivered or PartRequestStatus.Rejected or PartRequestStatus.Cancelled)
+        return Results.BadRequest(new { message = "برای این درخواست دیگر پرونده کسری ساخته نمی‌شود." });
+    if (await db.PartShortages.AnyAsync(c => c.PartRequestId == id && c.Status != ShortageStatus.Resolved && c.Status != ShortageStatus.Cancelled))
+        return Results.BadRequest(new { message = "برای این درخواست قبلا پرونده کسری باز است." });
+    var missing = req.MissingQuantity ?? Math.Max(1, pr.Quantity - (pr.Part?.StockQuantity ?? 0));
+    var shortage = new PartShortageCase
+    {
+        PartRequestId = id, ReceptionId = pr.WorkOrder!.ReceptionId, WorkOrderId = pr.WorkOrderId,
+        PartId = pr.PartId, MissingQuantity = Math.Max(1, missing)
+    };
+    db.PartShortages.Add(shortage);
+    await NotifyAsync(db, "پرونده کسری قطعه ساخته شد", $"قطعه {pr.Part?.Name} برای پذیرش نیاز به خرید دارد.", "WarehouseKeeper", 0);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/shortages/{shortage.Id}", ToShortage((await LoadShortageAsync(db, shortage.Id))!));
+});
+
+// تصمیم مشتری: ماندن خودرو در مجموعه یا ترخیص موقت
+app.MapPut("/api/shortages/{id:int}/decision", async (int id, ShortageDecisionInput req, WorkshopDbContext db) =>
+{
+    var shortage = await db.PartShortages.Include(c => c.Reception).FirstOrDefaultAsync(c => c.Id == id);
+    if (shortage is null) return Results.NotFound();
+    if (req.Decision == ShortageDecision.PendingCustomer)
+        return Results.BadRequest(new { message = "تصمیم مشتری باید مشخص شود: ماندن خودرو یا ترخیص موقت." });
+    shortage.Decision = req.Decision; shortage.DecisionNote = req.Note;
+    shortage.CustomerContactedAt = DateTime.UtcNow;
+    shortage.Status = shortage.PurchasedQuantity > 0 ? ShortageStatus.WaitingPurchase : ShortageStatus.AwaitingCustomerDecision;
+    if (shortage.Reception is not null)
+    {
+        if (req.Decision == ShortageDecision.StayInWorkshop) shortage.Reception.Status = ReceptionStatus.WaitingForPart;
+        else { shortage.Reception.Status = ReceptionStatus.ReleasedPendingPart; shortage.Reception.ExitAt ??= DateTime.UtcNow; }
+    }
+    await NotifyAsync(db, "تصمیم مشتری برای کسری قطعه ثبت شد",
+        req.Decision == ShortageDecision.StayInWorkshop ? "خودرو در مجموعه می‌ماند تا قطعه برسد." : "خودرو موقت ترخیص شد؛ بعد از رسیدن قطعه با مشتری تماس بگیرید.",
+        "Receptionist", id);
+    await db.SaveChangesAsync();
+    return Results.Ok(ToShortage((await LoadShortageAsync(db, id))!));
+});
+
+// ثبت سفارش خرید
+app.MapPut("/api/shortages/{id:int}/order", async (int id, ShortageOrderInput req, WorkshopDbContext db) =>
+{
+    var shortage = await db.PartShortages.FirstOrDefaultAsync(c => c.Id == id);
+    if (shortage is null) return Results.NotFound();
+    shortage.SupplierName = req.SupplierName; shortage.ExpectedArrivalDate = req.ExpectedArrivalDate;
+    shortage.PurchasedQuantity = Math.Max(shortage.MissingQuantity, req.Quantity);
+    shortage.PurchaseOrderedAt = DateTime.UtcNow;
+    if (shortage.Status == ShortageStatus.AwaitingCustomerDecision && shortage.Decision != ShortageDecision.PendingCustomer)
+        shortage.Status = ShortageStatus.WaitingPurchase;
+    else if (shortage.Decision != ShortageDecision.PendingCustomer) shortage.Status = ShortageStatus.WaitingPurchase;
+    await db.SaveChangesAsync();
+    return Results.Ok(ToShortage((await LoadShortageAsync(db, id))!));
+});
+
+// رسید خرید: موجودی زیاد می‌شود؛ کامل شد -> هشدارها + آماده‌سازی پیامک
+app.MapPost("/api/shortages/{id:int}/receive", async (int id, ShortageReceiveInput req, WorkshopDbContext db) =>
+{
+    var shortage = await db.PartShortages.Include(c => c.Part).Include(c => c.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .Include(c => c.Reception!).ThenInclude(r => r.Vehicle).FirstOrDefaultAsync(c => c.Id == id);
+    if (shortage is null) return Results.NotFound();
+    if (req.Quantity <= 0) return Results.BadRequest(new { message = "تعداد رسید باید بیشتر از صفر باشد." });
+    shortage.Part!.StockQuantity += req.Quantity;
+    shortage.ReceivedQuantity += req.Quantity;
+    db.InventoryTransactions.Add(new InventoryTransaction
+    {
+        PartId = shortage.PartId, QuantityChange = req.Quantity, BalanceAfter = shortage.Part.StockQuantity,
+        TransactionType = "PurchaseReceipt", Note = $"رسید خرید پرونده کسری {id}"
+    });
+    if (shortage.ReceivedQuantity >= shortage.MissingQuantity)
+    {
+        shortage.Status = ShortageStatus.PartArrived; shortage.ArrivedAt = DateTime.UtcNow;
+        var plate = shortage.Reception?.Vehicle?.PlateNumber ?? "";
+        if (shortage.Decision == ShortageDecision.StayInWorkshop && shortage.Reception is not null)
+            shortage.Reception.Status = ReceptionStatus.InProgress; // برگشت خودکار به گردش تعمیر
+        if (shortage.Decision == ShortageDecision.ReleaseTemporary)
+        {
+            shortage.SmsPhone = shortage.Reception?.ReceivedByCustomer?.Mobile;
+            shortage.SmsText = $"سلام، قطعه خودروی شما ({plate}) به تعمیرگاه رسید. لطفا برای نوبت تکمیل تعمیر تماس بگیرید. - اتوپرو";
+        }
+        await NotifyAsync(db, "قطعه کسری رسید", $"قطعه {shortage.Part.Name} برای خودرو {plate} رسید و آماده ادامه کار است.", "WarehouseKeeper", id);
+        await NotifyAsync(db, "قطعه کسری رسید", $"قطعه {shortage.Part.Name} برای خودرو {plate} رسید.", "Technician", id);
+        await NotifyAsync(db, "قطعه کسری رسید", shortage.Decision == ShortageDecision.ReleaseTemporary
+            ? $"قطعه خودرو {plate} رسید؛ با مشتری برای نوبت جدید تماس بگیرید (پیامک آماده است)."
+            : $"قطعه خودرو {plate} رسید؛ خودرو به گردش تعمیر برگشت.", "Receptionist", id);
+    }
+    await db.SaveChangesAsync();
+    return Results.Ok(ToShortage((await LoadShortageAsync(db, id))!));
+});
+
+app.MapPut("/api/shortages/{id:int}/notify-customer", async (int id, WorkshopDbContext db) =>
+{
+    var shortage = await db.PartShortages.FirstOrDefaultAsync(c => c.Id == id);
+    if (shortage is null) return Results.NotFound();
+    shortage.CustomerNotifiedAt = DateTime.UtcNow;
+    if (shortage.Status == ShortageStatus.PartArrived) shortage.Status = ShortageStatus.CustomerNotified;
+    await db.SaveChangesAsync();
+    return Results.Ok(ToShortage((await LoadShortageAsync(db, id))!));
+});
+
+app.MapPut("/api/shortages/{id:int}/resolve", async (int id, WorkshopDbContext db) =>
+{
+    var shortage = await db.PartShortages.FirstOrDefaultAsync(c => c.Id == id);
+    if (shortage is null) return Results.NotFound();
+    shortage.Status = ShortageStatus.Resolved; shortage.ResolvedAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    return Results.Ok(ToShortage((await LoadShortageAsync(db, id))!));
+});
+
+// هشدارهای داخل برنامه بر اساس نقش کاربر
+app.MapGet("/api/notifications", async (HttpContext ctx, WorkshopDbContext db) =>
+{
+    var role = ctx.Request.Headers["X-Acting-Role"].ToString();
+    var query = db.AppNotifications.AsNoTracking().AsQueryable();
+    if (!string.IsNullOrWhiteSpace(role)) query = query.Where(n => n.ForRole == role || n.ForRole == "All" || role == "Admin");
+    var list = await query.OrderByDescending(n => n.CreatedAt).Take(100).ToListAsync();
+    return Results.Ok(list.Select(n => new NotificationDto
+    {
+        Id = n.Id, Title = n.Title, Message = n.Message, ForRole = n.ForRole,
+        RelatedType = n.RelatedType, RelatedId = n.RelatedId, IsRead = n.IsRead, CreatedAt = n.CreatedAt
+    }).ToList());
+});
+
+app.MapPut("/api/notifications/{id:long}/read", async (long id, WorkshopDbContext db) =>
+{
+    var n = await db.AppNotifications.FirstOrDefaultAsync(x => x.Id == id);
+    if (n is null) return Results.NotFound();
+    n.IsRead = true; await db.SaveChangesAsync();
+    return Results.Ok(new { n.Id, n.IsRead });
+});
+
+// ---------------- گزارش‌های مدیریتی (فاز ۲ - گام ۲) ----------------
+app.MapGet("/api/reports/summary", async (DateTime? from, DateTime? to, WorkshopDbContext db) =>
+{
+    var toDate = (to ?? DateTime.UtcNow).Date.AddDays(1).AddTicks(-1);
+    var fromDate = (from ?? DateTime.UtcNow.AddDays(-30)).Date;
+    if (fromDate > toDate) return Results.BadRequest(new { message = "بازه تاریخی نامعتبر است." });
+
+    var invoices = await db.Invoices.AsNoTracking().Include(i => i.Lines)
+        .Where(i => i.IssuedAt >= fromDate && i.IssuedAt <= toDate).ToListAsync();
+    var invoiceDtos = new List<InvoiceDto>();
+    foreach (var inv in invoices) invoiceDtos.Add(await LoadInvoiceAsync(db, inv.Id));
+
+    var services = await db.ServiceRecords.AsNoTracking()
+        .Include(s => s.WorkOrder!).ThenInclude(o => o.WorkStation)
+        .Where(s => s.PerformedAt >= fromDate && s.PerformedAt <= toDate).ToListAsync();
+    var workOrders = await db.WorkOrders.AsNoTracking().Include(o => o.WorkStation)
+        .Where(o => o.ReceivedAt == null || (o.ReceivedAt >= fromDate.AddDays(-365) && o.ReceivedAt <= toDate))
+        .ToListAsync();
+
+    var consumed = await db.PartRequests.AsNoTracking().Include(pr => pr.Part)
+        .Where(pr => pr.Status == PartRequestStatus.Delivered && pr.ConsumedQuantity > 0
+                  && pr.DeliveredAt != null && pr.DeliveredAt >= fromDate && pr.DeliveredAt <= toDate)
+        .ToListAsync();
+
+    var allPartRequests = await db.PartRequests.AsNoTracking()
+        .Where(pr => pr.RequestedAt >= fromDate && pr.RequestedAt <= toDate).ToListAsync();
+    var parts = await db.Parts.AsNoTracking().ToListAsync();
+
+    var report = new ReportDto
+    {
+        From = fromDate, To = toDate,
+        ReceptionsInRange = await db.Receptions.CountAsync(r => r.EntryAt >= fromDate && r.EntryAt <= toDate),
+        DeliveredInRange = await db.Receptions.CountAsync(r => r.ExitAt != null && r.ExitAt >= fromDate && r.ExitAt <= toDate),
+        ReceptionsByStatus = (await db.Receptions.AsNoTracking().ToListAsync())
+            .GroupBy(r => r.Status.ToString()).ToDictionary(g => g.Key, g => g.Count()),
+        InvoiceCount = invoiceDtos.Count,
+        InvoiceSubTotal = invoiceDtos.Sum(i => i.SubTotal),
+        InvoiceDiscount = invoiceDtos.Sum(i => i.Discount),
+        InvoiceTax = invoiceDtos.Sum(i => i.TaxAmount),
+        InvoiceGrandTotal = invoiceDtos.Sum(i => i.GrandTotal),
+        PaidInvoices = invoiceDtos.Count(i => i.IsPaid),
+        PaidAmount = invoiceDtos.Where(i => i.IsPaid).Sum(i => i.GrandTotal),
+        UnpaidAmount = invoiceDtos.Where(i => !i.IsPaid).Sum(i => i.GrandTotal),
+        ServicesLaborTotal = services.Sum(s => s.LaborCost),
+        PartsConsumedAmount = consumed.Sum(pr => pr.ConsumedQuantity * pr.UnitPrice),
+        Stations = services.GroupBy(s => s.WorkOrder?.WorkStation?.Name ?? "نامشخص")
+            .Select(g => new StationReportDto
+            {
+                StationName = g.Key,
+                Services = g.Count(),
+                TotalLabor = g.Sum(s => s.LaborCost),
+                TotalMinutes = g.Sum(s => s.DurationMinutes),
+                WorkOrders = g.Select(s => s.WorkOrderId).Distinct().Count(),
+                DoneWorkOrders = workOrders.Count(o => o.WorkStation != null && o.WorkStation.Name == g.Key && o.Status == WorkOrderStatus.Done)
+            }).OrderByDescending(s => s.TotalLabor).ToList(),
+        TopParts = consumed.GroupBy(pr => pr.Part!)
+            .Select(g => new PartConsumptionDto
+            {
+                PartName = g.Key.Name, PartCode = g.Key.Code,
+                Consumed = g.Sum(pr => pr.ConsumedQuantity),
+                Amount = g.Sum(pr => pr.ConsumedQuantity * pr.UnitPrice),
+                CurrentStock = g.Key.StockQuantity
+            }).OrderByDescending(x => x.Consumed).Take(10).ToList(),
+        LowStock = parts.Where(p => p.StockQuantity <= p.MinStockLevel)
+            .Select(p => new LowStockDto { PartName = p.Name, PartCode = p.Code, Stock = p.StockQuantity })
+            .OrderBy(p => p.Stock).ToList(),
+        PartRequestsTotal = allPartRequests.Count,
+        PartRequestsByStatus = allPartRequests.GroupBy(pr => pr.Status.ToString()).ToDictionary(g => g.Key, g => g.Count()),
+        InventoryValue = parts.Sum(p => p.StockQuantity * p.SalePrice)
+    };
+    return Results.Ok(report);
+});
+
+// ---------------- مشاهده رویدادها (فاز ۲ - گام ۳) ----------------
+app.MapGet("/api/audit-logs", async (string? username, string? q, int? take, WorkshopDbContext db) =>
+{
+    var query = db.AuditLogs.AsNoTracking().AsQueryable();
+    if (!string.IsNullOrWhiteSpace(username)) query = query.Where(a => a.Username == username);
+    if (!string.IsNullOrWhiteSpace(q))
+        query = query.Where(a => a.Action.Contains(q) || a.Description.Contains(q) || a.EntityType.Contains(q)
+                              || (a.FullName != null && a.FullName.Contains(q)));
+    var list = await query.OrderByDescending(a => a.CreatedAt).Take(Math.Clamp(take ?? 200, 1, 1000)).ToListAsync();
+    return Results.Ok(list.Select(a => new AuditLogDto
+    {
+        Id = a.Id, Username = a.Username, FullName = a.FullName, Role = a.Role, Action = a.Action,
+        EntityType = a.EntityType, EntityId = a.EntityId, Description = a.Description,
+        Success = a.Success, CreatedAt = a.CreatedAt
+    }).ToList());
+});
+
+app.MapGet("/api/dashboard", async (WorkshopDbContext db) =>
+{
+    var all = await db.Receptions.AsNoTracking().Include(r => r.Vehicle).Include(r => r.ReceivedByCustomer).Include(r => r.DamageMarkers)
+        .OrderByDescending(r => r.EntryAt).Take(100).ToListAsync();
+    var board = new Dictionary<string, List<ReceptionSummaryDto>>();
+    foreach (ReceptionStatus s in Enum.GetValues<ReceptionStatus>())
+        board[s.ToString()] = all.Where(r => r.Status == s).Take(20).Select(ToSummary).ToList();
+    return Results.Ok(new DashboardDto
+    {
+        TotalVehicles = await db.Vehicles.CountAsync(),
+        ActiveReceptions = all.Count(r => r.Status is ReceptionStatus.Received or ReceptionStatus.InProgress),
+        InQualityControl = all.Count(r => r.Status == ReceptionStatus.QualityControl),
+        ReadyForDelivery = all.Count(r => r.Status == ReceptionStatus.ReadyForDelivery),
+        Recent = all.Take(8).Select(ToSummary).ToList(), Board = board
+    });
+});
+
+app.MapJobEndpoints();
+app.MapDviEndpoints();
+app.MapCustomerPortalEndpoints();
+
+app.Run();
+
+// ---------- helpers ----------
+static (string Action, string EntityType, string? EntityId) DescribeAudit(string method, string path)
+{
+    var seg = path.Split('/', StringSplitOptions.RemoveEmptyEntries); // ["api", ...]
+    string? IdAfter(string name)
+    {
+        var i = Array.IndexOf(seg, name);
+        return i >= 0 && i + 1 < seg.Length ? seg[i + 1] : null;
+    }
+    return (method, path) switch
+    {
+        ("POST", var p) when p.Contains("/workorders") && p.Contains("/partrequests") => ("درخواست قطعه از انبار", "PartRequest", null),
+        ("PUT", var p) when p.Contains("/decision") => ("تصمیم انبار روی درخواست قطعه", "PartRequest", IdAfter("partrequests")),
+        ("PUT", var p) when p.Contains("/deliver") && p.Contains("partrequests") => ("تحویل قطعه به ایستگاه", "PartRequest", IdAfter("partrequests")),
+        ("POST", var p) when p.Contains("/consume") => ("ثبت مصرف قطعه", "PartRequest", IdAfter("partrequests")),
+        ("POST", var p) when p.Contains("/return") => ("برگشت قطعه به انبار", "PartRequest", IdAfter("partrequests")),
+        ("POST", var p) when p.EndsWith("/estimate/in-person-signature") => ("اتصال امضای حضوری به برآورد", "RepairEstimate", IdAfter("receptions")),
+        ("POST", var p) when p.StartsWith("/api/public/estimates/") && p.Contains("/otp/send") => ("ارسال کد تأیید برآورد", "RepairEstimate", null),
+        ("POST", var p) when p.StartsWith("/api/public/estimates/") && p.Contains("/otp/verify") => ("تأیید شماره مشتری برای برآورد", "RepairEstimate", null),
+        ("POST", var p) when p.StartsWith("/api/public/estimates/") && p.EndsWith("/response") => ("ثبت پاسخ مشتری به برآورد", "RepairEstimate", null),
+        ("POST", var p) when p.Contains("/estimates/") && p.EndsWith("/send") => ("ارسال پیوند برآورد برای مشتری", "RepairEstimate", IdAfter("estimates")),
+        ("POST", var p) when p.EndsWith("/estimate") => ("ثبت/ویرایش پیش‌نویس برآورد", "RepairEstimate", IdAfter("receptions")),
+        ("POST", var p) when p.EndsWith("/jobs") => ("ساخت کار Job View", "WorkshopJob", IdAfter("receptions")),
+        ("PUT", var p) when p.Contains("/jobs/") && p.EndsWith("/defer") => ("موکول‌کردن کار Job View", "WorkshopJob", IdAfter("jobs")),
+        ("POST", var p) when p.Contains("/jobs/") && p.EndsWith("/transfer") => ("انتقال کار موکول‌شده Job View", "WorkshopJob", IdAfter("jobs")),
+        ("POST", var p) when p.Contains("/jobs/") && p.EndsWith("/sync-actuals") => ("همگام‌سازی مقادیر واقعی Job View", "WorkshopJob", IdAfter("jobs")),
+        ("PUT", var p) when p.Contains("/jobs/") => ("ویرایش کار و سود Job View", "WorkshopJob", IdAfter("jobs")),
+        ("POST", var p) when p.Contains("/workorders") && p.Contains("/services") => ("ثبت خدمت انجام‌شده", "WorkOrder", IdAfter("workorders")),
+        ("POST", var p) when p.Contains("/workorders") => ("ارجاع خودرو به ایستگاه", "WorkOrder", null),
+        ("PUT", var p) when p.Contains("/workorders") => ("تغییر وضعیت کار ایستگاه", "WorkOrder", IdAfter("workorders")),
+        ("POST", var p) when p.EndsWith("/qc") => ("ثبت نتیجه کنترل کیفیت", "QualityControl", IdAfter("receptions")),
+        ("POST", var p) when p.EndsWith("/invoice") => ("صدور فاکتور", "Invoice", IdAfter("receptions")),
+        ("PUT", var p) when p.Contains("/payment") => ("ثبت پرداخت فاکتور", "Invoice", IdAfter("invoices")),
+        ("POST", var p) when p.EndsWith("/deliver") => ("تحویل خودرو به مشتری", "Reception", IdAfter("receptions")),
+        ("PUT", var p) when p.Contains("/status") => ("تغییر وضعیت پذیرش", "Reception", IdAfter("receptions")),
+        ("POST", var p) when p.Contains("/transfer-ownership") => ("انتقال مالکیت خودرو", "Vehicle", IdAfter("vehicles")),
+        ("POST", var p) when p.Contains("/markers") => ("افزودن نقطه آسیب سه‌بعدی", "DamageMarker", IdAfter("receptions")),
+        ("DELETE", var p) when p.Contains("/markers") => ("حذف نقطه آسیب", "DamageMarker", IdAfter("markers")),
+        ("POST", var p) when p.EndsWith("/receptions") => ("ثبت پذیرش جدید", "Reception", null),
+        ("POST", var p) when p.Contains("/stock-adjustment") => ("تعدیل موجودی انبار", "Part", IdAfter("parts")),
+        ("POST", var p) when p.EndsWith("/parts") => ("تعریف قطعه جدید", "Part", null),
+        ("POST", var p) when p.EndsWith("/users") => ("ساخت کاربر جدید", "AppUser", null),
+        ("PUT", var p) when p.Contains("/set-active") => ("فعال/غیرفعال‌کردن کاربر", "AppUser", IdAfter("users")),
+        ("POST", var p) when p.Contains("/reset-password") => ("تغییر رمز عبور کاربر", "AppUser", IdAfter("users")),
+        ("POST", var p) when p.Contains("/auth/login") => ("ورود به سیستم", "Auth", null),
+        _ => ($"عملیات {method}", seg.Length > 1 ? seg[1] : "", null)
+    };
+}
+
+/// <summary>
+/// دیتابیس‌هایی که با نسخه‌های اولیه (EnsureCreated) ساخته شده‌اند جدول دارند ولی
+/// تاریخچه Migration ندارند و Migrate روی «Customers already exists» می‌ترکد.
+/// اینجا فقط Migrationهایی «اعمال‌شده» علامت می‌خورند که اثرشان واقعا در دیتابیس هست
+/// (InitialCreate با وجود Customers، قیمت تحویل با وجود ستون UnitPrice، کاربران با وجود AppUsers)
+/// تا بقیه Migrationها به‌صورت عادی اعمال شوند. روی دیتابیس سالم هیچ اثری ندارد.
+/// </summary>
+static async Task BaselineExistingDatabaseAsync(WorkshopDbContext db)
+{
+    var conn = db.Database.GetDbConnection();
+    await conn.OpenAsync();
+    try
+    {
+        async Task<bool> ExistsAsync(string sql)
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            return (int)(await cmd.ExecuteScalarAsync() ?? 0) > 0;
+        }
+        async Task ExecAsync(string sql)
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        if (!await ExistsAsync("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME='Customers'"))
+            return; // دیتابیس خالی است؛ Migration عادی همه‌چیز را می‌سازد
+
+        await ExecAsync("""
+            IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
+            CREATE TABLE [__EFMigrationsHistory] (
+                [MigrationId] nvarchar(150) NOT NULL,
+                [ProductVersion] nvarchar(32) NOT NULL,
+                CONSTRAINT [PK___EFMigrationsHistory] PRIMARY KEY ([MigrationId]));
+            """);
+
+        var applied = (await db.Database.GetAppliedMigrationsAsync()).ToHashSet();
+        var all = db.Database.GetMigrations().ToList();
+        string? IdOf(string suffix) => all.FirstOrDefault(m => m.EndsWith("_" + suffix, StringComparison.Ordinal));
+
+        var toBaseline = new List<string>();
+        if (IdOf("InitialCreate") is { } init) toBaseline.Add(init);
+        if (await ExistsAsync("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='PartRequests' AND COLUMN_NAME='UnitPrice'")
+            && IdOf("PartRequestPricingAndReturns") is { } pricing) toBaseline.Add(pricing);
+        if (await ExistsAsync("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME='AppUsers'")
+            && IdOf("AddAppUsers") is { } users) toBaseline.Add(users);
+
+        foreach (var migrationId in toBaseline.Where(m => !applied.Contains(m)))
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT INTO [__EFMigrationsHistory] ([MigrationId],[ProductVersion]) VALUES (@id,'8.0.8')";
+            var param = cmd.CreateParameter(); param.ParameterName = "@id"; param.Value = migrationId;
+            cmd.Parameters.Add(param);
+            await cmd.ExecuteNonQueryAsync();
+            Console.WriteLine($"[AutoMigrate] Baseline: migration '{migrationId}' marked as applied (existing EnsureCreated database).");
+        }
+    }
+    finally { await conn.CloseAsync(); }
+}
+
+static PartDto ToPart(Part p) => new()
+{
+    Id = p.Id, Code = p.Code, Name = p.Name, Category = p.Category, Brand = p.Brand, FitsFor = p.FitsFor,
+    Location = p.Location, Unit = p.Unit, PurchasePrice = p.PurchasePrice, SalePrice = p.SalePrice,
+    MinStockLevel = p.MinStockLevel, IsActive = p.IsActive, StockQuantity = p.StockQuantity
+};
+
+static UserDto ToUser(AppUser u) => new()
+{
+    Id = u.Id, Username = u.Username, FullName = u.FullName, Role = u.Role,
+    IsActive = u.IsActive, CreatedAt = u.CreatedAt, LastLoginAt = u.LastLoginAt
+};
+
+static QcDto ToQc(QualityControl q) => new()
+{
+    Id = q.Id, ReceptionId = q.ReceptionId, InspectorName = q.InspectorName, Result = q.Result,
+    Checklist = string.IsNullOrWhiteSpace(q.ChecklistJson)
+        ? new() : JsonSerializer.Deserialize<Dictionary<string, bool>>(q.ChecklistJson) ?? new(),
+    Notes = q.Notes, InspectedAt = q.InspectedAt
+};
+
+static async Task<InvoiceDto> LoadInvoiceAsync(WorkshopDbContext db, int invoiceId)
+{
+    var inv = await db.Invoices.AsNoTracking().Include(i => i.Lines)
+        .Include(i => i.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(i => i.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstAsync(i => i.Id == invoiceId);
+    var dto = new InvoiceDto
+    {
+        Id = inv.Id, InvoiceNumber = inv.InvoiceNumber, ReceptionId = inv.ReceptionId,
+        ReceptionNumber = inv.Reception?.ReceptionNumber ?? "",
+        PlateNumber = inv.Reception?.Vehicle?.PlateNumber ?? "",
+        VehicleTitle = inv.Reception?.Vehicle is null ? "" : $"{inv.Reception.Vehicle.Brand} {inv.Reception.Vehicle.Model}".Trim(),
+        OwnerName = inv.Reception?.ReceivedByCustomer?.FullName ?? "",
+        OwnerMobile = inv.Reception?.ReceivedByCustomer?.Mobile ?? "",
+        IssuedAt = inv.IssuedAt, Discount = inv.Discount, TaxPercent = inv.TaxPercent, IsPaid = inv.IsPaid,
+        ReceptionStatus = inv.Reception?.Status ?? ReceptionStatus.Received,
+        Lines = inv.Lines.OrderBy(l => l.LineType).ThenBy(l => l.Id).Select(l => new InvoiceLineDto
+        {
+            Id = l.Id, LineType = l.LineType, Title = l.Title, Quantity = l.Quantity,
+            UnitPrice = l.UnitPrice, LineTotal = l.Quantity * l.UnitPrice
+        }).ToList()
+    };
+    dto.SubTotal = dto.Lines.Sum(l => l.LineTotal);
+    dto.TaxAmount = Math.Round((dto.SubTotal - dto.Discount) * dto.TaxPercent / 100m);
+    dto.GrandTotal = dto.SubTotal - dto.Discount + dto.TaxAmount;
+    return dto;
+}
+
+static async Task<PartRequest> LoadPartRequestAsync(WorkshopDbContext db, int id) =>
+    await db.PartRequests.AsNoTracking().Include(pr => pr.Part)
+        .Include(pr => pr.WorkOrder!).ThenInclude(o => o.WorkStation)
+        .Include(pr => pr.WorkOrder!).ThenInclude(o => o.Reception!).ThenInclude(r => r.Vehicle)
+        .FirstAsync(pr => pr.Id == id);
+
+static PartRequestDto ToPartRequest(PartRequest pr, WorkOrder? ctx = null)
+{
+    var wo = pr.WorkOrder ?? ctx;
+    return new PartRequestDto
+    {
+        Id = pr.Id, WorkOrderId = pr.WorkOrderId,
+        ReceptionId = wo?.ReceptionId ?? 0,
+        ReceptionNumber = wo?.Reception?.ReceptionNumber ?? "",
+        PlateNumber = wo?.Reception?.Vehicle?.PlateNumber ?? "",
+        VehicleTitle = wo?.Reception?.Vehicle is null ? "" : $"{wo.Reception.Vehicle.Brand} {wo.Reception.Vehicle.Model}".Trim(),
+        WorkStationName = wo?.WorkStation?.Name ?? "",
+        PartId = pr.PartId, PartCode = pr.Part?.Code ?? "", PartName = pr.Part?.Name ?? "",
+        Quantity = pr.Quantity, Priority = pr.Priority, RequestNote = pr.RequestNote, Status = pr.Status, WarehouseNote = pr.WarehouseNote,
+        RequestedAt = pr.RequestedAt, DecidedAt = pr.DecidedAt, DeliveredAt = pr.DeliveredAt,
+        ConsumedQuantity = pr.ConsumedQuantity, ReturnedQuantity = pr.ReturnedQuantity, UnitPrice = pr.UnitPrice
+    };
+}
+
+static WorkOrderDto ToWorkOrder(WorkOrder o) => new()
+{
+    Id = o.Id, ReceptionId = o.ReceptionId,
+    ReceptionNumber = o.Reception?.ReceptionNumber ?? "",
+    PlateNumber = o.Reception?.Vehicle?.PlateNumber ?? "",
+    VehicleTitle = o.Reception?.Vehicle is null ? "" : $"{o.Reception.Vehicle.Brand} {o.Reception.Vehicle.Model}".Trim(),
+    OwnerName = o.Reception?.ReceivedByCustomer?.FullName ?? "",
+    ReceptionStatus = o.Reception?.Status ?? ReceptionStatus.Received,
+    WorkStationId = o.WorkStationId, WorkStationName = o.WorkStation?.Name ?? "",
+    TechnicianId = o.TechnicianId,
+    Status = o.Status, ReceivedAt = o.ReceivedAt, StartedAt = o.StartedAt, CompletedAt = o.CompletedAt,
+    TechnicianName = o.TechnicianName,
+    PartRequests = (o.PartRequests ?? new()).OrderByDescending(pr => pr.RequestedAt).Select(pr => ToPartRequest(pr, o)).ToList(),
+    Services = (o.Services ?? new()).OrderBy(s => s.PerformedAt).Select(s => new ServiceDto
+    {
+        Id = s.Id, ServiceTitle = s.ServiceTitle, Description = s.Description,
+        LaborCost = s.LaborCost, DurationMinutes = s.DurationMinutes, PerformedAt = s.PerformedAt
+    }).ToList()
+};
+
+static ReceptionSummaryDto ToSummary(Reception r) => new()
+{
+    Id = r.Id, ReceptionNumber = r.ReceptionNumber, VehicleId = r.VehicleId,
+    PlateNumber = r.Vehicle?.PlateNumber ?? "",
+    VehicleTitle = r.Vehicle is null ? "" : $"{r.Vehicle.Brand} {r.Vehicle.Model}".Trim(),
+    OwnerName = r.ReceivedByCustomer?.FullName ?? "",
+    EntryAt = r.EntryAt, Status = r.Status, MileageKm = r.MileageKm,
+    MarkerCount = r.DamageMarkers?.Count ?? 0
+};
+
+static async Task<VehicleSummaryDto> ToSummaryAsync(WorkshopDbContext db, Vehicle v)
+{
+    var owner = await db.VehicleOwnerships.AsNoTracking().Include(o => o.Customer)
+        .FirstOrDefaultAsync(o => o.VehicleId == v.Id && o.ToDate == null);
+    return new VehicleSummaryDto
+    {
+        Id = v.Id, PlateNumber = v.PlateNumber, Vin = v.Vin, Brand = v.Brand, Model = v.Model,
+        ProductionYear = v.ProductionYear, Color = v.Color,
+        CurrentOwnerName = owner?.Customer?.FullName, CurrentOwnerMobile = owner?.Customer?.Mobile,
+        ReceptionCount = await db.Receptions.CountAsync(r => r.VehicleId == v.Id),
+        LastEntryAt = await db.Receptions.Where(r => r.VehicleId == v.Id).MaxAsync(r => (DateTime?)r.EntryAt)
+    };
+}
+
+static async Task SeedAsync(WorkshopDbContext db, bool seedDemoData, string? initialAdminPassword)
+{
+    // کاربران اولیه: فقط در توسعه (گذرواژه‌های نمایشی) یا با رمز مدیر اولیه از کانفیگ محیط واقعی
+    if (!await db.AppUsers.AnyAsync())
+    {
+        if (seedDemoData)
+        {
+            db.AppUsers.AddRange(
+                new AppUser { Username = "admin", FullName = "مدیر سیستم", Role = UserRole.Admin, PasswordHash = Passwords.Hash("Admin@123") },
+                new AppUser { Username = "reception", FullName = "مسئول پذیرش", Role = UserRole.Receptionist, PasswordHash = Passwords.Hash("Reception@123") },
+                new AppUser { Username = "tech", FullName = "تکنسین ایستگاه", Role = UserRole.Technician, PasswordHash = Passwords.Hash("Tech@123") },
+                new AppUser { Username = "warehouse", FullName = "انباردار", Role = UserRole.WarehouseKeeper, PasswordHash = Passwords.Hash("Warehouse@123") },
+                new AppUser { Username = "qc", FullName = "کارشناس کنترل کیفیت", Role = UserRole.QcInspector, PasswordHash = Passwords.Hash("Qc@123") });
+            await db.SaveChangesAsync();
+        }
+        else if (!string.IsNullOrWhiteSpace(initialAdminPassword))
+        {
+            db.AppUsers.Add(new AppUser { Username = "admin", FullName = "مدیر سیستم", Role = UserRole.Admin, PasswordHash = Passwords.Hash(initialAdminPassword) });
+            await db.SaveChangesAsync();
+        }
+    }
+
+    if (!await db.AccompanyingItems.AnyAsync())
+    {
+        var names = new[] { "زاپاس", "جک", "آچار چرخ", "سوییچ یدک", "کارت خودرو", "بیمه‌نامه", "ابزار شخصی", "بدون اقلام" };
+        for (var i = 0; i < names.Length; i++) db.AccompanyingItems.Add(new AccompanyingItemDef { Name = names[i], SortOrder = i });
+        await db.SaveChangesAsync();
+    }
+
+    if (!await db.WorkStations.AnyAsync())
+    {
+    db.WorkStations.AddRange(
+        new WorkStation { Name = "مکانیکی" }, new WorkStation { Name = "برق و الکترونیک" },
+        new WorkStation { Name = "جلوبندی و تعلیق" }, new WorkStation { Name = "صافکاری و نقاشی" },
+        new WorkStation { Name = "سرویس دوره‌ای" });
+    await db.SaveChangesAsync();
+    }
+    if (seedDemoData && !await db.Technicians.AnyAsync())
+    {
+        var mech = await db.WorkStations.FirstAsync(s => s.Name == "مکانیکی");
+        var elec = await db.WorkStations.FirstAsync(s => s.Name.Contains("برق"));
+        db.Technicians.AddRange(
+            new Technician { FullName = "حسین محمدی", Mobile = "09121110001", WorkStationId = mech.Id, Username = "tech" },
+            new Technician { FullName = "رضا احمدی", Mobile = "09121110002", WorkStationId = elec.Id });
+        await db.SaveChangesAsync();
+    }
+    if (!seedDemoData) return; // در محیط واقعی قطعه/خودروی نمونه ساخته نمی‌شود
+    // seed توسعه نباید با راه‌اندازی مجدد روی دیتابیس موجود، ردیف تکراری بسازد.
+    if (!await db.Parts.AnyAsync())
+    {
+        db.Parts.AddRange(
+            new Part { Code = "P-1001", Name = "لنت ترمز جلو", Category = "ترمز", Brand = "تکستار", FitsFor = "پژو ۲۰۶/۲۰۷", Location = "قفسه A-1", PurchasePrice = 1200000, SalePrice = 1850000, MinStockLevel = 6, StockQuantity = 24 },
+            new Part { Code = "P-1002", Name = "فیلتر روغن", Category = "مصرفی", Brand = "سرکان", FitsFor = "عمومی", Location = "قفسه B-2", PurchasePrice = 180000, SalePrice = 320000, MinStockLevel = 10, StockQuantity = 60 },
+            new Part { Code = "P-1003", Name = "شمع موتور", Category = "موتور", Brand = "NGK", FitsFor = "عمومی", Location = "قفسه B-1", PurchasePrice = 260000, SalePrice = 450000, MinStockLevel = 8, StockQuantity = 40 });
+        await db.SaveChangesAsync();
+        foreach (var part in await db.Parts.ToListAsync())
+            db.InventoryTransactions.Add(new InventoryTransaction
+            { PartId = part.Id, QuantityChange = part.StockQuantity, BalanceAfter = part.StockQuantity, TransactionType = "Initial", Note = "موجودی اولیه نمونه" });
+        await db.SaveChangesAsync();
+    }
+
+    if (await db.Vehicles.AnyAsync()) return;
+    var owner1 = new Customer { FullName = "علی رضایی", Mobile = "09123456789" };
+    var prevOwner = new Customer { FullName = "مریم احمدی", Mobile = "09129876543" };
+    var vehicle = new Vehicle { PlateNumber = "12 ب 345-67", Vin = "IRFC12345678901", Brand = "پژو", Model = "207", ProductionYear = 1401, Color = "سفید" };
+    db.AddRange(owner1, prevOwner, vehicle);
+    await db.SaveChangesAsync();
+    db.VehicleOwnerships.AddRange(
+        new VehicleOwnership { VehicleId = vehicle.Id, CustomerId = prevOwner.Id, FromDate = DateTime.UtcNow.AddYears(-2), ToDate = DateTime.UtcNow.AddMonths(-8), TransferNote = "خرید از نمایشگاه" },
+        new VehicleOwnership { VehicleId = vehicle.Id, CustomerId = owner1.Id, FromDate = DateTime.UtcNow.AddMonths(-8) });
+    var rec = new Reception
+    {
+        ReceptionNumber = "R-2025-0001", VehicleId = vehicle.Id, ReceivedByCustomerId = owner1.Id,
+        EntryAt = DateTime.UtcNow.AddDays(-2), MileageKm = 45200, FuelLevelPercent = 40,
+        CustomerDescription = "صدای تق‌تق هنگام دور زدن", Status = ReceptionStatus.InProgress,
+        AccompanyingItems = "[\"زاپاس\",\"جک\",\"کارت خودرو\"]",
+        Issues = { new VehicleIssue { Source = IssueSource.CustomerReported, Title = "صدا هنگام دور زدن" } },
+        DamageMarkers =
+        {
+            new DamageMarker { X = 0.9, Y = 0.62, Z = 0.46, BodyPart = "در جلو راست", ViewName = "راست", DamageType = DamageType.Scratch, Severity = DamageSeverity.Medium, Description = "خط‌وخش سطحی" }
+        }
+    };
+    db.Receptions.Add(rec);
+    await db.SaveChangesAsync();
+}
+
+static bool TryDecodeSignatureImage(string? dataUrl, out byte[] image, out string contentType)
+{
+    image = Array.Empty<byte>();
+    contentType = "";
+    if (string.IsNullOrWhiteSpace(dataUrl) || dataUrl.Length > 3_500_000) return false;
+    var comma = dataUrl.IndexOf(',');
+    if (comma < 0 || !dataUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)) return false;
+    var header = dataUrl[..comma];
+    var semicolon = header.IndexOf(';');
+    if (semicolon < 0 || !header.EndsWith(";base64", StringComparison.OrdinalIgnoreCase)) return false;
+    contentType = header["data:".Length..semicolon].ToLowerInvariant();
+    if (contentType is not ("image/png" or "image/jpeg" or "image/webp")) return false;
+    try { image = Convert.FromBase64String(dataUrl[(comma + 1)..]); }
+    catch (FormatException) { return false; }
+    if (image.Length < 100 || image.Length > 2 * 1024 * 1024) return false;
+    var validHeader = contentType switch
+    {
+        "image/png" => image.Take(8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
+        "image/jpeg" => image.Length >= 3 && image[0] == 0xFF && image[1] == 0xD8 && image[2] == 0xFF,
+        "image/webp" => image.Length >= 12 && image.Take(4).SequenceEqual(new byte[] { 82, 73, 70, 70 })
+            && image.Skip(8).Take(4).SequenceEqual(new byte[] { 87, 69, 66, 80 }),
+        _ => false
+    };
+    if (!validHeader) { image = Array.Empty<byte>(); contentType = ""; return false; }
+    return true;
+}
+
+static string HashOtp(string code, string salt)
+    => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(salt + ":" + code)));
+
+static string SafeSmsError(Exception ex) => ex is InvalidOperationException
+    ? ex.Message[..Math.Min(450, ex.Message.Length)] : "ارتباط با درگاه پیامک برقرار نشد (" + ex.GetType().Name + ").";
+
+static async Task<(bool Sent, string? ProviderId, string? Error)> SendSmsTextAndLogAsync(
+    WorkshopDbContext db, ISmsSender sms, string phone, string message, string messageType, int? receptionId, int? estimateId)
+{
+    var log = new SmsDeliveryLog
+    {
+        ReceptionId = receptionId, EstimateId = estimateId, MessageType = messageType,
+        MaskedPhone = ConsoleSmsSender.MaskPhone(phone), AttemptedAt = DateTime.UtcNow
+    };
+    try
+    {
+        log.ProviderMessageId = await sms.SendTextAsync(phone, message);
+        log.Success = true;
+        db.SmsDeliveryLogs.Add(log);
+        await db.SaveChangesAsync();
+        return (true, log.ProviderMessageId, null);
+    }
+    catch (Exception ex)
+    {
+        log.Success = false; log.ErrorMessage = SafeSmsError(ex);
+        db.SmsDeliveryLogs.Add(log);
+        await db.SaveChangesAsync();
+        return (false, null, log.ErrorMessage);
+    }
+}
+
+static async Task EnsureEstimateSchemaAsync(WorkshopDbContext db, bool sqlite)
+{
+    var sql = sqlite ? @"
+CREATE TABLE IF NOT EXISTS RepairEstimates (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, ReceptionId INTEGER NOT NULL,
+ Revision INTEGER NOT NULL, IsCurrent INTEGER NOT NULL, Title TEXT NOT NULL, Note TEXT NULL, Discount NUMERIC NOT NULL, TaxPercent NUMERIC NOT NULL,
+ Status INTEGER NOT NULL, PublicTokenHash TEXT NULL, CreatedAt TEXT NOT NULL, SentAt TEXT NULL,
+ ExpiresAt TEXT NULL, RespondedAt TEXT NULL, RespondedName TEXT NULL, RespondedMobile TEXT NULL,
+ ResponseNote TEXT NULL, SignaturePngBase64 TEXT NULL, SignatureSha256 TEXT NULL,
+ SignatureConsent TEXT NULL, SignatureIp TEXT NULL, SignatureUserAgent TEXT NULL,
+ InPersonSignatureImageBase64 TEXT NULL, InPersonSignatureContentType TEXT NULL,
+ InPersonSignatureSha256 TEXT NULL, InPersonSignatureFileName TEXT NULL, InPersonSignatureAttachedAt TEXT NULL,
+ CONSTRAINT UQ_RepairEstimates_Reception_Revision UNIQUE (ReceptionId, Revision),
+ CONSTRAINT FK_RepairEstimates_Receptions_ReceptionId FOREIGN KEY (ReceptionId) REFERENCES Receptions(Id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS IX_RepairEstimates_PublicTokenHash ON RepairEstimates(PublicTokenHash);
+CREATE TABLE IF NOT EXISTS RepairEstimateLines (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, RepairEstimateId INTEGER NOT NULL, PartId INTEGER NULL,
+ Category TEXT NOT NULL, Title TEXT NOT NULL, Quantity INTEGER NOT NULL, UnitPrice NUMERIC NOT NULL,
+ CONSTRAINT FK_RepairEstimateLines_RepairEstimates_RepairEstimateId FOREIGN KEY (RepairEstimateId) REFERENCES RepairEstimates(Id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS IX_RepairEstimateLines_RepairEstimateId ON RepairEstimateLines(RepairEstimateId);" : @"
+IF OBJECT_ID(N'dbo.RepairEstimates', N'U') IS NULL
+BEGIN
+ CREATE TABLE dbo.RepairEstimates (
+  Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_RepairEstimates PRIMARY KEY,
+  ReceptionId int NOT NULL, Revision int NOT NULL, IsCurrent bit NOT NULL,
+  Title nvarchar(120) NOT NULL, Note nvarchar(1000) NULL,
+  Discount decimal(18,0) NOT NULL, TaxPercent decimal(5,2) NOT NULL, Status int NOT NULL,
+  PublicTokenHash nvarchar(64) NULL, CreatedAt datetime2 NOT NULL, SentAt datetime2 NULL,
+  ExpiresAt datetime2 NULL, RespondedAt datetime2 NULL, RespondedName nvarchar(120) NULL,
+  RespondedMobile nvarchar(30) NULL, ResponseNote nvarchar(1000) NULL,
+  SignaturePngBase64 nvarchar(max) NULL, SignatureSha256 nvarchar(64) NULL,
+  SignatureConsent nvarchar(2000) NULL, SignatureIp nvarchar(64) NULL, SignatureUserAgent nvarchar(500) NULL,
+  InPersonSignatureImageBase64 nvarchar(max) NULL, InPersonSignatureContentType nvarchar(50) NULL,
+  InPersonSignatureSha256 nvarchar(64) NULL, InPersonSignatureFileName nvarchar(255) NULL, InPersonSignatureAttachedAt datetime2 NULL,
+  CONSTRAINT UQ_RepairEstimates_Reception_Revision UNIQUE (ReceptionId, Revision),
+  CONSTRAINT FK_RepairEstimates_Receptions_ReceptionId FOREIGN KEY (ReceptionId) REFERENCES dbo.Receptions(Id) ON DELETE CASCADE);
+ CREATE INDEX IX_RepairEstimates_PublicTokenHash ON dbo.RepairEstimates(PublicTokenHash);
+END;
+IF OBJECT_ID(N'dbo.RepairEstimateLines', N'U') IS NULL
+BEGIN
+ CREATE TABLE dbo.RepairEstimateLines (
+  Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_RepairEstimateLines PRIMARY KEY,
+  RepairEstimateId int NOT NULL, PartId int NULL, Category nvarchar(40) NOT NULL, Title nvarchar(200) NOT NULL,
+  Quantity int NOT NULL, UnitPrice decimal(18,0) NOT NULL,
+  CONSTRAINT FK_RepairEstimateLines_RepairEstimates_RepairEstimateId FOREIGN KEY (RepairEstimateId) REFERENCES dbo.RepairEstimates(Id) ON DELETE CASCADE);
+ CREATE INDEX IX_RepairEstimateLines_RepairEstimateId ON dbo.RepairEstimateLines(RepairEstimateId);
+END;";
+    await db.Database.ExecuteSqlRawAsync(sql);
+}
+
+static async Task EnsureWorkshopJobSchemaAsync(WorkshopDbContext db, bool sqlite)
+{
+    // EnsureCreated برای دیتابیس SQLite قدیمی جدول‌های جدید را اضافه نمی‌کند.
+    // SQL Server از همان Migration رسمی AddWorkshopJobs استفاده می‌کند.
+    if (!sqlite) return;
+    await db.Database.ExecuteSqlRawAsync(@"
+CREATE TABLE IF NOT EXISTS WorkshopJobs (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, ReceptionId INTEGER NOT NULL,
+ WorkOrderId INTEGER NULL, RepairEstimateId INTEGER NULL, Title TEXT NOT NULL, Note TEXT NULL,
+ Status INTEGER NOT NULL, DeferredReason TEXT NULL, SourceJobId INTEGER NULL,
+ CreatedAt TEXT NOT NULL, DeferredAt TEXT NULL, TransferredAt TEXT NULL,
+ CONSTRAINT FK_WorkshopJobs_Receptions_ReceptionId FOREIGN KEY (ReceptionId) REFERENCES Receptions(Id) ON DELETE RESTRICT,
+ CONSTRAINT FK_WorkshopJobs_WorkOrders_WorkOrderId FOREIGN KEY (WorkOrderId) REFERENCES WorkOrders(Id) ON DELETE NO ACTION,
+ CONSTRAINT FK_WorkshopJobs_RepairEstimates_RepairEstimateId FOREIGN KEY (RepairEstimateId) REFERENCES RepairEstimates(Id) ON DELETE NO ACTION,
+ CONSTRAINT FK_WorkshopJobs_WorkshopJobs_SourceJobId FOREIGN KEY (SourceJobId) REFERENCES WorkshopJobs(Id) ON DELETE NO ACTION);
+CREATE TABLE IF NOT EXISTS WorkshopJobLines (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, JobId INTEGER NOT NULL,
+ SourceEstimateLineId INTEGER NULL, SourceServiceId INTEGER NULL, SourcePartRequestId INTEGER NULL, PartId INTEGER NULL,
+ LineType INTEGER NOT NULL, Category TEXT NOT NULL, Title TEXT NOT NULL, Quantity INTEGER NOT NULL,
+ UnitPrice NUMERIC NOT NULL, UnitCostPrice NUMERIC NOT NULL, ActualQuantity INTEGER NOT NULL,
+ ActualUnitPrice NUMERIC NOT NULL, ActualUnitCostPrice NUMERIC NOT NULL,
+ IsPriceLocked INTEGER NOT NULL, IsTransferredSnapshot INTEGER NOT NULL,
+ CONSTRAINT FK_WorkshopJobLines_WorkshopJobs_JobId FOREIGN KEY (JobId) REFERENCES WorkshopJobs(Id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS IX_WorkshopJobs_ReceptionId ON WorkshopJobs(ReceptionId);
+CREATE INDEX IF NOT EXISTS IX_WorkshopJobs_WorkOrderId ON WorkshopJobs(WorkOrderId);
+CREATE INDEX IF NOT EXISTS IX_WorkshopJobs_RepairEstimateId ON WorkshopJobs(RepairEstimateId);
+CREATE INDEX IF NOT EXISTS IX_WorkshopJobs_SourceJobId ON WorkshopJobs(SourceJobId);
+CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_JobId ON WorkshopJobLines(JobId);
+CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_SourcePartRequestId ON WorkshopJobLines(SourcePartRequestId);
+CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_SourceServiceId ON WorkshopJobLines(SourceServiceId);");
+}
+
+static async Task EnsureCustomerPortalSchemaAsync(WorkshopDbContext db, bool sqlite)
+{
+    // EnsureCreated روی دیتابیس SQLite قدیمی جدول‌های تازه را نمی‌سازد.
+    // Migration رسمی SQL Server جداگانه/در اختیار تیم انتشار است؛ این اسکریپت فقط برای SQLite توسعه است.
+    if (!sqlite) return;
+    await db.Database.ExecuteSqlRawAsync(@"
+CREATE TABLE IF NOT EXISTS CustomerPortalOtps (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, CustomerId INTEGER NOT NULL,
+ OtpCodeHash TEXT NULL, OtpSalt TEXT NULL, OtpExpiresAt TEXT NULL, OtpSentAt TEXT NULL,
+ OtpWindowStartedAt TEXT NULL, OtpSendCount INTEGER NOT NULL DEFAULT 0,
+ OtpAttempts INTEGER NOT NULL DEFAULT 0, CreatedAt TEXT NOT NULL, UpdatedAt TEXT NULL,
+ CONSTRAINT UQ_CustomerPortalOtps_CustomerId UNIQUE (CustomerId),
+ CONSTRAINT FK_CustomerPortalOtps_Customers_CustomerId FOREIGN KEY (CustomerId) REFERENCES Customers(Id) ON DELETE NO ACTION);
+CREATE TABLE IF NOT EXISTS CustomerPortalSessions (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, CustomerId INTEGER NOT NULL,
+ TokenHash TEXT NOT NULL, CreatedAt TEXT NOT NULL, ExpiresAt TEXT NOT NULL,
+ LastSeenAt TEXT NULL, RevokedAt TEXT NULL,
+ CONSTRAINT FK_CustomerPortalSessions_Customers_CustomerId FOREIGN KEY (CustomerId) REFERENCES Customers(Id) ON DELETE NO ACTION);
+CREATE INDEX IF NOT EXISTS IX_CustomerPortalSessions_TokenHash ON CustomerPortalSessions(TokenHash);
+CREATE INDEX IF NOT EXISTS IX_CustomerPortalSessions_ExpiresAt ON CustomerPortalSessions(ExpiresAt);
+CREATE TABLE IF NOT EXISTS ServiceAppointments (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, CustomerId INTEGER NOT NULL, VehicleId INTEGER NOT NULL,
+ StartAt TEXT NOT NULL, EndAt TEXT NOT NULL, Title TEXT NOT NULL, Note TEXT NULL,
+ Status INTEGER NOT NULL, CreatedAt TEXT NOT NULL, UpdatedAt TEXT NULL,
+ CONSTRAINT FK_ServiceAppointments_Customers_CustomerId FOREIGN KEY (CustomerId) REFERENCES Customers(Id) ON DELETE NO ACTION,
+ CONSTRAINT FK_ServiceAppointments_Vehicles_VehicleId FOREIGN KEY (VehicleId) REFERENCES Vehicles(Id) ON DELETE NO ACTION);
+CREATE INDEX IF NOT EXISTS IX_ServiceAppointments_StartAt ON ServiceAppointments(StartAt);
+CREATE INDEX IF NOT EXISTS IX_ServiceAppointments_CustomerId ON ServiceAppointments(CustomerId);");
+}
+
+static async Task EnsureEstimateOtpColumnsAsync(WorkshopDbContext db)
+{
+    var conn = db.Database.GetDbConnection();
+    // برخی میزبان‌ها (ازجمله تست‌های در-memory) اتصال اشتراکى می‌دهند؛ بستن آن
+    // دیتابیس را از بین می‌برد. فقط اتصالی را ببند که خودمان باز کرده‌ایم.
+    var wasOpen = conn.State == System.Data.ConnectionState.Open;
+    if (!wasOpen) await conn.OpenAsync();
+    try
+    {
+        async Task AddMissingColumns(string table, IReadOnlyDictionary<string, string> columns)
+        {
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var read = conn.CreateCommand())
+            {
+                read.CommandText = $"PRAGMA table_info('{table}')";
+                await using var reader = await read.ExecuteReaderAsync();
+                while (await reader.ReadAsync()) existing.Add(reader.GetString(1));
+            }
+            foreach (var column in columns.Where(x => !existing.Contains(x.Key)))
+            {
+                await using var alter = conn.CreateCommand();
+                alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column.Key} {column.Value}";
+                await alter.ExecuteNonQueryAsync();
+            }
+        }
+
+        await AddMissingColumns("RepairEstimates", new Dictionary<string, string>
+        {
+            ["OtpCodeHash"] = "TEXT NULL", ["OtpSalt"] = "TEXT NULL", ["OtpSentAt"] = "TEXT NULL",
+            ["OtpExpiresAt"] = "TEXT NULL", ["OtpWindowStartedAt"] = "TEXT NULL",
+            ["OtpSendCount"] = "INTEGER NOT NULL DEFAULT 0", ["OtpAttempts"] = "INTEGER NOT NULL DEFAULT 0",
+            ["OtpVerifiedAt"] = "TEXT NULL", ["OtpProofHash"] = "TEXT NULL", ["OtpProofExpiresAt"] = "TEXT NULL",
+            ["ReminderAttemptedAt"] = "TEXT NULL",
+            ["InPersonSignatureImageBase64"] = "TEXT NULL", ["InPersonSignatureContentType"] = "TEXT NULL",
+            ["InPersonSignatureSha256"] = "TEXT NULL", ["InPersonSignatureFileName"] = "TEXT NULL",
+            ["InPersonSignatureAttachedAt"] = "TEXT NULL"
+        });
+        await AddMissingColumns("RepairEstimateLines", new Dictionary<string, string>
+        {
+            ["PartId"] = "INTEGER NULL"
+        });
+    }
+    finally { if (!wasOpen) await conn.CloseAsync(); }
+}
+
+static async Task EnsureSmsSchemaAsync(WorkshopDbContext db)
+{
+    await db.Database.ExecuteSqlRawAsync(@"
+CREATE TABLE IF NOT EXISTS SmsGatewaySettings (
+ Id INTEGER NOT NULL PRIMARY KEY, Enabled INTEGER NOT NULL, SenderNumber TEXT NOT NULL,
+ VerifyTemplate TEXT NOT NULL, EstimateReminderHours INTEGER NOT NULL, UpdatedAt TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS SmsDeliveryLogs (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, ReceptionId INTEGER NULL, EstimateId INTEGER NULL,
+ MessageType TEXT NOT NULL, MaskedPhone TEXT NOT NULL, Success INTEGER NOT NULL,
+ ProviderMessageId TEXT NULL, ErrorMessage TEXT NULL, AttemptedAt TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS IX_SmsDeliveryLogs_AttemptedAt ON SmsDeliveryLogs(AttemptedAt);
+CREATE INDEX IF NOT EXISTS IX_RepairEstimates_ExpiresAt ON RepairEstimates(ExpiresAt);");
+}
+
+static async Task<RepairEstimate?> FindEstimateByTokenAsync(WorkshopDbContext db, string token)
+{
+    if (string.IsNullOrWhiteSpace(token) || token.Length > 100) return null;
+    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    return await db.RepairEstimates.Include(e => e.Lines).Include(e => e.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(e => e.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstOrDefaultAsync(e => e.PublicTokenHash == hash);
+}
+
+static async Task<RepairEstimateDto> LoadEstimateAsync(WorkshopDbContext db, int id)
+{
+    var e = await db.RepairEstimates.AsNoTracking().Include(x => x.Lines)
+        .Include(x => x.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(x => x.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstAsync(x => x.Id == id);
+    return new RepairEstimateDto
+    {
+        Id = e.Id, ReceptionId = e.ReceptionId, Revision = e.Revision, ReceptionNumber = e.Reception?.ReceptionNumber ?? "",
+        PlateNumber = e.Reception?.Vehicle?.PlateNumber ?? "", VehicleTitle = $"{e.Reception?.Vehicle?.Brand} {e.Reception?.Vehicle?.Model}".Trim(),
+        OwnerName = e.Reception?.ReceivedByCustomer?.FullName ?? "", OwnerMobile = e.Reception?.ReceivedByCustomer?.Mobile ?? "",
+        Title = e.Title, Note = e.Note, Discount = e.Discount, TaxPercent = e.TaxPercent,
+        Status = e.Status == EstimateStatus.Sent && e.ExpiresAt <= DateTime.UtcNow ? EstimateStatus.Expired : e.Status,
+        CreatedAt = e.CreatedAt, SentAt = e.SentAt, ExpiresAt = e.ExpiresAt, RespondedAt = e.RespondedAt,
+        RespondedName = e.RespondedName, RespondedMobile = e.RespondedMobile, ResponseNote = e.ResponseNote,
+        SignatureDataUrl = e.SignaturePngBase64 is null ? null : "data:image/png;base64," + e.SignaturePngBase64,
+        SignatureSha256 = e.SignatureSha256, SignatureConsent = e.SignatureConsent,
+        SignatureIp = e.SignatureIp, SignatureUserAgent = e.SignatureUserAgent,
+        InPersonSignatureDataUrl = e.InPersonSignatureImageBase64 is null ? null : $"data:{e.InPersonSignatureContentType ?? "image/png"};base64,{e.InPersonSignatureImageBase64}",
+        InPersonSignatureSha256 = e.InPersonSignatureSha256, InPersonSignatureFileName = e.InPersonSignatureFileName,
+        InPersonSignatureAttachedAt = e.InPersonSignatureAttachedAt,
+        Lines = e.Lines.OrderBy(x => x.Id).Select(x => new EstimateLineDto { Id = x.Id, PartId = x.PartId, DviInspectionItemId = x.DviInspectionItemId, Category = x.Category, Title = x.Title, Quantity = x.Quantity, UnitPrice = x.UnitPrice }).ToList(),
+        SubTotal = e.SubTotal, TaxAmount = e.TaxAmount, GrandTotal = e.GrandTotal
+    };
+}
+
+static async Task<PublicEstimateDto> LoadPublicEstimateAsync(WorkshopDbContext db, RepairEstimate e)
+{
+    if (e.Reception is null || e.Lines.Count == 0)
+        e = await db.RepairEstimates.AsNoTracking().Include(x => x.Lines)
+            .Include(x => x.Reception!).ThenInclude(r => r.Vehicle)
+            .Include(x => x.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+            .FirstAsync(x => x.Id == e.Id);
+    var mobile = e.Reception?.ReceivedByCustomer?.Mobile ?? "";
+    var masked = mobile.Length < 4 ? "••••" : new string('•', Math.Max(0, mobile.Length - 4)) + mobile[^4..];
+    return new PublicEstimateDto
+    {
+        Revision = e.Revision, ReceptionNumber = e.Reception?.ReceptionNumber ?? "", PlateNumber = e.Reception?.Vehicle?.PlateNumber ?? "",
+        VehicleTitle = $"{e.Reception?.Vehicle?.Brand} {e.Reception?.Vehicle?.Model}".Trim(),
+        OwnerName = e.Reception?.ReceivedByCustomer?.FullName ?? "", MaskedMobile = masked,
+        Title = e.Title, Note = e.Note, Status = e.Status, SentAt = e.SentAt ?? e.CreatedAt,
+        ExpiresAt = e.ExpiresAt, RespondedAt = e.RespondedAt, RespondedName = e.RespondedName,
+        ResponseNote = e.ResponseNote, Discount = e.Discount, TaxPercent = e.TaxPercent,
+        Lines = e.Lines.OrderBy(x => x.Id).Select(x => new EstimateLineDto { PartId = x.PartId, DviInspectionItemId = x.DviInspectionItemId, Category = x.Category, Title = x.Title, Quantity = x.Quantity, UnitPrice = x.UnitPrice }).ToList(),
+        SubTotal = e.SubTotal, TaxAmount = e.TaxAmount, GrandTotal = e.GrandTotal
+    };
+}
+
+public record TransferOwnershipRequest(string NewOwnerFullName, string NewOwnerMobile, string? Note);
+public record StatusChangeRequest(ReceptionStatus Status);
+
+// برای تست‌های یکپارچه (WebApplicationFactory)
+public partial class Program { }

@@ -1,0 +1,16 @@
+[Unit]
+Description=AutoWorkshop Web (5102)
+After=network.target autoworkshop-api.service
+Wants=autoworkshop-api.service
+
+[Service]
+WorkingDirectory=/opt/autoworkshop/web
+ExecStart=/usr/bin/dotnet /opt/autoworkshop/web/AutoWorkshop.Web.dll --urls http://0.0.0.0:5102
+Restart=always
+RestartSec=10
+User=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ApiBaseUrl=http://localhost:5101
+
+[Install]
+WantedBy=multi-user.target

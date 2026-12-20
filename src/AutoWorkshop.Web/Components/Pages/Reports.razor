@@ -1,0 +1,141 @@
+@page "/reports"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>گزارش‌ها | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>📊 گزارش‌های مدیریتی</h1><p>درآمد فاکتورها، عملکرد ایستگاه‌ها و وضعیت انبار در بازه انتخابی — تاریخ‌ها شمسی نمایش داده می‌شوند.</p></div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+        <div><label class="lbl">از تاریخ</label><input class="form-control" type="date" @bind="_from" /></div>
+        <div><label class="lbl">تا تاریخ</label><input class="form-control" type="date" @bind="_to" /></div>
+        <button class="btn-main" @onclick="LoadAsync">📈 ساخت گزارش</button>
+        <button class="btn-ghost" @onclick="() => SetRangeAsync(7)">۷ روز اخیر</button>
+        <button class="btn-ghost" @onclick="() => SetRangeAsync(30)">۳۰ روز اخیر</button>
+        <button class="btn-ghost" @onclick="() => SetRangeAsync(90)">۹۰ روز اخیر</button>
+    </div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+else if (_report is null) { <div class="empty">در حال بارگذاری…</div> }
+else
+{
+    var r = _report;
+    <div class="grid grid-4" style="margin-bottom:16px">
+        <div class="card stat"><div class="icon">💰</div><div><div class="num" style="font-size:21px">@Labels.Money(r.InvoiceGrandTotal)</div><div class="lbl">جمع فاکتورهای بازه (@r.InvoiceCount فاکتور)</div></div></div>
+        <div class="card stat"><div class="icon">✅</div><div><div class="num" style="font-size:21px">@Labels.Money(r.PaidAmount)</div><div class="lbl">دریافت‌شده (@r.PaidInvoices فاکتور)</div></div></div>
+        <div class="card stat"><div class="icon">⏳</div><div><div class="num" style="font-size:21px">@Labels.Money(r.UnpaidAmount)</div><div class="lbl">مطالبات پرداخت‌نشده</div></div></div>
+        <div class="card stat"><div class="icon">🚗</div><div><div class="num">@r.ReceptionsInRange</div><div class="lbl">پذیرش در بازه · @r.DeliveredInRange تحویل</div></div></div>
+    </div>
+
+    <div class="grid grid-2" style="align-items:start">
+        <div class="card">
+            <h3>🧾 تفکیک مبلغ فاکتورها</h3>
+            <table class="table-w"><tbody>
+                <tr><td>جمع خدمات و قطعات</td><td><b>@Labels.Money(r.InvoiceSubTotal)</b></td></tr>
+                <tr><td>از آن: اجرت خدمات</td><td>@Labels.Money(r.ServicesLaborTotal)</td></tr>
+                <tr><td>از آن: قطعات مصرف‌شده</td><td>@Labels.Money(r.PartsConsumedAmount)</td></tr>
+                <tr><td>تخفیف</td><td>− @Labels.Money(r.InvoiceDiscount)</td></tr>
+                <tr><td>مالیات</td><td>+ @Labels.Money(r.InvoiceTax)</td></tr>
+                <tr><td><b>مبلغ نهایی</b></td><td><b style="color:var(--teal-dark)">@Labels.Money(r.InvoiceGrandTotal)</b></td></tr>
+            </tbody></table>
+
+            <h3 style="margin-top:20px">🚦 پذیرش‌ها بر اساس وضعیت فعلی</h3>
+            @foreach (var kv in r.ReceptionsByStatus.OrderByDescending(x => x.Value))
+            {
+                var st = Enum.Parse<ReceptionStatus>(kv.Key);
+                var pct = MaxStatus == 0 ? 0 : kv.Value * 100 / MaxStatus;
+                <div class="report-bar-row">
+                    <span>@Labels.Status(st)</span>
+                    <div class="report-bar"><div style="width:@pct%"></div></div>
+                    <b>@Labels.FaDigits(kv.Value.ToString())</b>
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            <h3>🔧 عملکرد ایستگاه‌ها (خدمات ثبت‌شده در بازه)</h3>
+            @if (r.Stations.Count == 0) { <div class="empty" style="padding:14px">در این بازه خدمتی ثبت نشده است.</div> }
+            else
+            {
+                <table class="table-w"><thead><tr><th>ایستگاه</th><th>کارها</th><th>خدمات</th><th>زمان</th><th>اجرت</th></tr></thead>
+                <tbody>@foreach (var s in r.Stations)
+                {
+                    <tr><td><b>@s.StationName</b></td><td>@s.WorkOrders (@s.DoneWorkOrders تمام)</td><td>@s.Services</td>
+                    <td>@Labels.FaDigits(s.TotalMinutes.ToString()) دقیقه</td><td><b>@Labels.Money(s.TotalLabor)</b></td></tr>
+                }</tbody></table>
+            }
+
+            <h3 style="margin-top:20px">📦 درخواست‌های قطعه در بازه: @Labels.FaDigits(r.PartRequestsTotal.ToString())</h3>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+                @foreach (var kv in r.PartRequestsByStatus)
+                {
+                    var st = Enum.Parse<PartRequestStatus>(kv.Key);
+                    <span class="badge @Labels.PartRequestCss(st)">@Labels.PartRequestStatus(st): @Labels.FaDigits(kv.Value.ToString())</span>
+                }
+            </div>
+            <div style="margin-top:12px">ارزش روز موجودی انبار: <b>@Labels.Money(r.InventoryValue)</b></div>
+        </div>
+    </div>
+
+    <div class="grid grid-2" style="margin-top:16px;align-items:start">
+        <div class="card">
+            <h3>🏆 قطعات پرمصرف (تحویل و مصرف‌شده در بازه)</h3>
+            @if (r.TopParts.Count == 0) { <div class="empty" style="padding:14px">مصرفی در این بازه ثبت نشده است.</div> }
+            else
+            {
+                <table class="table-w"><thead><tr><th>قطعه</th><th>مصرف</th><th>مبلغ مصرف</th><th>موجودی فعلی</th></tr></thead>
+                <tbody>@foreach (var p in r.TopParts)
+                {
+                    <tr><td><b>@p.PartName</b> <span class="mono" style="color:var(--muted)">@p.PartCode</span></td>
+                    <td>@Labels.FaDigits(p.Consumed.ToString())</td><td>@Labels.Money(p.Amount)</td><td>@Labels.FaDigits(p.CurrentStock.ToString())</td></tr>
+                }</tbody></table>
+            }
+        </div>
+        <div class="card">
+            <h3>⚠️ موجودی کم (۵ و کمتر)</h3>
+            @if (r.LowStock.Count == 0) { <div class="empty" style="padding:14px">قطعه‌ای در آستانه اتمام نیست. 🎉</div> }
+            else
+            {
+                <table class="table-w"><thead><tr><th>قطعه</th><th>کد</th><th>موجودی</th></tr></thead>
+                <tbody>@foreach (var p in r.LowStock)
+                {
+                    <tr><td><b>@p.PartName</b></td><td class="mono">@p.PartCode</td>
+                    <td><span class="badge badge-red">@Labels.FaDigits(p.Stock.ToString())</span></td></tr>
+                }</tbody></table>
+            }
+            <p style="color:var(--muted);font-size:12.5px">برای شارژ موجودی از صفحه «انبار» تعدیل ثبت کنید.</p>
+        </div>
+    </div>
+}
+
+@code {
+    private ReportDto? _report;
+    private string? _error;
+    private DateTime _from = DateTime.Today.AddDays(-30);
+    private DateTime _to = DateTime.Today;
+    private int MaxStatus => _report?.ReceptionsByStatus.Values.DefaultIfEmpty(0).Max() ?? 0;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task SetRangeAsync(int days)
+    {
+        _to = DateTime.Today; _from = DateTime.Today.AddDays(-days + 1);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _error = null;
+            if (_from > _to) { _error = "تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد."; return; }
+            _report = await Api.GetReportAsync(_from, _to);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

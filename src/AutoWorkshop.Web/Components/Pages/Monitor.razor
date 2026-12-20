@@ -1,0 +1,352 @@
+@page "/monitor"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject IConfiguration Config
+@using Microsoft.AspNetCore.SignalR.Client
+@using System.Text.Json
+@implements IAsyncDisposable
+
+<PageTitle>مانیتورینگ زنده | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>🖥️ مانیتورینگ زنده تعمیرگاه <span class="live-dot @(_hubConnected ? "" : "off")"></span></h1>
+    <span class="badge @(_hubConnected ? "badge-green" : "badge-red")">@(_hubConnected ? "📡 زنده با SignalR" : "📡 قطع — تلاش برای اتصال…")</span>
+    @if (_lastEvent is not null) { <span class="badge badge-amber pop-once" @key="_eventSeq">⚡ @_lastEvent</span> }
+    <p>هر خودرو زنده در همان ایستگاهی است که الان رویش کار می‌شود — نمای داخلی تعمیرگاه و پیش‌نمایش نمای مشتری.</p></div>
+    <div style="display:flex;gap:8px;align-items:center">
+        <span class="badge badge-slate">آخرین به‌روزرسانی: @_lastUpdate</span>
+        <button class="btn-ghost" @onclick="LoadAsync">🔄 تازه‌سازی</button>
+        <button class="btn-ghost" @onclick="() => _customerMode = !_customerMode">@(_customerMode ? "👀 نمای داخلی" : "📱 پیش‌نمایش نمای مشتری")</button>
+    </div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+
+@if (!_customerMode)
+{
+    <div class="live-road" aria-hidden="true">
+        <div class="live-road-car">🚗</div>
+        <div class="live-road-sign sign1">📝 پذیرش</div>
+        <div class="live-road-sign sign2">🔧 تعمیر</div>
+        <div class="live-road-sign sign3">✅ QC</div>
+        <div class="live-road-sign sign4">🎉 تحویل</div>
+    </div>
+    <div class="floor-map monitor-floor-map" aria-label="نقشهٔ زندهٔ تعمیرگاه — همهٔ نواحی در یک ردیف">
+        @foreach (var zone in Zones)
+        {
+            var cars = CarsIn(zone.Key);
+            <div class="floor-zone zone-@zone.Key @(cars.Count > 0 ? "has-cars" : "")">
+                <div class="zone-head"><span>@zone.Icon @zone.Title</span><span class="badge badge-slate">@cars.Count</span></div>
+                @if (cars.Count == 0) { <div class="zone-empty">خودرویی نیست</div> }
+                @foreach (var car in cars)
+                {
+                    <div class="car-chip status-@car.Reception.Status @(IsWorking(car) ? "working" : "") @(_selected?.Reception.Id == car.Reception.Id ? "selected" : "") @(_movedIds.Contains(car.Reception.Id) ? "just-moved" : "") @(_flashIds.Contains(car.Reception.Id) ? "just-changed" : "")"
+                         @onclick="() => Select(car)">
+                        <div class="car-chip-top"><span class="car-emoji">@(car.Reception.Status == ReceptionStatus.ReadyForDelivery ? "🎉" : "🚗")</span>
+                            <span class="plate">@car.Reception.PlateNumber</span></div>
+                        <b>@car.Reception.VehicleTitle</b>
+                        <div class="car-chip-sub">@car.Reception.OwnerName · @Labels.Status(car.Reception.Status)</div>
+                        @if (car.ActiveOrder is not null)
+                        {
+                            <div class="car-chip-sub">🔧 @car.ActiveOrder.WorkStationName · @Labels.WorkOrderStatus(car.ActiveOrder.Status)</div>
+                            @if (IsWorking(car)) { <span class="eq-bars"><i></i><i></i><i></i><i></i></span> }
+                            @if (!string.IsNullOrWhiteSpace(car.ActiveOrder.TechnicianName))
+                            {
+                                var tech = TechOf(car.ActiveOrder);
+                                <div class="car-chip-tech">
+                                    @if (tech is not null && !string.IsNullOrWhiteSpace(tech.PhotoFileName))
+                                    { <img class="tech-avatar-sm" src="@WorkshopApiClient.TechPhotoSrc(tech.PhotoFileName)" alt="" /> }
+                                    <span>@car.ActiveOrder.TechnicianName</span>
+                                    @if (IsWorking(car)) { <span class="wrench">🔧</span> }
+                                </div>
+                            }
+                        }
+                        @if (car.Reception.Status == ReceptionStatus.WaitingForPart) { <div class="badge badge-red"><span class="hourglass">⏳</span> منتظر قطعه</div> }
+                        @if (car.Reception.Status == ReceptionStatus.ReadyForDelivery)
+                        { <div class="badge badge-amber sparkle">✨ آماده تحویل</div>
+                          <span class="confetti"><i></i><i></i><i></i><i></i><i></i><i></i></span> }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="grid" style="grid-template-columns:1.15fr .85fr;align-items:start;margin-top:16px">
+        <div class="card">
+            <h3>🧭 مسیر پیشرفت خودروی انتخاب‌شده</h3>
+            @if (_selected is null) { <div class="empty">از نقشه بالا یک خودرو را انتخاب کنید.</div> }
+            else
+            {
+                var r = _selected.Reception;
+                <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+                    <span class="plate">@r.PlateNumber</span><b>@r.VehicleTitle</b><span>@r.OwnerName</span>
+                    <span class="badge @Labels.StatusCss(r.Status)">@Labels.Status(r.Status)</span>
+                    <a class="btn-ghost" style="padding:6px 12px" href="/receptions/@r.Id">جزئیات پذیرش ←</a>
+                </div>
+                @ProgressRoad(r.Status)
+                <h4 style="font-size:14px;margin-top:16px">🛠️ کارهای انجام‌شده تا الان</h4>
+                @if (_selectedOrders.Count == 0) { <div class="empty" style="padding:12px">هنوز به ایستگاهی ارجاع نشده است.</div> }
+                @foreach (var o in _selectedOrders)
+                {
+                    <div class="marker-row"><div style="flex:1">
+                        <b>🔧 @o.WorkStationName</b> <span class="badge @Labels.WorkOrderCss(o.Status)">@Labels.WorkOrderStatus(o.Status)</span>
+                        @if (!string.IsNullOrWhiteSpace(o.TechnicianName)) { <span>· @o.TechnicianName</span> }
+                        @foreach (var s in o.Services) { <div style="font-size:12.5px">✔ @s.ServiceTitle <span style="color:var(--muted)">@Labels.ToFa(s.PerformedAt)</span></div> }
+                        @foreach (var pr in o.PartRequests) { <div style="font-size:12.5px">📦 @pr.PartName ×@pr.Quantity — <span class="badge @Labels.PartRequestCss(pr.Status)">@Labels.PartRequestStatus(pr.Status)</span></div> }
+                    </div></div>
+                }
+            }
+        </div>
+
+        <div class="card">
+            <h3>📡 فعالیت‌های اخیر مجموعه</h3>
+            @if (_feed.Count == 0) { <div class="empty" style="padding:14px">فعالیتی ثبت نشده است.</div> }
+            @foreach (var n in _feed)
+            {
+                <div class="feed-item @(n.IsRead ? "" : "fresh")">
+                    <div><b>@n.Title</b><div style="font-size:12.5px;color:var(--muted)">@n.Message</div></div>
+                    <span style="font-size:11.5px;color:#94a3b8;white-space:nowrap">@Labels.ToFa(n.CreatedAt)</span>
+                </div>
+            }
+            <p style="color:var(--muted);font-size:12px;margin-top:10px">این نما هر ۱۵ ثانیه خودش تازه می‌شود.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="customer-demo">
+        <div class="customer-phone">
+            <div class="phone-notch"></div>
+            <div class="customer-head">🚗 اتوپرو — رهگیری خودروی شما</div>
+            @if (_selected is null)
+            {
+                <div class="empty" style="padding:22px">اول از نمای داخلی یک خودرو را انتخاب کنید تا این پیش‌نمایش رویش نشان داده شود.<br />
+                <button class="btn-main" style="margin-top:10px" @onclick="() => _customerMode = false">رفتن به نقشه تعمیرگاه</button></div>
+            }
+            else
+            {
+                var r = _selected.Reception;
+                <div style="text-align:center;padding:8px 0">
+                    <div style="font-size:19px;font-weight:800">@r.VehicleTitle</div>
+                    <span class="plate">@r.PlateNumber</span>
+                    <div class="customer-status">@CustomerMessage(r.Status)</div>
+                </div>
+                @ProgressRoad(r.Status)
+                <div class="customer-services">
+                    <b>کارهایی که روی خودروی شما انجام شده:</b>
+                    @foreach (var o in _selectedOrders)
+                    {
+                        @foreach (var s in o.Services) { <div>✔ @s.ServiceTitle</div> }
+                    }
+                    @if (_selectedOrders.All(o => o.Services.Count == 0)) { <div style="color:var(--muted)">هنوز کاری ثبت نشده؛ به محض شروع تعمیر اینجا می‌بینید.</div> }
+                </div>
+                <div class="customer-note">📍 این فقط یک دموی نمای مشتری است؛ در نسخه نهایی مشتری با یک لینک امن مخصوص خودش (بدون ورود به سیستم) همین صفحه را می‌بیند — بدون قیمت‌ها و جزئیات داخلی.</div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private record Zone(string Key, string Title, string Icon);
+    private static readonly Zone[] Zones =
+    {
+        new("reception", "پذیرش", "📝"), new("mech", "ایستگاه‌های تعمیر", "🔧"),
+        new("parts", "انبار و قطعات", "📦"), new("waiting", "انتظار قطعه / ترخیص موقت", "⏳"),
+        new("qc", "کنترل کیفیت", "✅"), new("ready", "آماده تحویل", "🎉"), new("out", "تحویل‌شده امروز", "🏁")
+    };
+    private record CarPos(ReceptionSummaryDto Reception, WorkOrderDto? ActiveOrder);
+
+    private List<ReceptionSummaryDto> _receptions = new();
+    private List<WorkOrderDto> _orders = new();
+    private List<TechnicianDto> _technicians = new();
+    private List<NotificationDto> _feed = new();
+    private List<WorkOrderDto> _selectedOrders = new();
+    private CarPos? _selected;
+    private bool _customerMode;
+    private string _lastUpdate = "—";
+    private string? _error;
+    private System.Threading.Timer? _timer;
+    private HubConnection? _hub;
+    private bool _hubConnected;
+    private string? _lastEvent;
+    private int _eventSeq;
+    private readonly HashSet<int> _flashIds = new(), _movedIds = new();
+    private readonly Dictionary<int, string> _zoneOf = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        // اتصال زنده SignalR: هر تغییر در سیستم همان لحظه این صفحه را تازه می‌کند
+        try
+        {
+            var apiBase = Config["ApiBaseUrl"] ?? "http://localhost:5101";
+            _hub = new HubConnectionBuilder().WithUrl(apiBase.TrimEnd('/') + "/hubs/workshop").WithAutomaticReconnect().Build();
+            _hub.On<JsonElement>("WorkshopChanged", async payload =>
+            {
+                var action = payload.TryGetProperty("action", out var a) ? a.GetString() : "تغییر جدید";
+                _lastEvent = action; _eventSeq++;
+                if (payload.TryGetProperty("path", out var pathEl))
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(pathEl.GetString() ?? "", @"receptions/(\d+)");
+                    if (m.Success && int.TryParse(m.Groups[1].Value, out var rid)) _flashIds.Add(rid);
+                }
+                await LoadAsync();
+                await InvokeAsync(StateHasChanged);
+                _ = ClearFlashesLaterAsync();
+            });
+            _hub.Reconnected += async _ => { _hubConnected = true; await LoadAsync(); await InvokeAsync(StateHasChanged); };
+            _hub.Closed += async _ => { _hubConnected = false; await InvokeAsync(StateHasChanged); };
+            await _hub.StartAsync();
+            _hubConnected = true;
+        }
+        catch { _hubConnected = false; /* پولینگ جایگزین ادامه دارد */ }
+        // پولینگ ۳۰ ثانیه‌ای فقط نقش پشتیبان دارد؛ مسیر اصلی SignalR است
+        _timer = new System.Threading.Timer(async _ =>
+        {
+            await LoadAsync();
+            await InvokeAsync(StateHasChanged);
+        }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private async Task ClearFlashesLaterAsync()
+    {
+        await Task.Delay(2600);
+        _flashIds.Clear(); _movedIds.Clear();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _error = null;
+            _receptions = await Api.GetReceptionsAsync();
+            _orders = await Api.GetWorkOrdersAsync();
+            _technicians = await Api.GetTechniciansAsync();
+            _feed = await Api.GetNotificationsAsync();
+            _lastUpdate = Labels.ToFa(DateTime.UtcNow);
+            foreach (var r in _receptions)
+            {
+                var zone = ZoneKeyOf(BuildPos(r));
+                if (_zoneOf.TryGetValue(r.Id, out var prev) && prev != zone) _movedIds.Add(r.Id);
+                _zoneOf[r.Id] = zone;
+            }
+            if (_selected is not null)
+            {
+                var fresh = _receptions.FirstOrDefault(r => r.Id == _selected.Reception.Id);
+                if (fresh is not null) _selected = BuildPos(fresh);
+                _selectedOrders = _orders.Where(o => o.ReceptionId == _selected!.Reception.Id).ToList();
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private CarPos BuildPos(ReceptionSummaryDto r)
+    {
+        var mine = _orders.Where(o => o.ReceptionId == r.Id).ToList();
+        var active = mine.FirstOrDefault(o => o.Status == WorkOrderStatus.InProgress)
+            ?? mine.FirstOrDefault(o => o.Status == WorkOrderStatus.Received)
+            ?? mine.FirstOrDefault(o => o.Status == WorkOrderStatus.Waiting)
+            ?? mine.OrderByDescending(o => o.Id).FirstOrDefault();
+        return new CarPos(r, active);
+    }
+
+    private List<CarPos> CarsIn(string zone)
+    {
+        var activeStatuses = new[]
+        {
+            ReceptionStatus.Received, ReceptionStatus.InProgress, ReceptionStatus.WaitingForPart,
+            ReceptionStatus.ReleasedPendingPart, ReceptionStatus.QualityControl, ReceptionStatus.ReadyForDelivery
+        };
+        var cars = _receptions.Where(r => activeStatuses.Contains(r.Status) || (zone == "out" && r.Status == ReceptionStatus.Delivered))
+            .Select(BuildPos).ToList();
+        return zone switch
+        {
+            "reception" => cars.Where(c => c.Reception.Status == ReceptionStatus.Received).ToList(),
+            "mech" => cars.Where(c => c.Reception.Status == ReceptionStatus.InProgress).ToList(),
+            "parts" => cars.Where(c => c.ActiveOrder?.PartRequests.Any(p => p.Status is PartRequestStatus.Pending or PartRequestStatus.Approved) == true).ToList(),
+            "waiting" => cars.Where(c => c.Reception.Status is ReceptionStatus.WaitingForPart or ReceptionStatus.ReleasedPendingPart).ToList(),
+            "qc" => cars.Where(c => c.Reception.Status == ReceptionStatus.QualityControl).ToList(),
+            "ready" => cars.Where(c => c.Reception.Status == ReceptionStatus.ReadyForDelivery).ToList(),
+            "out" => cars.Where(c => c.Reception.Status == ReceptionStatus.Delivered).ToList(),
+            _ => new()
+        };
+    }
+
+    private bool IsWorking(CarPos c) => c.ActiveOrder?.Status == WorkOrderStatus.InProgress;
+
+    private string ZoneKeyOf(CarPos c) => c.Reception.Status switch
+    {
+        ReceptionStatus.Received => "reception",
+        ReceptionStatus.InProgress => "mech",
+        ReceptionStatus.WaitingForPart or ReceptionStatus.ReleasedPendingPart => "waiting",
+        ReceptionStatus.QualityControl => "qc",
+        ReceptionStatus.ReadyForDelivery => "ready",
+        ReceptionStatus.Delivered => "out",
+        _ => "mech"
+    };
+
+    private TechnicianDto? TechOf(WorkOrderDto o)
+        => o.TechnicianId is not null ? _technicians.FirstOrDefault(x => x.Id == o.TechnicianId)
+           : _technicians.FirstOrDefault(x => x.FullName == o.TechnicianName);
+
+    private async Task Select(CarPos car)
+    {
+        _selected = car;
+        _selectedOrders = _orders.Where(o => o.ReceptionId == car.Reception.Id).ToList();
+        await Task.CompletedTask;
+    }
+
+    private static int StepOf(ReceptionStatus s) => s switch
+    {
+        ReceptionStatus.Received => 0,
+        ReceptionStatus.InProgress => 1,
+        ReceptionStatus.WaitingForPart => 1,
+        ReceptionStatus.ReleasedPendingPart => 1,
+        ReceptionStatus.QualityControl => 2,
+        ReceptionStatus.ReadyForDelivery => 3,
+        ReceptionStatus.Delivered => 4,
+        _ => 0
+    };
+
+    private static string CustomerMessage(ReceptionStatus s) => s switch
+    {
+        ReceptionStatus.Received => "خودروی شما پذیرش شده و در نوبت بررسی است.",
+        ReceptionStatus.InProgress => "تعمیر خودروی شما در حال انجام است.",
+        ReceptionStatus.WaitingForPart => "منتظر رسیدن یک قطعه هستیم؛ به محض رسیدن خبرتان می‌کنیم.",
+        ReceptionStatus.ReleasedPendingPart => "خودرو فعلا دست شماست؛ به محض رسیدن قطعه برای نوبت تکمیل تعمیر خبرتان می‌کنیم.",
+        ReceptionStatus.QualityControl => "تعمیر تمام شده و خودرو در بازبینی نهایی کیفیت است.",
+        ReceptionStatus.ReadyForDelivery => "🎉 خودروی شما آماده تحویل است!",
+        ReceptionStatus.Delivered => "خودرو تحویل داده شده. ممنون از اعتماد شما!",
+        _ => "در حال بررسی وضعیت خودروی شما هستیم."
+    };
+
+    private RenderFragment ProgressRoad(ReceptionStatus status) => builder =>
+    {
+        var step = StepOf(status);
+        var labels = new[] { "پذیرش", "تعمیر", "کنترل کیفیت", "آماده تحویل", "تحویل" };
+        builder.OpenElement(0, "div"); builder.AddAttribute(1, "class", "progress-road");
+        builder.OpenElement(2, "div"); builder.AddAttribute(3, "class", "road-track");
+        builder.OpenElement(4, "div"); builder.AddAttribute(5, "class", "road-fill");
+        builder.AddAttribute(6, "style", $"width:{step * 25}%"); builder.CloseElement();
+        builder.OpenElement(7, "span"); builder.AddAttribute(8, "class", "road-car");
+        builder.AddAttribute(9, "style", $"inset-inline-start:calc({step * 25}% - 16px)"); builder.AddContent(10, "🚗"); builder.CloseElement();
+        builder.CloseElement();
+        builder.OpenElement(11, "div"); builder.AddAttribute(12, "class", "road-steps");
+        for (var i = 0; i < labels.Length; i++)
+        {
+            builder.OpenElement(13 + i, "span");
+            builder.AddAttribute(14 + i, "class", i <= step ? "done" : "");
+            builder.AddContent(15 + i, (i <= step ? "✔ " : "") + labels[i]);
+            builder.CloseElement();
+        }
+        builder.CloseElement(); builder.CloseElement();
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        _timer?.Dispose();
+        if (_hub is not null) await _hub.DisposeAsync();
+    }
+}

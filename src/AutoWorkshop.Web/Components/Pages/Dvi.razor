@@ -1,0 +1,409 @@
+@page "/receptions/{Id:int}/dvi"
+@attribute [Authorize(Roles = "Admin,Receptionist,Technician")]
+@rendermode InteractiveServer
+@using System.Text.Json
+@inject WorkshopApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>DVI و بازرسی | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>🔍 DVI و بازرسی فنی</h1>
+        <p>چک‌لیست استاندارد، یافته و عکس، تبدیل به برآورد و پیگیری خدمات ردشده/موکول‌شده</p>
+        @if (_r is not null)
+        {
+            <p><span class="plate">@_r.PlateNumber</span> @_r.VehicleTitle · پذیرش @_r.ReceptionNumber</p>
+        }
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn-ghost" href="/receptions/@Id">← جزئیات پذیرش</a>
+        <a class="btn-ghost" href="/vehicles/@(_r?.VehicleId ?? 0)">پرونده خودرو</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert-err">⚠️ @_error</div> }
+@if (!string.IsNullOrWhiteSpace(_message)) { <div class="alert-ok">@_message</div> }
+@if (_r is null) { <div class="empty">در حال بارگذاری…</div> }
+else if (_dvi is null)
+{
+    <div class="card" style="max-width:760px">
+        <h3>شروع بازرسی DVI</h3>
+        <p style="color:var(--muted)">یک چک‌لیست استاندارد برای بدنه، موتور، ترمز، برق و لاستیک ساخته می‌شود؛ بعداً قابل ویرایش و تکمیل است.</p>
+        <div class="grid grid-2">
+            <div class="field"><label class="lbl">نام بازرس *</label><input class="form-control" @bind="_inspectorName" maxlength="120" /></div>
+            <div class="field"><label class="lbl">یادداشت بازرسی</label><input class="form-control" @bind="_notes" maxlength="2000" /></div>
+        </div>
+        <button class="btn-main" style="margin-top:12px" disabled="@_busy" @onclick="StartAsync">▶ شروع بازرسی و ساخت چک‌لیست</button>
+    </div>
+}
+else
+{
+    <div class="card" style="margin-bottom:16px">
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div><h3 style="margin:0">بازرسی #@_dvi.Id · @_dvi.InspectorName</h3>
+                <div style="color:var(--muted);font-size:12.5px">ایجاد @Labels.ToFa(_dvi.CreatedAt) @( _dvi.CompletedAt is null ? "· باز" : $"· کامل در {Labels.ToFa(_dvi.CompletedAt.Value)}")</div></div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+                <button class="btn-ghost" disabled="@_busy" @onclick="SaveChecklistAsync">💾 ذخیرهٔ چک‌لیست</button>
+                @if (_dvi.CompletedAt is null) { <button class="btn-main" disabled="@_busy" @onclick="CompleteAsync">✅ تکمیل بازرسی</button> }
+                else { <button class="btn-ghost" @onclick="NewInspectionAsync">＋ بازرسی جدید</button> }
+            </div>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_dvi.Notes)) { <p style="margin-bottom:0">@_dvi.Notes</p> }
+    </div>
+
+    <div class="grid job-layout" style="align-items:start">
+        <div class="card">
+            <h3>✅ چک‌لیست بازرسی</h3>
+            <p style="color:var(--muted);font-size:12.5px">نتیجه و یادداشت هر بند را ثبت کنید؛ برای اتصال عکس، مارکر همان پذیرش را انتخاب کنید یا از فرم «یافته و عکس» مارکر جدید بسازید.</p>
+            <div style="overflow-x:auto"><table class="table-w" style="min-width:1050px"><thead><tr><th>بخش / بند</th><th>نتیجه</th><th>یادداشت یافته</th><th>مارکر و عکس</th><th></th></tr></thead><tbody>
+            @for (var i = 0; i < _items.Count; i++)
+            {
+                var item = _items[i];
+                var saved = _dvi.Items.FirstOrDefault(x => x.Id == item.Id);
+                <tr class="@(_selectedItemId == item.Id ? "selected" : "")">
+                    <td><input class="form-control" style="min-width:150px;margin-bottom:5px" @bind="item.Section" placeholder="بخش" /><input class="form-control" style="min-width:190px" @bind="item.Title" placeholder="عنوان بند *" /></td>
+                    <td><select class="form-select" value="@item.Result" @onchange="e => item.Result = ParseResult(e)">@foreach (var result in Enum.GetValues<DviResult>()) { <option value="@result">@ResultLabel(result)</option> }</select></td>
+                    <td><input class="form-control" style="min-width:190px" @bind="item.Notes" maxlength="2000" placeholder="یادداشت…" /></td>
+                    <td><select class="form-select" style="min-width:190px" value="@(item.DamageMarkerId?.ToString() ?? "")" @onchange="e => item.DamageMarkerId = ParseNullableInt(e)"><option value="">— بدون مارکر —</option>@foreach (var marker in _r.DamageMarkers) { <option value="@marker.Id">#@marker.Id · @marker.BodyPart</option> }</select>
+                        @if (saved is not null && saved.Photos.Count > 0) { <div style="font-size:11px;color:var(--muted);margin-top:5px">📸 @saved.Photos.Count عکس</div> }
+                        @if (saved?.EstimateLineId is not null) { <span class="badge badge-green" style="margin-top:5px">در برآورد #@saved.EstimateLineId</span> }
+                    </td>
+                    <td><button type="button" class="btn-ghost" style="padding:6px 9px" @onclick="() => SelectItem(item.Id > 0 ? item.Id : 0)">انتخاب</button>
+                        @if (item.Id == 0) { <button type="button" class="btn-danger-soft" style="margin-top:5px;padding:5px 8px" @onclick="() => _items.Remove(item)">حذف</button> }</td>
+                </tr>
+            }
+            </tbody></table></div>
+            <div class="grid grid-2" style="margin-top:10px">
+                <input class="form-control" @bind="_newItem.Section" placeholder="بخش جدید" />
+                <input class="form-control" @bind="_newItem.Title" placeholder="عنوان بند جدید *" />
+            </div>
+            <button type="button" class="btn-ghost" style="margin-top:8px" @onclick="AddItem">＋ افزودن بند به چک‌لیست</button>
+            <div style="margin-top:12px"><button class="btn-main" disabled="@_busy" @onclick="SaveChecklistAsync">💾 ذخیرهٔ همهٔ تغییرات چک‌لیست</button></div>
+        </div>
+
+        <div>
+            <div class="card" style="margin-bottom:16px">
+                <h3>📍 یافته و عکس</h3>
+                @if (SelectedItem is null) { <div class="empty">اول یک بند چک‌لیست را انتخاب کنید.</div> }
+                else
+                {
+                    <p style="font-size:12.5px">بند انتخاب‌شده: <b>@SelectedItem.Title</b></p>
+                    <div class="field"><label class="lbl">مارکر موجود</label><select class="form-select" @bind="_findingMarkerId"><option value="0">— ساخت مارکر جدید —</option>@foreach (var marker in _r.DamageMarkers) { <option value="@marker.Id">#@marker.Id · @marker.BodyPart</option> }</select></div>
+                    <div class="grid grid-2"><div class="field"><label class="lbl">بخش/قطعه</label><input class="form-control" @bind="_findingBodyPart" placeholder="مثلاً در جلو چپ" /></div><div class="field"><label class="lbl">توضیح یافته</label><input class="form-control" @bind="_findingNotes" /></div></div>
+                    <div class="field"><label class="lbl">عکس یافته (دوربین/گالری)</label><InputFile class="form-control" accept="image/*" capture="environment" OnChange="e => _photo = e.File" /></div>
+                    <button class="btn-main" style="margin-top:8px" disabled="@_busy" @onclick="SaveFindingAsync">📸 ذخیرهٔ یافته و پیوند عکس</button>
+                    @if (SelectedItem is not null && SelectedItem.Photos.Count > 0)
+                    { <div class="marker-photos" style="margin-top:10px">@foreach (var photo in SelectedItem.Photos) { <img src="@WorkshopApiClient.PhotoSrc(photo.Url)" alt="عکس یافته DVI" /> }</div> }
+                }
+            </div>
+
+            <div class="card">
+                <h3>🧾 عملیات روی بند انتخاب‌شده</h3>
+                @if (SelectedItem is null) { <div class="empty">بندی انتخاب نشده است.</div> }
+                else
+                {
+                    <div style="margin-bottom:10px"><span class="badge @DispositionCss(SelectedItem.Disposition)">@DispositionLabel(SelectedItem.Disposition)</span>
+                        @if (SelectedItem.EstimateLineId is not null) { <span class="badge badge-sky" style="margin-inline-start:5px">ردیف برآورد #@SelectedItem.EstimateLineId</span> }</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" class="btn-ghost" @onclick="BeginEstimate">＋ افزودن به برآورد</button>
+                        <button class="btn-danger-soft" @onclick="() => BeginDisposition(DviDisposition.Rejected)">ردشده</button>
+                        <button class="btn-ghost" @onclick="() => BeginDisposition(DviDisposition.Deferred)">موکول‌شده</button>
+                    </div>
+                    @if (_action == "estimate")
+                    {
+                        <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+                            <b>تبدیل یافته به ردیف پیش‌نویس برآورد</b>
+                            <div class="field" style="margin-top:8px"><label class="lbl">کالا از انبار (اختیاری)</label><select class="form-select" value="@(_lineRequest.PartId?.ToString() ?? "")" @onchange="SelectLinePart"><option value="">— بدون کالا —</option>@foreach (var part in _parts) { <option value="@part.Id">@part.Name · @Labels.Money(part.SalePrice)</option> }</select></div>
+                            <div class="grid grid-2"><div class="field"><label class="lbl">دسته</label><input class="form-control" name="dvi-line-category" @bind="_lineRequest.Category" /></div><div class="field"><label class="lbl">شرح *</label><input class="form-control" name="dvi-line-title" @bind="_lineRequest.Title" /></div></div>
+                            <div class="grid grid-2"><div class="field"><label class="lbl">تعداد</label><input class="form-control" name="dvi-line-quantity" type="number" min="1" @bind="_lineRequest.Quantity" /></div><div class="field"><label class="lbl">قیمت واحد (تومان)</label><input class="form-control" name="dvi-line-unit-price" type="number" min="0" @bind="_lineRequest.UnitPrice" /></div></div>
+                            <button class="btn-main" style="margin-top:8px" disabled="@_busy" @onclick="AddEstimateAsync">ذخیرهٔ ردیف و پیوند DVI</button>
+                            @if (_estimate is not null && _estimate.Status != EstimateStatus.Draft) { <p style="color:var(--muted);font-size:12px">برآورد فعلی «@EstimateStatusLabel(_estimate.Status)» است؛ برای افزودن، نسخهٔ تکمیلی بسازید.</p> }
+                        </div>
+                    }
+                    @if (_action is "reject" or "defer")
+                    {
+                        <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+                            <b>@(_action == "defer" ? "ثبت خدمت موکول‌شده" : "ثبت خدمت ردشده")</b>
+                            <div class="field" style="margin-top:8px"><label class="lbl">دلیل *</label><input class="form-control" name="dvi-disposition-reason" @bind="_dispositionReason" maxlength="1000" /></div>
+                            <div class="grid grid-2"><div class="field"><label class="lbl">عنوان خدمت</label><input class="form-control" name="dvi-disposition-title" @bind="_dispositionTitle" /></div><div class="field"><label class="lbl">دسته</label><input class="form-control" name="dvi-disposition-category" @bind="_dispositionCategory" /></div></div>
+                            <div class="grid grid-2"><div class="field"><label class="lbl">تعداد</label><input class="form-control" name="dvi-disposition-quantity" type="number" min="1" @bind="_dispositionQuantity" /></div><div class="field"><label class="lbl">قیمت واحد</label><input class="form-control" name="dvi-disposition-unit-price" type="number" min="0" @bind="_dispositionUnitPrice" /></div></div>
+                            <button class="btn-main" style="margin-top:8px" disabled="@_busy" @onclick="SaveDispositionAsync">ثبت تصمیم و پیگیری خدمت</button>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+        <h3>⏸️ خدمات ردشده و موکول‌شده از این بازرسی</h3>
+        @{ var services = _dvi.Items.SelectMany(x => x.Services).OrderByDescending(x => x.UpdatedAt).ToList(); }
+        @if (services.Count == 0) { <div class="empty">هنوز خدمتی با این تصمیم ثبت نشده است.</div> }
+        else
+        {
+            <table class="table-w"><thead><tr><th>خدمت</th><th>تصمیم و دلیل</th><th>مبلغ</th><th>Job View</th></tr></thead><tbody>
+            @foreach (var service in services)
+            {
+                <tr><td><b>@service.Title</b><div style="font-size:12px;color:var(--muted)">@service.Category · بند #@service.InspectionItemId</div></td>
+                    <td><span class="badge @ServiceStatusCss(service.Status)">@ServiceStatusLabel(service.Status)</span><div style="font-size:12px;margin-top:4px">@service.Reason</div></td>
+                    <td>@service.Quantity × @Labels.Money(service.UnitPrice)</td>
+                    <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId ←</a> } else if (service.Status == DviServiceStatus.Deferred) { <button class="btn-ghost" style="padding:5px 9px" @onclick="() => CreateServiceJobAsync(service.Id)">ساخت کار موکول‌شده</button> } else { <span>—</span> }</td></tr>
+            }
+            </tbody></table>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private ReceptionDetailDto? _r;
+    private DviInspectionDto? _dvi;
+    private RepairEstimateDto? _estimate;
+    private List<PartDto> _parts = new();
+    private List<DviInspectionItemInput> _items = new();
+    private DviInspectionItemInput _newItem = new() { Section = "سایر", SortOrder = 1 };
+    private string _inspectorName = "کارشناس تعمیرگاه", _notes = "";
+    private string? _error, _message, _action;
+    private bool _busy;
+    private int _selectedItemId;
+    private int _findingMarkerId;
+    private string _findingBodyPart = "", _findingNotes = "";
+    private IBrowserFile? _photo;
+    private DviEstimateLineRequest _lineRequest = new();
+    private string _dispositionReason = "", _dispositionTitle = "", _dispositionCategory = "اجرت";
+    private int _dispositionQuantity = 1;
+    private decimal _dispositionUnitPrice;
+
+    private DviInspectionItemDto? SelectedItem => _dvi?.Items.FirstOrDefault(x => x.Id == _selectedItemId);
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _error = null;
+            _r = await Api.GetReceptionAsync(Id);
+            if (_r is null) { _error = "پذیرش یافت نشد."; return; }
+            _parts = await Api.GetPartsAsync();
+            _estimate = await Api.GetEstimateAsync(Id);
+            _dvi = await Api.GetDviAsync(Id);
+            ApplyInspection(_dvi);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void ApplyInspection(DviInspectionDto? inspection)
+    {
+        _dvi = inspection;
+        if (_dvi is null) { _items = new(); _selectedItemId = 0; return; }
+        _inspectorName = _dvi.InspectorName;
+        _notes = _dvi.Notes ?? "";
+        _items = _dvi.Items.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => new DviInspectionItemInput
+        {
+            Id = x.Id, Section = x.Section, Title = x.Title, Result = x.Result, Notes = x.Notes,
+            SortOrder = x.SortOrder, DamageMarkerId = x.DamageMarkerId
+        }).ToList();
+        if (_selectedItemId == 0 || _dvi.Items.All(x => x.Id != _selectedItemId)) _selectedItemId = _dvi.Items.FirstOrDefault()?.Id ?? 0;
+    }
+
+    private async Task StartAsync()
+    {
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, error, inspection) = await Api.CreateDviAsync(Id, new CreateDviInspectionRequest
+            {
+                InspectorName = _inspectorName, Notes = _notes,
+                Items = _items.Where(x => !string.IsNullOrWhiteSpace(x.Title)).ToList()
+            });
+            if (!ok || inspection is null) { _error = ErrorText(error); return; }
+            ApplyInspection(inspection); _message = "چک‌لیست DVI ساخته شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task SaveChecklistAsync()
+    {
+        if (_dvi is null) return;
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, error, inspection) = await Api.UpdateDviAsync(_dvi.Id, new UpdateDviInspectionRequest
+            {
+                InspectorName = _inspectorName, Notes = _notes, Items = _items
+            });
+            if (!ok || inspection is null) { _error = ErrorText(error); return; }
+            ApplyInspection(inspection); _message = "چک‌لیست DVI ذخیره شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void AddItem()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_newItem.Title)) { _error = "عنوان بند جدید را وارد کنید."; return; }
+        _newItem.Id = 0; _newItem.SortOrder = _items.Count + 1;
+        _items.Add(_newItem); _newItem = new DviInspectionItemInput { Section = "سایر", SortOrder = _items.Count + 1 };
+    }
+
+    private void SelectItem(int id)
+    {
+        _selectedItemId = id; _action = null; _photo = null;
+        var item = _dvi?.Items.FirstOrDefault(x => x.Id == id);
+        if (item is not null) { _findingNotes = item.Notes ?? ""; _findingBodyPart = item.DamageMarkerTitle ?? ""; }
+    }
+
+    private async Task SaveFindingAsync()
+    {
+        if (_dvi is null || _selectedItemId == 0) { _error = "اول یک بند ذخیره‌شده را انتخاب کنید."; return; }
+        _busy = true; _error = _message = null;
+        try
+        {
+            var markerId = _findingMarkerId;
+            if (markerId == 0)
+            {
+                var (created, createError, newId) = await Api.CreateDamageMarkerAsync(Id, new DamageMarkerInput
+                {
+                    BodyPart = string.IsNullOrWhiteSpace(_findingBodyPart) ? "بدنه" : _findingBodyPart,
+                    ViewName = "DVI", DamageType = DamageType.Other, Severity = DamageSeverity.Medium,
+                    Description = _findingNotes, X = 0, Y = 0, Z = 0
+                });
+                if (!created || newId is null) { _error = ErrorText(createError); return; }
+                markerId = newId.Value;
+            }
+            if (_photo is not null)
+            {
+                var (uploaded, uploadError, _) = await Api.UploadDamagePhotoAsync(_photo, Id, markerId);
+                if (!uploaded) { _error = ErrorText(uploadError); return; }
+            }
+            var (ok, error, inspection) = await Api.UpdateDviItemAsync(_selectedItemId, new UpdateDviItemRequest
+            {
+                Result = DviResult.Fail, Notes = _findingNotes, DamageMarkerId = markerId
+            });
+            if (!ok || inspection is null) { _error = ErrorText(error); return; }
+            ApplyInspection(inspection); _photo = null;
+            _r = await Api.GetReceptionAsync(Id);
+            _message = "یافته DVI با مارکر و عکس ذخیره شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void BeginEstimate()
+    {
+        if (SelectedItem is null) return;
+        _action = "estimate";
+        _lineRequest = new DviEstimateLineRequest { Title = SelectedItem.Title, Category = "اجرت", Quantity = 1 };
+    }
+
+    private void SelectLinePart(ChangeEventArgs e)
+    {
+        var id = ParseNullableInt(e) ?? 0;
+        _lineRequest.PartId = id > 0 ? id : null;
+        var part = _parts.FirstOrDefault(x => x.Id == id);
+        if (part is not null) { _lineRequest.Category = "قطعه"; _lineRequest.Title = part.Name; _lineRequest.UnitPrice = part.SalePrice; }
+    }
+
+    private async Task AddEstimateAsync()
+    {
+        if (_dvi is null || _selectedItemId == 0) return;
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, error, inspection) = await Api.AddDviEstimateLineAsync(_selectedItemId, _lineRequest);
+            if (!ok || inspection is null) { _error = ErrorText(error); return; }
+            ApplyInspection(inspection); _estimate = await Api.GetEstimateAsync(Id); _action = null;
+            _message = "یافته به ردیف پیش‌نویس برآورد اضافه و پیوند داده شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void BeginDisposition(DviDisposition disposition)
+    {
+        if (SelectedItem is null) return;
+        _action = disposition == DviDisposition.Deferred ? "defer" : "reject";
+        _dispositionReason = ""; _dispositionTitle = SelectedItem.Title;
+        _dispositionCategory = "اجرت"; _dispositionQuantity = 1; _dispositionUnitPrice = 0;
+    }
+
+    private async Task SaveDispositionAsync()
+    {
+        if (_dvi is null || _selectedItemId == 0) return;
+        if (string.IsNullOrWhiteSpace(_dispositionReason)) { _error = "دلیل تصمیم را وارد کنید."; return; }
+        _busy = true; _error = _message = null;
+        try
+        {
+            var disposition = _action == "defer" ? DviDisposition.Deferred : DviDisposition.Rejected;
+            var (ok, error, inspection) = await Api.SetDviDispositionAsync(_selectedItemId, new DviDispositionRequest
+            {
+                Disposition = disposition, Reason = _dispositionReason, Title = _dispositionTitle,
+                Category = _dispositionCategory, Quantity = _dispositionQuantity, UnitPrice = _dispositionUnitPrice
+            });
+            if (!ok || inspection is null) { _error = ErrorText(error); return; }
+            ApplyInspection(inspection); _action = null; _message = "خدمت و تصمیم DVI ثبت شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task CreateServiceJobAsync(int serviceId)
+    {
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, error, jobId) = await Api.CreateDviServiceJobAsync(serviceId, new DviServiceJobRequest());
+            if (!ok || jobId is null) { _error = ErrorText(error); return; }
+            _message = $"کار موکول‌شده #{jobId} ساخته شد؛ در صفحه Job View قابل پیگیری است.";
+            _dvi = await Api.GetDviAsync(Id); ApplyInspection(_dvi);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task CompleteAsync()
+    {
+        if (_dvi is null) return;
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, error, inspection) = await Api.CompleteDviAsync(_dvi.Id);
+            if (!ok || inspection is null) { _error = ErrorText(error); return; }
+            ApplyInspection(inspection); _message = "بازرسی DVI تکمیل شد؛ تاریخچه آن حفظ می‌شود.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void NewInspectionAsync()
+    {
+        _dvi = null; _items = new(); _selectedItemId = 0; _action = null; _message = null; _error = null;
+    }
+
+    private static DviResult ParseResult(ChangeEventArgs e)
+        => Enum.TryParse<DviResult>(e.Value?.ToString(), out var value) ? value : DviResult.NotChecked;
+
+    private static int? ParseNullableInt(ChangeEventArgs e)
+        => int.TryParse(e.Value?.ToString(), out var value) && value > 0 ? value : null;
+
+    private static string ResultLabel(DviResult result) => result switch
+    { DviResult.Pass => "✔ سالم", DviResult.Fail => "✖ نیاز به تعمیر", _ => "— بررسی نشده" };
+    private static string DispositionLabel(DviDisposition value) => value switch
+    { DviDisposition.Included => "در برآورد", DviDisposition.Rejected => "ردشده", DviDisposition.Deferred => "موکول‌شده", _ => "بدون تصمیم" };
+    private static string DispositionCss(DviDisposition value) => value switch
+    { DviDisposition.Included => "badge-green", DviDisposition.Rejected => "badge-red", DviDisposition.Deferred => "badge-amber", _ => "badge-slate" };
+    private static string ServiceStatusLabel(DviServiceStatus value) => value == DviServiceStatus.Deferred ? "موکول‌شده" : "ردشده";
+    private static string ServiceStatusCss(DviServiceStatus value) => value == DviServiceStatus.Deferred ? "badge-amber" : "badge-red";
+    private static string EstimateStatusLabel(EstimateStatus status) => status switch
+    { EstimateStatus.Approved => "تأییدشده", EstimateStatus.Sent => "ارسال‌شده", EstimateStatus.Rejected => "ردشده", EstimateStatus.Expired => "منقضی", _ => "پیش‌نویس" };
+    private static string ErrorText(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error)) return "عملیات انجام نشد.";
+        try { using var doc = JsonDocument.Parse(error); if (doc.RootElement.TryGetProperty("message", out var message)) return message.GetString() ?? error; } catch { }
+        return error;
+    }
+}

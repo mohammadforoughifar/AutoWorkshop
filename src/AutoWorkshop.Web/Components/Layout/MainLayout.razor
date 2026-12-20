@@ -1,0 +1,32 @@
+@inherits LayoutComponentBase
+
+<div class="shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-logo">🚗</div>
+            <div>
+                <div class="brand-name">اتو‌پرو</div>
+                <div class="brand-sub">مدیریت هوشمند تعمیرگاه</div>
+            </div>
+        </div>
+        <NavMenu />
+        <div class="sidebar-foot">
+            <div class="phase-chip">فاز ۲ · گام ۳: ثبت رویدادها</div>
+            <small>نسخه آزمایشی توسعه</small>
+        </div>
+    </aside>
+    <div class="main">
+        <header class="topbar">
+            <div class="topbar-title">سامانه یکپارچه پذیرش، تعمیر و تحویل خودرو</div>
+            <NotificationBell />
+            <a class="btn-primary-soft" href="/receptions/new">＋ پذیرش جدید</a>
+        </header>
+        <main class="content">@Body</main>
+    </div>
+</div>
+
+<div id="blazor-error-ui">
+    خطایی رخ داد.
+    <a href="" class="reload">بارگذاری مجدد</a>
+    <a class="dismiss">🗙</a>
+</div>

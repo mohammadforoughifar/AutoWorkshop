@@ -1,0 +1,47 @@
+@page "/vehicles"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>پرونده خودروها | اتوپرو</PageTitle>
+<div class="page-head">
+    <div><h1>🔎 پرونده و سوابق خودرو</h1><p>با پلاک یا VIN خودرو را پیدا کنید: همه پذیرش‌های قبلی + تاریخچه مالکیت</p></div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+    <div style="display:flex;gap:8px">
+        <input class="form-control" @bind="_q" @bind:event="oninput" placeholder="🔎 پلاک یا شماره شاسی (VIN) یا مدل خودرو…" />
+        <button class="btn-ghost" @onclick="LoadAsync">جست‌وجو</button>
+    </div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+else if (_list is null) { <div class="empty">در حال بارگذاری…</div> }
+else if (_list.Count == 0) { <div class="card empty">خودرویی یافت نشد.</div> }
+else
+{
+    <div class="grid grid-3">
+    @foreach (var v in _list)
+    {
+        <a href="/vehicles/@v.Id"><div class="card" style="height:100%">
+            <div style="display:flex;justify-content:space-between;align-items:center"><span class="plate">@v.PlateNumber</span><span class="badge badge-sky">@v.ReceptionCount پذیرش</span></div>
+            <div style="font-size:18px;font-weight:800;margin-top:10px">🚗 @v.Brand @v.Model</div>
+            <div style="color:var(--muted);font-size:13px">سال @v.ProductionYear · @v.Color</div>
+            <div style="font-size:13px;margin-top:8px">👤 مالک جاری: <b>@v.CurrentOwnerName</b> <span class="mono">@v.CurrentOwnerMobile</span></div>
+            @if (v.LastEntryAt is not null) { <div style="color:var(--muted);font-size:12.5px">آخرین ورود: @Labels.ToFa(v.LastEntryAt.Value)</div> }
+        </div></a>
+    }
+    </div>
+}
+
+@code {
+    private List<VehicleSummaryDto>? _list;
+    private string _q = "";
+    private string? _error;
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+        try { _error = null; _list = await Api.SearchVehiclesAsync(_q); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

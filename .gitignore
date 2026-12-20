@@ -1,0 +1,38 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+publish/
+[Pp]ublish/
+
+# Test results
+TestResults/
+*.trx
+
+# Local databases & uploaded files (content, not code)
+*.db
+*.db-shm
+*.db-wal
+uploads/
+!uploads/**/.gitkeep
+
+# User-specific / IDE
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.user
+*.suo
+
+# OS & misc
+.DS_Store
+Thumbs.db
+*.zip
+node_modules/
+api-startup-log.txt
+api-out.tmp
+api-err.tmp
+!src/AutoWorkshop.Api/uploads/
+!src/AutoWorkshop.Api/uploads/damages/
+!src/AutoWorkshop.Api/uploads/images/
+!src/AutoWorkshop.Api/uploads/**/.gitkeep

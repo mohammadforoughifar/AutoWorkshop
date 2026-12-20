@@ -1,0 +1,63 @@
+@page "/print/invoice/{Id:int}"
+@attribute [Authorize]
+@layout PrintLayout
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>فاکتور @_inv?.InvoiceNumber</PageTitle>
+
+@if (!_loaded) { <div class="empty">در حال بارگذاری…</div> }
+else if (_inv is null) { <div class="empty">فاکتور یافت نشد.</div> }
+else
+{
+    <div class="print-page">
+        <div class="print-head">
+            <div><div class="print-logo">🚗 اتوپرو</div><div class="print-sub">فاکتور خدمات و قطعات — تعمیرگاه تخصصی</div></div>
+            <div class="print-meta">شماره فاکتور: <b class="mono">@_inv.InvoiceNumber</b><br />تاریخ صدور: @Labels.ToFa(_inv.IssuedAt)<br />وضعیت پرداخت: @(_inv.IsPaid ? "پرداخت‌شده" : "پرداخت‌نشده")</div>
+        </div>
+
+        <table class="print-table">
+            <tr><th>پلاک</th><td class="mono">@_inv.PlateNumber</td><th>خودرو</th><td>@_inv.VehicleTitle</td><th>مشتری</th><td>@_inv.OwnerName — <span class="mono">@_inv.OwnerMobile</span></td></tr>
+            <tr><th>شماره پذیرش</th><td>@_inv.ReceptionNumber</td><th>وضعیت خودرو</th><td>@Labels.Status(_inv.ReceptionStatus)</td><th></th><td></td></tr>
+        </table>
+
+        <table class="print-table" style="margin-top:14px">
+            <thead><tr><th>ردیف</th><th>نوع</th><th>شرح</th><th>تعداد</th><th>قیمت واحد (تومان)</th><th>جمع (تومان)</th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < _inv.Lines.Count; i++)
+            {
+                var l = _inv.Lines[i];
+                <tr><td>@(i + 1)</td><td>@Labels.LineType(l.LineType)</td><td>@l.Title</td><td>@l.Quantity</td>
+                <td>@Labels.FaDigits(l.UnitPrice.ToString("N0"))</td><td>@Labels.FaDigits(l.LineTotal.ToString("N0"))</td></tr>
+            }
+            </tbody>
+        </table>
+
+        <div class="print-totals">
+            <div>جمع خدمات و قطعات: <b>@Labels.Money(_inv.SubTotal)</b></div>
+            <div>تخفیف: <b>− @Labels.Money(_inv.Discount)</b></div>
+            <div>مالیات (@Labels.FaDigits(_inv.TaxPercent.ToString("0"))٪): <b>+ @Labels.Money(_inv.TaxAmount)</b></div>
+            <div class="grand">مبلغ قابل پرداخت: @Labels.Money(_inv.GrandTotal)</div>
+        </div>
+
+        <div class="sign-row">
+            <div>امضای مشتری<br /><br />________________</div>
+            <div>امضای حسابداری<br /><br />________________</div>
+            <div>مهر تعمیرگاه<br /><br />________________</div>
+        </div>
+
+        <div class="no-print" style="margin-top:22px;display:flex;gap:8px">
+            <button class="btn-main" @onclick="PrintAsync">🖨 چاپ</button>
+            <a class="btn-ghost" href="/receptions/@_inv.ReceptionId">بازگشت به پذیرش</a>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private InvoiceDto? _inv;
+    private bool _loaded;
+    protected override async Task OnParametersSetAsync() { _inv = await Api.GetInvoiceAsync(Id); _loaded = true; }
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
+}

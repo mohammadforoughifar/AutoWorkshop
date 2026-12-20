@@ -1,0 +1,135 @@
+@page "/qc"
+@attribute [Authorize(Roles = "Admin,QcInspector")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>کنترل کیفیت | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>✅ کنترل کیفیت (QC)</h1><p>تا کارشناس QC قبول نکند، خودرو «آماده تحویل» نمی‌شود و فاکتور صادر نمی‌شود. رد QC یعنی برگشت خودرو به چرخه تعمیر.</p></div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_msg is not null) { <div class="alert-ok">@_msg</div> }
+
+<div class="grid" style="grid-template-columns:.9fr 1.1fr;align-items:start">
+    <div class="card">
+        <h3>🚗 صف کنترل کیفیت (@_queue.Count)</h3>
+        @if (_queue.Count == 0) { <div class="empty">خودرویی در صف QC نیست. با اتمام کار همه ایستگاه‌های یک پذیرش، خودرو خودکار وارد این صف می‌شود.</div> }
+        @foreach (var r in _queue)
+        {
+            <div class="marker-row" style="cursor:pointer;@(_selected?.Id == r.Id ? "border-color:var(--teal);background:#f0fdfa" : "")" @onclick="() => SelectAsync(r)">
+                <div style="flex:1">
+                    <span class="plate">@r.PlateNumber</span> <b>@r.VehicleTitle</b>
+                    <div style="color:var(--muted);font-size:12.5px">@r.ReceptionNumber · @r.OwnerName · ورود: @Labels.ToFa(r.EntryAt) · 📍 @r.MarkerCount آسیب بدنه</div>
+                </div>
+                <span class="badge badge-violet">در صف QC</span>
+            </div>
+        }
+
+        @if (_history.Count > 0)
+        {
+            <h3 style="margin-top:20px">🕘 سوابق QC این خودرو</h3>
+            @foreach (var q in _history)
+            {
+                <div class="marker-row"><div style="flex:1">
+                    <b>@Labels.QcResult(q.Result)</b> — @q.InspectorName
+                    <span class="badge @(q.Result == QcResult.Approved ? "badge-green" : "badge-red")">@Labels.QcResult(q.Result)</span>
+                    <div style="color:var(--muted);font-size:12.5px">@Labels.ToFa(q.InspectedAt) · @q.Notes</div>
+                    <div style="font-size:12px">@string.Join(" · ", q.Checklist.Select(c => $"{(c.Value ? "✔" : "✖")} {c.Key}"))</div>
+                </div></div>
+            }
+        }
+    </div>
+
+    <div class="card">
+        <h3>🔍 فرم بازرسی کارشناس</h3>
+        @if (_selected is null) { <div class="empty">از صف سمت راست، یک خودرو را انتخاب کنید.</div> }
+        else
+        {
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <span class="plate">@_selected.PlateNumber</span>
+                <a class="btn-ghost" style="padding:6px 12px" href="/receptions/@_selected.Id">جزئیات پذیرش ←</a>
+            </div>
+            <div class="field"><label class="lbl">نام کارشناس QC *</label>
+                <input class="form-control" @bind="_inspector" placeholder="مثلا: مهندس کریمی" /></div>
+
+            <label class="lbl">چک‌لیست بازرسی (برای «قبول» همه باید تأیید شوند)</label>
+            <div class="checks" style="margin-bottom:14px">
+                @foreach (var item in ChecklistItems)
+                {
+                    <span class="check-chip @(_checklist[item] ? "on" : "")" @onclick="() => _checklist[item] = !_checklist[item]">
+                        @(_checklist[item] ? "✔" : "○") @item</span>
+                }
+            </div>
+            <div class="field"><label class="lbl">یادداشت کارشناس</label>
+                <textarea class="form-control" rows="3" @bind="_notes" placeholder="نتیجه تست رانندگی، ایرادهای باقی‌مانده و…"></textarea></div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn-main" @onclick="() => SubmitAsync(true)">✅ قبول QC → آماده تحویل</button>
+                <button class="btn-danger-soft" style="padding:11px 18px" @onclick="() => SubmitAsync(false)">✖ رد QC → برگشت به تعمیر</button>
+            </div>
+            <p style="color:var(--muted);font-size:12.5px;margin-top:10px">در صورت رد، وضعیت خودرو به «در حال تعمیر» برمی‌گردد و از صفحه جزئیات پذیرش می‌توانید آن را دوباره به ایستگاه ارجاع دهید.</p>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly string[] ChecklistItems =
+    {
+        "کیفیت تعمیرات انجام‌شده", "تست رانندگی", "نبود نشتی و صدای غیرعادی",
+        "عملکرد چراغ‌ها و تجهیزات ایمنی", "تمیزی داخل و بدنه", "تطابق خدمات با درخواست‌های مشتری"
+    };
+    private List<ReceptionSummaryDto> _queue = new();
+    private List<QcDto> _history = new();
+    private ReceptionSummaryDto? _selected;
+    private readonly Dictionary<string, bool> _checklist = ChecklistItems.ToDictionary(x => x, _ => true);
+    private string _inspector = "", _notes = "";
+    private string? _error, _msg;
+
+    protected override async Task OnInitializedAsync() => await LoadQueueAsync();
+
+    private async Task LoadQueueAsync()
+    {
+        try { _error = null; _queue = await Api.GetReceptionsAsync(status: ReceptionStatus.QualityControl); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SelectAsync(ReceptionSummaryDto r)
+    {
+        _selected = r; _msg = null;
+        try { _history = await Api.GetQcHistoryAsync(r.Id); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SubmitAsync(bool approved)
+    {
+        if (_selected is null) return;
+        if (string.IsNullOrWhiteSpace(_inspector)) { _error = "نام کارشناس QC الزامی است."; return; }
+        var (ok, err) = await Api.SubmitQcAsync(_selected.Id, new SubmitQcRequest
+        {
+            InspectorName = _inspector, Approved = approved,
+            Checklist = new Dictionary<string, bool>(_checklist), Notes = _notes
+        });
+        if (!ok) { _error = PrettyErr(err); return; }
+        _error = null;
+        _msg = approved
+            ? "🎉 QC قبول شد؛ خودرو «آماده تحویل» است و از جزئیات پذیرش می‌توانید فاکتور بسازید."
+            : "↩ QC رد شد؛ خودرو به چرخه تعمیر برگشت.";
+        _history = await Api.GetQcHistoryAsync(_selected.Id);
+        _selected = null; _notes = "";
+        await LoadQueueAsync();
+    }
+
+    private static string PrettyErr(string? err)
+    {
+        if (string.IsNullOrWhiteSpace(err)) return "خطای نامشخص";
+        try
+        {
+            var doc = System.Text.Json.JsonDocument.Parse(err);
+            if (doc.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? err;
+        }
+        catch { }
+        return err;
+    }
+}

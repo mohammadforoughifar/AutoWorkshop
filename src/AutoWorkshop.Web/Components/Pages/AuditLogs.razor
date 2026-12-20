@@ -1,0 +1,60 @@
+@page "/admin/audit"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>ثبت رویدادها | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>🕘 ثبت رویدادها (Audit Log)</h1><p>چه کسی، چه زمانی، چه کاری انجام داده است — شامل ورودهای ناموفق. فقط مدیر سیستم می‌بیند.</p></div>
+    <button class="btn-ghost" @onclick="LoadAsync">🔄 تازه‌سازی</button>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input class="form-control" style="max-width:220px" @bind="_username" placeholder="نام کاربری (مثلا admin)" />
+        <input class="form-control" style="max-width:320px" @bind="_q" placeholder="جست‌وجو در عملیات/شرح/نام…" />
+        <button class="btn-main" @onclick="LoadAsync">فیلتر</button>
+        <button class="btn-ghost" @onclick="ClearAsync">همه رویدادها</button>
+    </div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+else if (_list is null) { <div class="empty">در حال بارگذاری…</div> }
+else if (_list.Count == 0) { <div class="card empty">رویدادی با این فیلتر نیست.</div> }
+else
+{
+    <div class="card"><table class="table-w">
+        <thead><tr><th>زمان</th><th>کاربر</th><th>نقش</th><th>عملیات</th><th>موجودیت</th><th>نتیجه</th><th>شرح فنی</th></tr></thead>
+        <tbody>@foreach (var a in _list)
+        {
+            <tr>
+                <td style="white-space:nowrap">@Labels.ToFa(a.CreatedAt)</td>
+                <td><b>@(a.FullName ?? a.Username)</b><div class="mono" style="color:var(--muted);font-size:11.5px">@a.Username</div></td>
+                <td>@RoleFa(a.Role)</td>
+                <td><b>@a.Action</b></td>
+                <td>@a.EntityType @(a.EntityId is null ? "" : $"#{a.EntityId}")</td>
+                <td>@if (a.Success) { <span class="badge badge-green">موفق</span> } else { <span class="badge badge-red">ناموفق</span> }</td>
+                <td class="mono" style="font-size:11.5px;color:var(--muted)">@a.Description</td>
+            </tr>
+        }</tbody></table></div>
+}
+
+@code {
+    private List<AuditLogDto>? _list;
+    private string _username = "", _q = "";
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _error = null; _list = await Api.GetAuditLogsAsync(_username, _q); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ClearAsync() { _username = ""; _q = ""; await LoadAsync(); }
+
+    private static string RoleFa(string? role)
+        => Enum.TryParse<UserRole>(role, out var r) ? Labels.Role(r) : role ?? "—";
+}

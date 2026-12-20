@@ -1,0 +1,507 @@
+@page "/receptions/{Id:int}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>جزئیات پذیرش | اتوپرو</PageTitle>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+else if (_r is null) { <div class="empty">در حال بارگذاری…</div> }
+else
+{
+    <div class="page-head">
+        <div><h1>🧾 پذیرش @_r.ReceptionNumber</h1>
+        <p><span class="plate">@_r.PlateNumber</span> @_r.VehicleTitle · مالک: @_r.OwnerName <span class="mono">@_r.OwnerMobile</span></p></div>
+        <div style="display:flex;gap:8px;align-items:center">
+            <span class="badge @Labels.StatusCss(_r.Status)">@Labels.Status(_r.Status)</span>
+            <a class="btn-ghost" href="/print/reception/@_r.Id" target="_blank">🖨 برگ پذیرش</a>
+            @if (_invoice is not null) { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank">🖨 چاپ فاکتور</a> }
+            @if (_estimate is not null) { <a class="btn-ghost" href="/print/estimate/@_r.Id" target="_blank">🖨 پیش‌فاکتور</a> }
+            <a class="btn-ghost" href="/receptions/@_r.Id/dvi">🔍 DVI و بازرسی</a>
+            <a class="btn-ghost" href="/vehicles/@_r.VehicleId">پرونده خودرو ←</a>
+        </div>
+    </div>
+
+    <div class="grid grid-4" style="margin-bottom:16px">
+        <div class="card stat"><div class="icon">🕐</div><div><div style="font-weight:800">@Labels.ToFa(_r.EntryAt)</div><div class="lbl">زمان ورود</div></div></div>
+        <div class="card stat"><div class="icon">🛣️</div><div><div class="num">@_r.MileageKm.ToString("N0")</div><div class="lbl">کیلومتر ورود</div></div></div>
+        <div class="card stat"><div class="icon">⛽</div><div><div class="num">@_r.FuelLevelPercent٪</div><div class="lbl">میزان سوخت</div></div></div>
+        <div class="card stat"><div class="icon">📍</div><div><div class="num">@_r.DamageMarkers.Count</div><div class="lbl">نقطه آسیب بدنه</div></div></div>
+    </div>
+
+    <div class="grid grid-2">
+        <div class="card">
+            <h3>🧊 آسیب‌های بدنه ثبت‌شده هنگام پذیرش (فقط‌نمایش)</h3>
+            <Damage3DEditor Markers="@_markers" ReadOnly="true" ReceptionId="@Id" AllowPhotoUpload="true"
+                            CarModelKey="@CarModels.FindKey(null, _r.VehicleTitle)"
+                            PaintColor="@Labels.ColorHex(_r.Color)" />
+        </div>
+        <div>
+            <div class="card" style="margin-bottom:16px">
+                <h3>🗣️ شرح مشتری</h3>
+                <p style="margin:0">@(string.IsNullOrWhiteSpace(_r.CustomerDescription) ? "—" : _r.CustomerDescription)</p>
+                <h3 style="margin-top:18px">🎒 اقلام همراه</h3>
+                <div class="checks">@foreach (var it in _r.AccompanyingItems) { <span class="check-chip on">@it</span> }
+                @if (_r.AccompanyingItems.Count == 0) { <span style="color:var(--muted)">موردی ثبت نشده</span> }</div>
+            </div>
+            <div class="card">
+                <h3>🐞 ایرادها</h3>
+                <h5 style="font-size:13px;color:var(--muted)">اعلامی مشتری</h5>
+                @foreach (var i in _r.Issues.Where(x => x.Source == IssueSource.CustomerReported))
+                { <div class="marker-row"><div style="flex:1"><b>@i.Title</b><div style="color:var(--muted);font-size:12.5px">@i.Description</div></div></div> }
+                <h5 style="font-size:13px;color:var(--muted);margin-top:14px">تشخیص تعمیرگاه</h5>
+                @foreach (var i in _r.Issues.Where(x => x.Source == IssueSource.WorkshopDiagnosed))
+                { <div class="marker-row"><div style="flex:1"><b>@i.Title</b><div style="color:var(--muted);font-size:12.5px">@i.Description</div></div></div> }
+                @if (_r.Issues.Count == 0) { <div class="empty" style="padding:12px">ایرادی ثبت نشده است.</div> }
+            </div>
+        </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+        <h3>🔧 ارجاع به ایستگاه‌های کاری</h3>
+        @if (_workMsg is not null) { <div class="alert-ok">@_workMsg</div> }
+        <AuthorizeView Roles="Admin,Receptionist">
+            <Authorized Context="assignAuth">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+                    <select class="form-select" style="max-width:260px" @bind="_assignStationId">
+                        <option value="0">— انتخاب ایستگاه —</option>
+                        @foreach (var s in _stations) { <option value="@s.Id">@s.Name</option> }
+                    </select>
+                    <input class="form-control" style="max-width:220px" @bind="_assignTechnician" placeholder="تکنسین (اختیاری)" />
+                    <button class="btn-main" @onclick="AssignAsync">＋ ارجاع خودرو به ایستگاه</button>
+                    <a class="btn-ghost" href="/stations">رفتن به برد ایستگاه‌ها ←</a>
+                </div>
+            </Authorized>
+            <NotAuthorized>
+                <p style="color:var(--muted);font-size:12.5px">ارجاع به ایستگاه فقط برای مدیر و مسئول پذیرش فعال است؛ وضعیت کارها برای شما فقط‌نمایش است.</p>
+            </NotAuthorized>
+        </AuthorizeView>
+        @if (_workOrders.Count == 0) { <div class="empty" style="padding:14px">هنوز به هیچ ایستگاهی ارجاع نشده است.</div> }
+        else
+        {
+            <table class="table-w"><thead><tr><th>ایستگاه</th><th>تکنسین</th><th>وضعیت کار</th><th>خدمات</th><th>جمع اجرت</th></tr></thead>
+            <tbody>@foreach (var o in _workOrders)
+            {
+                <tr><td>🔧 @o.WorkStationName</td><td>@(o.TechnicianName ?? "—")</td>
+                <td><span class="badge @Labels.WorkOrderCss(o.Status)">@Labels.WorkOrderStatus(o.Status)</span></td>
+                <td>@o.Services.Count خدمت · @o.TotalDurationMinutes دقیقه</td><td>@Labels.Money(o.TotalLaborCost)</td></tr>
+            }</tbody></table>
+        }
+        <p style="color:var(--muted);font-size:12.5px;margin-top:10px">با «اتمام کار» در همه ایستگاه‌ها، وضعیت این پذیرش خودکار به «کنترل کیفیت» می‌رود.</p>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+        <h3>🧾 برآورد هزینه و تأیید مشتری</h3>
+        <AuthorizeView Roles="Admin,Receptionist">
+            <Authorized Context="estimateAuth">
+                @if (_estimateMessage is not null) { <div class="alert-ok">@_estimateMessage</div> }
+                @if (_estimateError is not null) { <div class="alert-err">⚠️ @_estimateError</div> }
+                @if (_estimate is not null && _estimate.Status != EstimateStatus.Draft)
+                {
+                    <div class="marker-row"><div style="flex:1">
+                        <b>@EstimateStatusLabel(_estimate.Status)</b> · نسخهٔ @_estimate.Revision · @_estimate.Title<br />
+                        @if (_estimate.SentAt is not null) { <span style="color:var(--muted)">ارسال: @Labels.ToFa(_estimate.SentAt.Value)</span> }
+                        @if (_estimate.ExpiresAt is not null) { <span style="color:var(--muted)"> · مهلت: @Labels.ToFa(_estimate.ExpiresAt.Value)</span> }
+                        @if (_estimate.RespondedAt is not null) { <span style="color:var(--muted)"> · پاسخ: @Labels.ToFa(_estimate.RespondedAt.Value) توسط @_estimate.RespondedName</span> }
+                    </div></div>
+                    @if (_estimate.InPersonSignatureDataUrl is not null)
+                    {
+                        <div class="marker-row"><div style="flex:1"><b>امضای حضوری روی برگ چاپی</b><br />
+                            <span style="color:var(--muted)">@_estimate.InPersonSignatureFileName</span>
+                            @if (_estimate.InPersonSignatureAttachedAt is not null) { <span style="color:var(--muted)"> · @Labels.ToFa(_estimate.InPersonSignatureAttachedAt.Value)</span> }<br />
+                            <img src="@_estimate.InPersonSignatureDataUrl" alt="امضای حضوری" style="max-width:300px;width:100%;border:1px solid #ccd6df;border-radius:8px;background:white;margin-top:7px" />
+                        </div></div>
+                    }
+                    @if (_estimate.Status == EstimateStatus.Approved)
+                    {
+                        <div class="alert-ok">✅ اجازهٔ شروع تعمیر ثبت شده است. مبلغ تأییدشده: <b>@Labels.Money(_estimate.GrandTotal) تومان</b></div>
+                        @if (_estimate.SignatureDataUrl is not null) { <div style="margin:10px 0"><img src="@_estimate.SignatureDataUrl" alt="امضای مشتری" style="max-width:360px;width:100%;border:1px solid #ccd6df;border-radius:8px;background:white" /></div> }
+                        <div style="font-size:12px;color:var(--muted);line-height:1.8">شمارهٔ ثبت: @_estimate.RespondedMobile · هش SHA-256 امضا: <code>@_estimate.SignatureSha256</code><br />IP ثبت: @_estimate.SignatureIp · رضایت: @_estimate.SignatureConsent</div>
+                        <button class="btn-ghost" style="margin-top:10px" @onclick="SaveEstimateAsync">＋ ساخت برآورد تکمیلی (تأیید مجدد مشتری لازم است)</button>
+                    }
+                    else if (_estimate.Status == EstimateStatus.Sent)
+                    {
+                        @if (_estimateShareLink is not null)
+                        {
+                            <div class="alert-ok">پیوند مشتری: <a href="@_estimateShareLink" target="_blank" rel="noopener">@_estimateShareLink</a>
+                                <button class="btn-ghost" style="margin-inline-start:8px" @onclick="CopyEstimateLinkAsync">کپی پیوند</button></div>
+                        }
+                        else { <p style="color:var(--muted)">برای امنیت، پیوند خام در پایگاه داده نگهداری نمی‌شود. اگر آن را ندارید لینک تازه بسازید؛ لینک قبلی باطل می‌شود.</p> }
+                        <button class="btn-ghost" @onclick="SendEstimateAsync">🔄 ساخت لینک تازه (لینک قبلی باطل می‌شود)</button>
+                    }
+                    else if (_estimate.Status is EstimateStatus.Rejected or EstimateStatus.Expired)
+                    {
+                        <div class="alert-err">این نسخه ردشده یا منقضی است. می‌توانید با حفظ سابقهٔ پاسخ مشتری، پیش‌نویس اصلاحی بسازید.</div>
+                        <button class="btn-main" @onclick="SaveEstimateAsync">✏️ ساخت پیش‌نویس اصلاحی از این نسخه</button>
+                    }
+                    else
+                    {
+                        <div class="alert-err">این برآورد پاسخ‌داده‌شده است. برای تغییر مبلغ، نسخهٔ تازه بسازید.</div>
+                    }
+                }
+                else
+                {
+                    <div class="grid grid-2">
+                        <div class="field"><label class="lbl">عنوان</label><input class="form-control" @bind="_estimateTitle" maxlength="120" /></div>
+                        <div class="field"><label class="lbl">توضیحات و شرایط</label><input class="form-control" @bind="_estimateNote" maxlength="1000" placeholder="مثلاً قیمت قطعه برآوردی است" /></div>
+                        <div class="field"><label class="lbl">تخفیف (تومان)</label><input class="form-control" style="direction:ltr;text-align:right" type="text" inputmode="numeric" data-money-input value="@Labels.MoneyInput(_estimateDiscount)" @onchange="UpdateEstimateDiscount" placeholder="۰" title="عدد را وارد کنید؛ جداکنندهٔ هزارگان خودکار می‌شود" /></div>
+                        <div class="field"><label class="lbl">مالیات (٪)</label><input class="form-control" type="number" min="0" max="100" @bind="_estimateTax" /></div>
+                    </div>
+                    <div style="overflow-x:auto;margin-top:12px">
+                        <table class="table-w" style="min-width:1120px"><thead><tr><th>نوع</th><th>کالا / شرح خدمت یا کالا</th><th>تعداد</th><th>قیمت واحد (تومان)</th><th>جمع ردیف</th><th>عملیات</th></tr></thead><tbody>
+                        @for (var i = 0; i < _estimateLines.Count; i++)
+                        {
+                            var line = _estimateLines[i];
+                            <tr>
+                                <td><select class="form-select" value="@line.Category" @onchange="e => ChangeEstimateCategory(line, e)"><option value="اجرت">اجرت</option><option value="قطعه">قطعه</option><option value="سایر">سایر</option></select></td>
+                                <td>
+                                    <select class="form-select" style="margin-bottom:6px" value="@(line.PartId?.ToString() ?? "")" @onchange="e => SelectEstimatePart(line, e)">
+                                        <option value="">— انتخاب کالا از انبار (اختیاری) —</option>
+                                        @foreach (var part in _parts)
+                                        { <option value="@part.Id">@part.Name (@part.Code) — @Labels.Money(part.SalePrice)</option> }
+                                    </select>
+                                    <input class="form-control" value="@line.Title" @onchange="e => UpdateEstimateTitle(line, e)" maxlength="200" placeholder="شرح خدمت یا نام کالا" />
+                                    @if (line.PartId is not null)
+                                    { <div style="font-size:11.5px;color:var(--muted);margin-top:5px">قیمت فروش فعلی: @Labels.Money(GetEstimatePart(line.PartId)?.SalePrice ?? line.UnitPrice)</div> }
+                                </td>
+                                <td><input class="form-control" style="width:90px" type="number" min="1" @bind="line.Quantity" /></td>
+                                <td><input class="form-control" style="width:170px;direction:ltr;text-align:right" type="text" inputmode="numeric" data-money-input value="@Labels.MoneyInput(line.UnitPrice)" @onchange="e => UpdateEstimateUnitPrice(line, e)" placeholder="۱٬۲۵۰٬۰۰۰" title="عدد را وارد کنید؛ جداکنندهٔ هزارگان خودکار می‌شود" /></td>
+                                <td><b>@Labels.Money(line.Quantity * line.UnitPrice)</b></td>
+                                <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="btn-ghost" style="padding:6px 10px" title="افزودن ردیف بعد از این ردیف" @onclick="() => AddEstimateLineAfter(line)">＋</button><button type="button" class="btn-ghost" style="padding:6px 10px" @onclick="() => RemoveEstimateLine(line)">حذف</button></div></td>
+                            </tr>
+                        }
+                        </tbody></table>
+                    </div>
+                    <button type="button" class="btn-ghost" style="margin-top:10px" @onclick="AddEstimateLine">＋ افزودن ردیف جدید</button>
+                    @if (_estimate is not null && _estimate.Lines.Any(l => l.DviInspectionItemId is not null))
+                    {
+                        <div class="source-box" style="margin-top:12px"><b>🔍 ردیف‌های ساخته‌شده از DVI (مدیریت از صفحهٔ بازرسی)</b>
+                            @foreach (var line in _estimate.Lines.Where(l => l.DviInspectionItemId is not null))
+                            { <div style="font-size:12.5px;margin-top:5px">· @line.Category · @line.Title × @line.Quantity · @Labels.Money(line.Quantity * line.UnitPrice) · <a href="/receptions/@Id/dvi">بازکردن DVI</a></div> }
+                        </div>
+                    }
+                    <p style="font-size:12px;color:var(--muted);margin-top:8px">با انتخاب کالا، نام و قیمت فروش آن از انبار پر می‌شود. تخفیف و قیمت واحد هنگام تایپ با جداکنندهٔ سه‌رقمی نمایش داده می‌شوند.</p>
+                    @if (_estimateLines.Count > 0)
+                    { <div style="margin:12px 0;font-weight:800">جمع برآورد: @Labels.Money(EstimateSubtotal) تومان · مبلغ پس از تخفیف و مالیات: @Labels.Money(EstimateGrandTotal) تومان</div> }
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button class="btn-ghost" @onclick="SaveEstimateAsync">ذخیرهٔ پیش‌نویس</button>
+                        <button class="btn-ghost" @onclick="PrintEstimateAsync">🖨 ذخیره و چاپ پیش‌فاکتور</button>
+                        <button class="btn-main" @onclick="SendEstimateAsync">🔗 ذخیره و ساخت پیوند تأیید مشتری (۷ روز اعتبار)</button>
+                    </div>
+                }
+                @if (_estimateShareLink is not null)
+                { <div class="alert-ok" style="margin-top:10px">پیوند را از طریق پیامک/واتساپ برای مشتری بفرستید (ارسال خودکار پیام هنوز پیکربندی نشده):<br /><a href="@_estimateShareLink" target="_blank" rel="noopener">@_estimateShareLink</a>
+                    <button class="btn-ghost" style="margin-inline-start:8px" @onclick="CopyEstimateLinkAsync">کپی</button></div> }
+                @if (_estimateHistory.Count > 1)
+                {
+                    <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px"><b>سوابق نسخه‌های قبلی</b>
+                        @foreach (var old in _estimateHistory.Where(x => x.Id != _estimate?.Id).OrderByDescending(x => x.Revision))
+                        { <div class="marker-row"><div>نسخهٔ @old.Revision · @EstimateStatusLabel(old.Status) · @Labels.Money(old.GrandTotal) تومان
+                            @if (old.RespondedAt is not null) { <span> · پاسخ @Labels.ToFa(old.RespondedAt.Value) از @old.RespondedName</span> }
+                            @if (!string.IsNullOrWhiteSpace(old.ResponseNote)) { <div style="color:var(--muted)">یادداشت: @old.ResponseNote</div> }
+                        </div></div> }
+                    </div>
+                }
+            </Authorized>
+            <NotAuthorized><p style="color:var(--muted)">این بخش برای مدیر و مسئول پذیرش است.</p></NotAuthorized>
+        </AuthorizeView>
+    </div>
+
+    <div class="grid grid-2" style="margin-top:16px;align-items:start">
+        <div class="card">
+            <h3>✅ کنترل کیفیت</h3>
+            @if (_r.Status == ReceptionStatus.QualityControl)
+            { <div class="alert-ok">این خودرو در صف QC است. <a href="/qc">رفتن به صفحه کنترل کیفیت ←</a></div> }
+            @if (_qcHistory.Count == 0) { <div class="empty" style="padding:12px">هنوز بازرسی QC ثبت نشده است.</div> }
+            @foreach (var q in _qcHistory)
+            {
+                <div class="marker-row"><div style="flex:1">
+                    <span class="badge @(q.Result == QcResult.Approved ? "badge-green" : "badge-red")">@Labels.QcResult(q.Result)</span>
+                    <b>@q.InspectorName</b>
+                    <div style="color:var(--muted);font-size:12.5px">@Labels.ToFa(q.InspectedAt) · @q.Notes</div>
+                    <div style="font-size:12px">@string.Join(" · ", q.Checklist.Select(c => $"{(c.Value ? "✔" : "✖")} {c.Key}"))</div>
+                </div></div>
+            }
+        </div>
+
+        <div class="card">
+            <h3>💳 فاکتور و تحویل</h3>
+            @if (_invoiceMsg is not null) { <div class="alert-ok">@_invoiceMsg</div> }
+            @if (_invoice is null)
+            {
+                @if (_r.Status == ReceptionStatus.ReadyForDelivery)
+                {
+                    <div class="grid grid-2">
+                        <div class="field"><label class="lbl">تخفیف (تومان)</label><input class="form-control" type="number" @bind="_discount" /></div>
+                        <div class="field"><label class="lbl">مالیات (٪)</label><input class="form-control" type="number" @bind="_tax" /></div>
+                    </div>
+                    <button class="btn-main" @onclick="GenerateInvoiceAsync">🧾 ساخت فاکتور از خدمات و قطعات مصرف‌شده</button>
+                }
+                else if (_r.Status == ReceptionStatus.Delivered)
+                { <div class="empty" style="padding:12px">خودرو تحویل شده ولی فاکتوری در سیستم نیست.</div> }
+                else
+                { <div class="empty" style="padding:12px">فاکتور فقط بعد از قبول QC و «آماده تحویل» شدن خودرو ساخته می‌شود.<br />وضعیت فعلی: <b>@Labels.Status(_r.Status)</b></div> }
+            }
+            else
+            {
+                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+                    <span class="mono" style="font-weight:800">@_invoice.InvoiceNumber</span>
+                    <span>@Labels.ToFa(_invoice.IssuedAt)</span>
+                    @if (_invoice.IsPaid) { <span class="badge badge-green">پرداخت‌شده</span> } else { <span class="badge badge-amber">پرداخت‌نشده</span> }
+                </div>
+                <table class="table-w"><thead><tr><th>نوع</th><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>جمع ردیف</th></tr></thead>
+                <tbody>@foreach (var l in _invoice.Lines)
+                {
+                    <tr><td><span class="badge @(l.LineType == InvoiceLineType.Service ? "badge-sky" : "badge-violet")">@Labels.LineType(l.LineType)</span></td>
+                    <td>@l.Title</td><td>@l.Quantity</td><td>@Labels.Money(l.UnitPrice)</td><td><b>@Labels.Money(l.LineTotal)</b></td></tr>
+                }</tbody></table>
+                <div style="text-align:left;line-height:2.1;font-size:14px;margin-top:10px">
+                    جمع خدمات و قطعات: <b>@Labels.Money(_invoice.SubTotal)</b><br />
+                    تخفیف: <b>− @Labels.Money(_invoice.Discount)</b><br />
+                    مالیات (@_invoice.TaxPercent٪): <b>+ @Labels.Money(_invoice.TaxAmount)</b><br />
+                    <span style="font-size:17px">مبلغ قابل پرداخت: <b style="color:var(--teal-dark)">@Labels.Money(_invoice.GrandTotal)</b></span>
+                </div>
+                <AuthorizeView Roles="Admin,Receptionist">
+                    <Authorized Context="invAuth">
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                            @if (!_invoice.IsPaid) { <button class="btn-ghost" @onclick="MarkPaidAsync">💰 ثبت پرداخت</button> }
+                            @if (_r.Status == ReceptionStatus.ReadyForDelivery)
+                            { <button class="btn-main" @onclick="DeliverAsync">🚗 تحویل خودرو به مشتری</button> }
+                        </div>
+                    </Authorized>
+                </AuthorizeView>
+                @if (_r.Status == ReceptionStatus.Delivered)
+                { <span class="badge badge-green" style="padding:9px 16px">✅ خودرو تحویل داده شده است</span> }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private ReceptionDetailDto? _r;
+    private List<DamageMarkerInput> _markers = new();
+    private List<WorkStationDto> _stations = new();
+    private List<WorkOrderDto> _workOrders = new();
+    private int _assignStationId;
+    private string _assignTechnician = "";
+    private string? _workMsg;
+    private List<QcDto> _qcHistory = new();
+    private InvoiceDto? _invoice;
+    private RepairEstimateDto? _estimate;
+    private List<RepairEstimateDto> _estimateHistory = new();
+    private List<EstimateLineInput> _estimateLines = new() { new() };
+    private List<PartDto> _parts = new();
+    private string _estimateTitle = "برآورد هزینه تعمیر", _estimateNote = "";
+    private decimal _estimateDiscount, _estimateTax = 9;
+    private string? _estimateShareLink, _estimateMessage, _estimateError;
+    private decimal EstimateSubtotal => _estimateLines.Sum(x => x.Quantity * x.UnitPrice);
+    private decimal EstimateGrandTotal => EstimateSubtotal - _estimateDiscount + Math.Round(Math.Max(0, EstimateSubtotal - _estimateDiscount) * _estimateTax / 100m, 0);
+    private decimal _discount; private decimal _tax = 9;
+    private string? _invoiceMsg;
+    private string? _error;
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            _r = await Api.GetReceptionAsync(Id);
+            if (_r is null) { _error = "پذیرش یافت نشد."; return; }
+            _markers = _r.DamageMarkers.Select(m => (DamageMarkerInput)m).ToList();
+            _stations = await Api.GetWorkStationsAsync();
+            _workOrders = await Api.GetWorkOrdersAsync(receptionId: Id);
+            _qcHistory = await Api.GetQcHistoryAsync(Id);
+            _invoice = await Api.GetReceptionInvoiceAsync(Id);
+            _parts = await Api.GetPartsAsync();
+            _estimate = await Api.GetEstimateAsync(Id);
+            _estimateHistory = await Api.GetEstimateHistoryAsync(Id);
+            if (_estimate is not null)
+            {
+                _estimateTitle = _estimate.Title; _estimateNote = _estimate.Note ?? "";
+                _estimateDiscount = _estimate.Discount; _estimateTax = _estimate.TaxPercent;
+                _estimateLines = _estimate.Lines.Where(x => x.DviInspectionItemId is null).Select(x => new EstimateLineInput { PartId = x.PartId, Category = x.Category, Title = x.Title, Quantity = x.Quantity, UnitPrice = x.UnitPrice }).ToList();
+                if (_estimateLines.Count == 0) _estimateLines.Add(new());
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static string EstimateStatusLabel(EstimateStatus status) => status switch
+    {
+        EstimateStatus.Draft => "پیش‌نویس", EstimateStatus.Sent => "ارسال‌شده؛ منتظر مشتری",
+        EstimateStatus.Approved => "تأیید و امضا شده", EstimateStatus.Rejected => "ردشده توسط مشتری",
+        EstimateStatus.Expired => "منقضی‌شده", _ => status.ToString()
+    };
+
+    private void AddEstimateLine()
+    {
+        _estimateError = null;
+        _estimateLines.Add(new EstimateLineInput());
+    }
+
+    private void AddEstimateLineAfter(EstimateLineInput line)
+    {
+        _estimateError = null;
+        var index = _estimateLines.IndexOf(line);
+        _estimateLines.Insert(index < 0 ? _estimateLines.Count : index + 1, new EstimateLineInput());
+    }
+
+    private PartDto? GetEstimatePart(int? partId) => partId is null ? null : _parts.FirstOrDefault(p => p.Id == partId.Value);
+
+    private void ChangeEstimateCategory(EstimateLineInput line, ChangeEventArgs e)
+    {
+        line.Category = e.Value?.ToString() ?? "اجرت";
+        if (line.Category != "قطعه") line.PartId = null;
+    }
+
+    private void SelectEstimatePart(EstimateLineInput line, ChangeEventArgs e)
+    {
+        _estimateError = null;
+        var raw = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(raw)) { line.PartId = null; return; }
+        if (!int.TryParse(raw, out var partId)) { _estimateError = "کالای انتخاب‌شده معتبر نیست."; return; }
+        var part = _parts.FirstOrDefault(p => p.Id == partId);
+        if (part is null || !part.IsActive) { _estimateError = "این کالا در انبار فعال نیست."; return; }
+        line.PartId = part.Id;
+        line.Category = "قطعه";
+        line.Title = part.Name;
+        line.UnitPrice = part.SalePrice;
+    }
+
+    private void UpdateEstimateTitle(EstimateLineInput line, ChangeEventArgs e) => line.Title = e.Value?.ToString() ?? "";
+
+    private void UpdateEstimateDiscount(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            _estimateDiscount = 0;
+            _estimateError = null;
+            return;
+        }
+        if (!Labels.TryParseMoney(raw, out var discount))
+        {
+            _estimateError = "تخفیف را به صورت عدد وارد کنید؛ مثال: ۱٬۲۵۰٬۰۰۰";
+            return;
+        }
+        _estimateDiscount = discount;
+        _estimateError = null;
+    }
+
+    private void UpdateEstimateUnitPrice(EstimateLineInput line, ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            line.UnitPrice = 0;
+            _estimateError = null;
+            return;
+        }
+        if (!Labels.TryParseMoney(raw, out var price))
+        {
+            _estimateError = "قیمت واحد را به صورت عدد وارد کنید؛ مثال: ۱٬۲۵۰٬۰۰۰";
+            return;
+        }
+        line.UnitPrice = price;
+        _estimateError = null;
+    }
+
+    private void RemoveEstimateLine(EstimateLineInput line)
+    {
+        _estimateLines.Remove(line);
+        if (_estimateLines.Count == 0) _estimateLines.Add(new());
+    }
+
+    private SaveEstimateRequest BuildEstimateRequest() => new()
+    {
+        Title = _estimateTitle, Note = _estimateNote, Discount = _estimateDiscount, TaxPercent = _estimateTax,
+        Lines = _estimateLines.Where(x => !string.IsNullOrWhiteSpace(x.Title) || x.PartId is not null)
+            .Select(x => new EstimateLineInput { PartId = x.PartId, Category = x.Category, Title = x.Title, Quantity = x.Quantity, UnitPrice = x.UnitPrice }).ToList()
+    };
+
+    private async Task SaveEstimateAsync()
+    {
+        _estimateError = _estimateMessage = null;
+        var (ok, err, estimate) = await Api.SaveEstimateAsync(Id, BuildEstimateRequest());
+        if (!ok) { _estimateError = err; return; }
+        _estimate = estimate; _estimateHistory = await Api.GetEstimateHistoryAsync(Id); _estimateMessage = "پیش‌نویس برآورد ذخیره شد.";
+    }
+
+    private async Task PrintEstimateAsync()
+    {
+        _estimateError = _estimateMessage = null;
+        if (_estimate is null || _estimate.Status == EstimateStatus.Draft)
+        {
+            var (saved, saveError, estimate) = await Api.SaveEstimateAsync(Id, BuildEstimateRequest());
+            if (!saved || estimate is null) { _estimateError = saveError; return; }
+            _estimate = estimate;
+            _estimateHistory = await Api.GetEstimateHistoryAsync(Id);
+        }
+        Nav.NavigateTo($"/print/estimate/{Id}");
+    }
+
+    private async Task SendEstimateAsync()
+    {
+        _estimateError = _estimateMessage = null;
+        if (_estimate is null || _estimate.Status == EstimateStatus.Draft)
+        {
+            var (saved, saveError, estimate) = await Api.SaveEstimateAsync(Id, BuildEstimateRequest());
+            if (!saved || estimate is null) { _estimateError = saveError; return; }
+            _estimate = estimate;
+        }
+        if (_estimate is null) { _estimateError = "ابتدا برآورد را ذخیره کنید."; return; }
+        var (ok, error, sent) = await Api.SendEstimateAsync(_estimate.Id);
+        if (!ok || sent is null) { _estimateError = error; return; }
+        _estimateShareLink = new Uri(new Uri(Nav.BaseUri), "estimate/" + Uri.EscapeDataString(sent.Token)).ToString();
+        _estimate = await Api.GetEstimateAsync(Id);
+        _estimateHistory = await Api.GetEstimateHistoryAsync(Id);
+        _estimateMessage = sent.SmsSent
+            ? (sent.SmsSimulated ? "پیوند آماده و پیام در حالت Development شبیه‌سازی شد؛ لینک را دستی ارسال کنید." : "پیوند برآورد با پیامک به شماره ثبت‌شده ارسال شد.")
+            : "پیوند آماده شد؛ پیامک ارسال نشد، لینک را دستی بفرستید. " + (sent.SmsMessage ?? "");
+    }
+
+    private async Task CopyEstimateLinkAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_estimateShareLink)) return;
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", _estimateShareLink); _estimateMessage = "پیوند کپی شد."; }
+        catch { _estimateMessage = "کپی خودکار در دسترس نیست؛ پیوند را دستی انتخاب و کپی کنید."; }
+    }
+
+    private async Task GenerateInvoiceAsync()
+    {
+        var (ok, err, invoice) = await Api.GenerateInvoiceAsync(Id,
+            new CreateInvoiceRequest { Discount = _discount, TaxPercent = _tax });
+        if (!ok) { _error = err; return; }
+        _error = null; _invoice = invoice; _invoiceMsg = "🧾 فاکتور با موفقیت ساخته شد.";
+    }
+
+    private async Task MarkPaidAsync()
+    {
+        if (_invoice is null) return;
+        var (ok, err) = await Api.MarkInvoicePaidAsync(_invoice.Id);
+        if (!ok) { _error = err; return; }
+        _invoice = await Api.GetReceptionInvoiceAsync(Id);
+        _invoiceMsg = "💰 پرداخت فاکتور ثبت شد.";
+    }
+
+    private async Task DeliverAsync()
+    {
+        var (ok, err) = await Api.DeliverAsync(Id);
+        if (!ok) { _error = err; return; }
+        _error = null; _invoiceMsg = "🚗 خودرو تحویل مشتری شد و پرونده پذیرش بسته شد.";
+        _r = await Api.GetReceptionAsync(Id);
+        if (_invoice is not null) _invoice = await Api.GetReceptionInvoiceAsync(Id);
+    }
+
+    private async Task AssignAsync()
+    {
+        _workMsg = null;
+        if (_assignStationId == 0) { _error = "ابتدا ایستگاه را انتخاب کنید."; return; }
+        var (ok, err) = await Api.AssignWorkOrderAsync(Id,
+            new AssignWorkOrderRequest { WorkStationId = _assignStationId, TechnicianName = _assignTechnician });
+        if (!ok) { _error = err; return; }
+        _error = null; _workMsg = "✅ خودرو به ایستگاه ارجاع شد. ایستگاه از صفحه «ایستگاه‌های کاری» آن را دریافت می‌کند.";
+        _workOrders = await Api.GetWorkOrdersAsync(receptionId: Id);
+        _r = await Api.GetReceptionAsync(Id);
+    }
+}

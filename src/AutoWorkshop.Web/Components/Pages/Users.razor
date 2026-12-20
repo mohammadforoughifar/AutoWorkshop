@@ -1,0 +1,116 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>مدیریت کاربران | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>🧑‍💼 مدیریت کاربران و نقش‌ها</h1><p>فقط مدیر سیستم به این صفحه دسترسی دارد. رمزها به‌صورت هش‌شده (PBKDF2) ذخیره می‌شوند و هیچ‌وقت متن ساده نیستند.</p></div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_msg is not null) { <div class="alert-ok">@_msg</div> }
+
+<div class="grid" style="grid-template-columns:1.2fr .8fr;align-items:start">
+    <div class="card">
+        <h3>👥 کاربران سیستم (@_users.Count)</h3>
+        <table class="table-w"><thead><tr><th>کاربر</th><th>نام کاربری</th><th>نقش</th><th>آخرین ورود</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+        <tbody>@foreach (var u in _users)
+        {
+            <tr>
+                <td><b>@u.FullName</b></td><td class="mono">@u.Username</td>
+                <td><span class="badge badge-violet">@Labels.Role(u.Role)</span></td>
+                <td>@(u.LastLoginAt is null ? "—" : Labels.ToFa(u.LastLoginAt.Value))</td>
+                <td>@if (u.IsActive) { <span class="badge badge-green">فعال</span> } else { <span class="badge badge-red">غیرفعال</span> }</td>
+                <td><div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button class="btn-ghost" style="padding:6px 12px" @onclick="() => ToggleActiveAsync(u)">@(u.IsActive ? "غیرفعال‌کردن" : "فعال‌کردن")</button>
+                    <input class="form-control" type="password" style="max-width:150px;padding:6px 10px" placeholder="رمز جدید" @bind="_newPasswords[u.Id]" />
+                    <button class="btn-ghost" style="padding:6px 12px" @onclick="() => ResetAsync(u)">تغییر رمز</button>
+                </div></td>
+            </tr>
+        }</tbody></table>
+    </div>
+
+    <div class="card">
+        <h3>➕ ساخت کاربر جدید</h3>
+        <div class="field"><label class="lbl">نام و نام خانوادگی *</label><input class="form-control" @bind="_new.FullName" /></div>
+        <div class="field"><label class="lbl">نام کاربری *</label><input class="form-control mono" @bind="_new.Username" placeholder="english-username" /></div>
+        <div class="field"><label class="lbl">نقش</label>
+            <select class="form-select" @bind="_new.Role">
+                @foreach (var r in Enum.GetValues<UserRole>()) { <option value="@r">@Labels.Role(r)</option> }
+            </select></div>
+        <div class="field"><label class="lbl">رمز عبور (حداقل ۶ نویسه) *</label><input class="form-control" type="password" @bind="_new.Password" /></div>
+        <button class="btn-main" @onclick="CreateAsync">ساخت کاربر</button>
+
+        <h3 style="margin-top:22px">🎭 دسترسی نقش‌ها</h3>
+        <table class="table-w">
+            <thead><tr><th>نقش</th><th>دسترسی‌ها</th></tr></thead>
+            <tbody>
+                <tr><td><b>مدیر سیستم</b></td><td>همه بخش‌ها + مدیریت کاربران</td></tr>
+                <tr><td><b>مسئول پذیرش</b></td><td>پذیرش جدید، پرونده‌ها، فاکتور و تحویل، چاپ</td></tr>
+                <tr><td><b>تکنسین</b></td><td>ایستگاه‌های کاری، خدمات، درخواست و مصرف قطعه</td></tr>
+                <tr><td><b>انباردار</b></td><td>انبار، تأیید/تحویل قطعه و موجودی</td></tr>
+                <tr><td><b>کارشناس QC</b></td><td>صف و چک‌لیست کنترل کیفیت</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private List<UserDto> _users = new();
+    private readonly CreateUserRequest _new = new() { Role = UserRole.Receptionist };
+    private readonly Dictionary<int, string> _newPasswords = new();
+    private string? _error, _msg;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _error = null; _users = await Api.GetUsersAsync();
+            foreach (var u in _users) _newPasswords.TryAdd(u.Id, "");
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task CreateAsync()
+    {
+        var (ok, err) = await Api.CreateUserAsync(_new);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = "✅ کاربر ساخته شد."; _error = null;
+        _new.Username = ""; _new.FullName = ""; _new.Password = "";
+        await LoadAsync();
+    }
+
+    private async Task ToggleActiveAsync(UserDto u)
+    {
+        var (ok, err) = await Api.SetUserActiveAsync(u.Id, !u.IsActive);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = u.IsActive ? "کاربر غیرفعال شد؛ دیگر نمی‌تواند وارد شود." : "کاربر فعال شد.";
+        await LoadAsync();
+    }
+
+    private async Task ResetAsync(UserDto u)
+    {
+        var pw = _newPasswords.GetValueOrDefault(u.Id, "");
+        if (string.IsNullOrWhiteSpace(pw)) { _error = "ابتدا رمز جدید را در کادر کنار کاربر بنویسید."; return; }
+        var (ok, err) = await Api.ResetUserPasswordAsync(u.Id, pw);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = $"🔑 رمز کاربر {u.Username} تغییر کرد."; _newPasswords[u.Id] = "";
+        await LoadAsync();
+    }
+
+    private static string PrettyErr(string? err)
+    {
+        if (string.IsNullOrWhiteSpace(err)) return "خطای نامشخص";
+        try
+        {
+            var doc = System.Text.Json.JsonDocument.Parse(err);
+            if (doc.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? err;
+        }
+        catch { }
+        return err;
+    }
+}

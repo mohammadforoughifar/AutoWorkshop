@@ -1,0 +1,194 @@
+@page "/estimate/{Token}"
+@attribute [AllowAnonymous]
+@layout PublicLayout
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>برآورد تعمیر | اتوپرو</PageTitle>
+
+@if (_loading)
+{
+    <div class="card" style="padding:32px;text-align:center">در حال دریافت پیوند امن…</div>
+}
+else if (_gate is null)
+{
+    <div class="card" style="padding:28px;text-align:center">
+        <div style="font-size:42px">🔒</div><h2>پیوند معتبر نیست</h2>
+        <p style="color:#65758b">این برآورد پیدا نشد یا پیوند آن باطل شده است. برای دریافت پیوند تازه با تعمیرگاه تماس بگیرید.</p>
+    </div>
+}
+else if (_estimate is null)
+{
+    <div class="card" style="padding:24px;border-radius:18px;box-shadow:0 12px 36px #122b4612">
+        <div style="font-size:38px">🛡️</div><h1 style="font-size:23px">تأیید شمارهٔ همراه</h1>
+        <p style="line-height:1.9;color:#65758b">برای حفاظت از مبلغ برآورد و اطلاعات خودرو، ابتدا کد یک‌بارمصرف را تأیید کنید. کد به شمارهٔ ثبت‌شده در تعمیرگاه ارسال می‌شود: <b>@_gate.MaskedMobile</b></p>
+        @if (_gate.ExpiresAt is not null) { <p style="font-size:13px">مهلت پاسخ‌گویی به برآورد: @Labels.ToFa(_gate.ExpiresAt.Value)</p> }
+        @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+        @if (_message is not null) { <div class="alert-ok">@_message</div> }
+        <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:14px 0">
+            <button class="btn-main" disabled="@_busy" @onclick="SendOtpAsync">@(_otpSent ? "ارسال دوبارهٔ کد" : "ارسال کد پیامکی")</button>
+            @if (_otpSent)
+            {
+                <input class="form-control" style="max-width:180px" inputmode="numeric" autocomplete="one-time-code" maxlength="6" @bind="_otpCode" placeholder="کد ۶ رقمی" />
+                <button class="btn-ghost" disabled="@_busy" @onclick="VerifyOtpAsync">تأیید کد</button>
+            }
+        </div>
+        @if (_debugCode is not null) { <div class="alert-ok">کد آزمایشی توسعه: <b class="mono">@_debugCode</b></div> }
+        <p style="font-size:11px;color:#718097;line-height:1.8">کد اعتبار کوتاه دارد و بعد از تعداد محدودی تلاش منقضی می‌شود. اگر شمارهٔ نمایش‌داده‌شده متعلق به شما نیست، با تعمیرگاه تماس بگیرید.</p>
+    </div>
+}
+else
+{
+    <div class="card" style="padding:24px;border-radius:18px;box-shadow:0 12px 36px #122b4612">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+            <div><h1 style="font-size:24px;margin:0 0 8px">🧾 @_estimate.Title · نسخهٔ @_estimate.Revision</h1><div style="color:#65758b">پذیرش @_estimate.ReceptionNumber</div></div>
+            <span style="background:@StatusColor;padding:8px 12px;border-radius:30px;font-weight:700;color:#17324f">@StatusText</span>
+        </div>
+        <div style="background:#f5f8fb;border-radius:12px;padding:14px;margin:18px 0;line-height:2">
+            <b>خودرو:</b> @_estimate.VehicleTitle · پلاک <b>@_estimate.PlateNumber</b><br />
+            <b>مراجعه‌کننده:</b> @_estimate.OwnerName · شمارهٔ تأییدشده: @_verifiedMobile<br />
+            <b>تاریخ ارسال:</b> @Labels.ToFa(_estimate.SentAt)
+            @if (_estimate.ExpiresAt is not null) { <span> · <b>مهلت پاسخ:</b> @Labels.ToFa(_estimate.ExpiresAt.Value)</span> }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_estimate.Note)) { <p style="white-space:pre-wrap">@_estimate.Note</p> }
+        <div style="overflow-x:auto">
+            <table class="table-w" style="min-width:560px"><thead><tr><th>نوع</th><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th></tr></thead>
+            <tbody>@foreach (var line in _estimate.Lines)
+            { <tr><td>@line.Category</td><td>@line.Title</td><td>@line.Quantity</td><td>@Labels.Money(line.UnitPrice)</td><td><b>@Labels.Money(line.LineTotal)</b></td></tr> }</tbody></table>
+        </div>
+        <div style="max-width:400px;margin:16px 0 0 auto;line-height:2;text-align:left">
+            جمع برآورد: <b>@Labels.Money(_estimate.SubTotal)</b><br />
+            تخفیف: <b>− @Labels.Money(_estimate.Discount)</b><br />
+            مالیات (@_estimate.TaxPercent٪): <b>+ @Labels.Money(_estimate.TaxAmount)</b><br />
+            <div style="font-size:20px;color:#087c78;border-top:1px solid #dce5ee;padding-top:7px">مبلغ نهایی: <b>@Labels.Money(_estimate.GrandTotal)</b> تومان</div>
+        </div>
+
+        @if (_error is not null) { <div class="alert-err" style="margin-top:14px">⚠️ @_error</div> }
+        @if (_message is not null) { <div class="alert-ok" style="margin-top:14px">@_message</div> }
+        @if (_estimate.Status == EstimateStatus.Sent && _gate.CanRespond)
+        {
+            <hr style="margin:22px 0;border-color:#e4ebf1" />
+            <div class="grid grid-2">
+                <div class="field"><label class="lbl">نام و نام خانوادگی امضاکننده</label><input class="form-control" @bind="_fullName" maxlength="120" /></div>
+                <div class="field"><label class="lbl">شمارهٔ همراه تأییدشده</label><input class="form-control" inputmode="tel" @bind="_mobile" maxlength="30" /></div>
+            </div>
+            <div class="field" style="margin-top:8px"><label class="lbl">یادداشت یا دلیل رد (برای رد الزامی)</label><textarea class="form-control" @bind="_note" rows="2" maxlength="1000"></textarea></div>
+            <div style="margin-top:15px">
+                <label class="lbl">امضای الکترونیکی — با انگشت یا ماوس داخل کادر امضا کنید</label>
+                <canvas id="estimateSignature" style="width:100%;height:170px;border:1px dashed #8799ac;border-radius:12px;background:#fff;touch-action:none;display:block"></canvas>
+                <button class="btn-ghost" style="margin-top:7px" @onclick="ClearSignatureAsync">پاک‌کردن امضا</button>
+            </div>
+            <label style="display:flex;gap:9px;align-items:flex-start;margin:15px 0;line-height:1.9">
+                <input type="checkbox" @bind="_consent" style="margin-top:7px" />
+                <span>اینجانب برآورد هزینه و شرح خدمات بالا را مطالعه و تأیید می‌کنم و اجازهٔ شروع تعمیرات مندرج در این برآورد را می‌دهم. می‌دانم هر کار اضافه یا افزایش هزینه باید جداگانه به تأیید من برسد.</span>
+            </label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+                <button class="btn-main" disabled="@_busy" @onclick="() => RespondAsync(true)">✅ تأیید برآورد و امضای الکترونیکی</button>
+                <button class="btn-ghost" disabled="@_busy" @onclick="() => RespondAsync(false)">رد برآورد</button>
+            </div>
+            <p style="font-size:11px;color:#718097;line-height:1.8;margin-top:12px">با تأیید، نام، شمارهٔ تأییدشده، زمان، IP و اثرانگشت فایل امضا ثبت می‌شود. این امضای الکترونیکی درون‌سامانه‌ای است و گواهی امضای دیجیتال مرجع صدور نیست.</p>
+        }
+        else if (_estimate.Status == EstimateStatus.Approved)
+        {
+            <div class="alert-ok" style="margin-top:18px">✅ این برآورد در @Labels.ToFa(_estimate.RespondedAt ?? _estimate.SentAt) با نام <b>@_estimate.RespondedName</b> تأیید و امضا شده است.</div>
+        }
+        else if (_estimate.Status == EstimateStatus.Rejected)
+        {
+            <div class="alert-err" style="margin-top:18px">این برآورد توسط @_estimate.RespondedName رد شده است. @_estimate.ResponseNote</div>
+        }
+        else
+        {
+            <div class="alert-err" style="margin-top:18px">مهلت این پیوند پایان یافته است. لطفاً از تعمیرگاه بخواهید برآورد تازه‌ای ارسال کند.</div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string Token { get; set; } = "";
+    private PublicEstimateGateDto? _gate;
+    private PublicEstimateDto? _estimate;
+    private bool _loading = true, _busy, _consent, _otpSent, _canvasReady;
+    private string _fullName = "", _mobile = "", _note = "", _otpCode = "", _verificationToken = "", _verifiedMobile = "";
+    private string? _error, _message, _debugCode;
+    private string StatusText => _estimate?.Status switch
+    {
+        EstimateStatus.Sent => "در انتظار پاسخ شما", EstimateStatus.Approved => "تأیید شده",
+        EstimateStatus.Rejected => "رد شده", EstimateStatus.Expired => "منقضی شده", _ => "برآورد"
+    };
+    private string StatusColor => _estimate?.Status switch
+    {
+        EstimateStatus.Approved => "#d7f5e8", EstimateStatus.Rejected => "#ffe1e1",
+        EstimateStatus.Expired => "#fff0cf", _ => "#e2f2ff"
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true; _canvasReady = false; _error = _message = _debugCode = null;
+        _estimate = null; _gate = null; _verificationToken = ""; _otpSent = false; _otpCode = "";
+        try { _gate = await Api.GetPublicEstimateGateAsync(Token); }
+        catch { _gate = null; }
+        _loading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_canvasReady && !_loading && _estimate?.Status == EstimateStatus.Sent && _gate?.CanRespond == true)
+        {
+            await JS.InvokeVoidAsync("quoteSignature.init", "estimateSignature");
+            _canvasReady = true;
+        }
+    }
+
+    private async Task SendOtpAsync()
+    {
+        _error = _message = _debugCode = null; _busy = true;
+        var (ok, error, result) = await Api.SendEstimateOtpAsync(Token);
+        _busy = false;
+        if (!ok || result is null) { _error = error; return; }
+        _otpSent = true; _debugCode = result.DebugCode;
+        _message = $"کد تأیید به شمارهٔ {result.MaskedMobile} ارسال شد.";
+    }
+
+    private async Task VerifyOtpAsync()
+    {
+        _error = _message = null;
+        if (string.IsNullOrWhiteSpace(_otpCode)) { _error = "کد پیامکی را وارد کنید."; return; }
+        _busy = true;
+        var (ok, error, result) = await Api.VerifyEstimateOtpAsync(Token, _otpCode);
+        _busy = false;
+        if (!ok || result?.Estimate is null) { _error = error; return; }
+        _verificationToken = result.VerificationToken;
+        _verifiedMobile = result.VerifiedMobile;
+        _mobile = result.VerifiedMobile;
+        _estimate = result.Estimate;
+        _fullName = _estimate.OwnerName;
+        _otpSent = false; _debugCode = null; _message = "شماره تأیید شد؛ جزئیات برآورد امن نمایش داده می‌شود.";
+    }
+
+    private async Task ClearSignatureAsync() => await JS.InvokeVoidAsync("quoteSignature.clear", "estimateSignature");
+
+    private async Task RespondAsync(bool approve)
+    {
+        _error = _message = null;
+        if (string.IsNullOrWhiteSpace(_fullName) || string.IsNullOrWhiteSpace(_mobile)) { _error = "نام و شمارهٔ تماس را وارد کنید."; return; }
+        string signature = "";
+        if (approve)
+        {
+            if (!_consent) { _error = "برای تأیید، تیک رضایت را بزنید."; return; }
+            signature = await JS.InvokeAsync<string>("quoteSignature.toDataUrl", "estimateSignature");
+            if (string.IsNullOrWhiteSpace(signature)) { _error = "لطفاً امضای خود را داخل کادر رسم کنید."; return; }
+        }
+        else if (string.IsNullOrWhiteSpace(_note)) { _error = "برای رد برآورد، دلیل را وارد کنید."; return; }
+        _busy = true;
+        var (ok, error, updated) = await Api.RespondToEstimateAsync(Token, new EstimateCustomerResponse
+        {
+            VerificationToken = _verificationToken, Approved = approve, FullName = _fullName, Mobile = _mobile, Note = _note,
+            SignatureDataUrl = approve ? signature : null, ConsentAccepted = approve && _consent
+        });
+        _busy = false;
+        if (!ok) { _error = error; return; }
+        _estimate = updated; _gate!.CanRespond = false;
+        _message = approve ? "برآورد با موفقیت تأیید و امضای شما ثبت شد." : "پاسخ شما ثبت شد.";
+    }
+}

@@ -1,0 +1,406 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject WorkshopApiClient Api
+
+<div>
+
+    <div class="car3d-modelbar">
+        <label class="lbl" style="margin:0">🚗 مدل بدنه سه‌بعدی:</label>
+        <select class="form-select" style="max-width:300px" value="@CarModelKey" @onchange="OnModelPickedAsync">
+            @foreach (var p in CarModels.All)
+            { <option value="@p.Key">@(string.IsNullOrEmpty(p.Brand) ? "" : p.Brand + " ")@p.Model — @p.BodyType</option> }
+        </select>
+        @if (CarModelKey == "samand")
+        {
+            <label class="lbl" style="margin:0">منبع نما:</label>
+            <select class="form-select car3d-source-select" style="max-width:340px" value="@_source"
+                    @onchange="OnSourcePickedAsync" data-testid="car-source" aria-label="منبع نمای سه‌بعدی" disabled="@(!_viewerReady)">
+                <option value="procedural">نمای procedural — برای ثبت آسیب</option>
+                <option value="real">مدل واقعی Samand X7 — مرجع بصری</option>
+            </select>
+        }
+        <span class="badge badge-sky">@CarModels.ByKey(CarModelKey).BodyType</span>
+        <span class="car-color-dot" style="background:@PaintColor" title="رنگ بدنه"></span>
+    </div>
+
+    <div>
+    @if (!ReadOnly && !IsRealSource)
+    {
+        <div class="grid grid-3" style="margin-bottom:12px">
+            <div>
+                <label class="lbl">نوع آسیبِ کلیک بعدی</label>
+                <select class="form-select" @bind="_pendingType">
+                    @foreach (var t in Enum.GetValues<DamageType>())
+                    { <option value="@t">@Labels.Damage(t)</option> }
+                </select>
+            </div>
+            <div>
+                <label class="lbl">شدت</label>
+                <select class="form-select" @bind="_pendingSeverity">
+                    @foreach (var s in Enum.GetValues<DamageSeverity>())
+                    { <option value="@s">@Labels.Severity(s)</option> }
+                </select>
+            </div>
+            <div>
+                <label class="lbl">توضیح (اختیاری)</label>
+                <input class="form-control" @bind="_pendingDesc" placeholder="مثلا: خط عمیق ۲۰ سانتی" />
+            </div>
+        </div>
+    }
+
+    <div class="car3d-toolbar">
+        <span class="car3d-toolbar-label">@(IsRealSource ? "📷 مدل واقعی Samand X7 — فقط مرجع بصری" : "🎥 نمای کامل خودرو — با موس یا لمس بچرخانید:")</span>
+        <button type="button" class="btn-view" @onclick='() => SetViewAsync("iso")'>🔄 سه‌بعدی</button>
+        <button type="button" class="btn-view" @onclick='() => SetViewAsync("front")'>جلو</button>
+        <button type="button" class="btn-view" @onclick='() => SetViewAsync("rear")'>عقب</button>
+        <button type="button" class="btn-view" @onclick='() => SetViewAsync("right")'>راست</button>
+        <button type="button" class="btn-view" @onclick='() => SetViewAsync("left")'>چپ</button>
+        <button type="button" class="btn-view" @onclick='() => SetViewAsync("top")'>بالا</button>
+        <button type="button" class="btn-view @(_autoRotate ? "on" : "")" @onclick="ToggleRotateAsync">▶ چرخش خودکار</button>
+        <button type="button" class="btn-view" @onclick="FullscreenAsync">⛶ تمام‌صفحه</button>
+    </div>
+    <div class="car3d-wrap">
+        <canvas id="@_canvasId" class="car3d-canvas"></canvas>
+        <div class="car3d-hint">
+            <span>🖱️ درگ = چرخش</span><span>👆 لمس و حرکت = چرخش</span><span>🔍 اسکرول/پینچ دو انگشت = زوم</span>
+            @if (IsRealSource)
+            {
+                <span>📷 مدل واقعی X7 — فقط برای مقایسهٔ بصری</span><span>⛔ ثبت نقطهٔ آسیب در این نما غیرفعال است</span>
+            }
+            else
+            {
+                if (!ReadOnly) { <span>📍 کلیک/تپ روی بدنه = ثبت آسیب</span> }
+                <span>قطعات: کاپوت، درها، گلگیر، سپر، سقف، صندوق</span>
+            }
+        </div>
+    </div>
+    @if (IsRealSource)
+    {
+        <div class="car3d-real-info" data-testid="real-model-info">
+            <div class="car3d-real-title"><b>📷 مدل واقعی IKCO Samand X7</b><span class="badge badge-amber">X7 — نه سمند پایه</span></div>
+            <p>این گزینه یک مدل سه‌بعدی واقعی برای مقایسهٔ بصری است؛ شکل و تیپ آن ممکن است با سمند ثبت‌شده در پرونده تفاوت داشته باشد و مدرک شکل خودروی شما نیست.</p>
+            <div class="car3d-attribution">
+                سازنده: <a href="https://sketchfab.com/mpgs.studio" target="_blank" rel="noopener noreferrer">Mpgs.studio3DModels (MPGS.STUDIOS)</a> ·
+                منبع: <a href="https://sketchfab.com/3d-models/ikco-samand-x7-free-iranian-car-ab580f4bc3c9404d8634bed918d40831" target="_blank" rel="noopener noreferrer">Sketchfab</a> ·
+                مجوز: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> ·
+                <a href="/models/cars/samand-x7-THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener noreferrer">اطلاعیهٔ سازنده</a>
+            </div>
+            <div class="car3d-changes">تغییرات در این برنامه: چرخش برای هم‌راستایی نماها، مقیاس‌بندی و مرکز‌بندی برای نمایش؛ فایل GLB اصلی تغییر داده نشده است.</div>
+        </div>
+        <details class="car3d-reference-photos" open>
+            <summary>📷 عکس‌های واقعی مرجع سمند — برای شناسایی بصری</summary>
+            <p>این عکس‌ها مرجع بصری‌اند و با مدل Samand X7 یکسان فرض نمی‌شوند. فایل‌های اصلی بدون تغییر کپی شده‌اند؛ برای استفاده مجدد، شرایط مجوز هر عکس را رعایت کنید.</p>
+            <div class="car3d-photo-grid">
+                <figure>
+                    <img src="/images/cars/samand-reference-front.jpg" alt="عکس واقعی سمند LX از نمای جلو و کنار" />
+                    <figcaption><b>سمند LX، نمای جلو و کنار</b><br />عکس: <a href="https://commons.wikimedia.org/wiki/File:Samand_LX_31.jpg" target="_blank" rel="noopener noreferrer">Meysam / Wikimedia Commons</a><br /><a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></figcaption>
+                </figure>
+                <figure>
+                    <img src="/images/cars/samand-reference-rear.jpg" alt="عکس واقعی سمند سفید از نمای عقب و کنار" />
+                    <figcaption><b>سمند سفید، نمای عقب و کنار</b><br />عکس: <a href="https://commons.wikimedia.org/wiki/File:White_IKCO_Samand.jpg" target="_blank" rel="noopener noreferrer">Kamyar Adl / Wikimedia Commons</a><br /><a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener noreferrer">CC BY 2.0</a></figcaption>
+                </figure>
+            </div>
+        </details>
+    }
+    @if (_viewerStatus is not null) { <div class="car3d-status" data-testid="car-viewer-status">@_viewerStatus</div> }
+    @if (_loadError is not null) { <div class="alert-err" style="margin-top:10px">@_loadError</div> }
+    </div>
+
+    <div style="margin-top:14px">
+        <h3 style="font-size:15px;font-weight:800">📍 نقاط آسیب ثبت‌شده (@Markers.Count)</h3>
+        @if (Markers.Count == 0)
+        {
+            <div class="empty" style="padding:16px">هنوز علامتی ثبت نشده است. روی بدنه خودرو کلیک کنید.</div>
+        }
+        @for (var i = 0; i < Markers.Count; i++)
+        {
+            var m = Markers[i]; var idx = i;
+            <div class="marker-row @(CanUploadPhotos && _selectedMarker == idx ? "marker-selected" : "")"
+                 @onclick="() => _selectedMarker = idx">
+                <div class="marker-num sev-@((int)m.Severity)">@(idx + 1)</div>
+                <div style="flex:1">
+                    <b>@m.BodyPart</b> · @Labels.Damage(m.DamageType) · شدت @Labels.Severity(m.Severity)
+                    <span class="badge badge-slate">نما: @m.ViewName</span>
+                    @if (!string.IsNullOrWhiteSpace(m.Description)) { <div style="color:var(--muted);font-size:12.5px">@m.Description</div> }
+                    @if (m.Photos.Count > 0)
+                    {
+                        <div class="marker-photos">
+                            @foreach (var ph in m.Photos)
+                            {
+                                <img src="@WorkshopApiClient.PhotoSrc(ph.Url)" alt="عکس آسیب @m.BodyPart"
+                                     @onclick="() => _lightbox = WorkshopApiClient.PhotoSrc(ph.Url)" @onclick:stopPropagation="true" />
+                            }
+                            <span>📸 @m.Photos.Count عکس</span>
+                        </div>
+                    }
+                    @if (m.Z == -999)
+                    { <div style="color:#94a3b8;font-size:11px">📷 روی عکس واقعی — موقعیت: @m.X.ToString("0")٪ از چپ، @m.Y.ToString("0")٪ از بالا</div> }
+                    else
+                    { <div style="color:#94a3b8;font-size:11px" class="mono">x:@m.X.ToString("0.00") y:@m.Y.ToString("0.00") z:@m.Z.ToString("0.00")</div> }
+                </div>
+                @if (!ReadOnly)
+                { <button type="button" class="btn-danger-soft" @onclick="() => RemoveAsync(idx)">حذف</button> }
+            </div>
+        }
+    </div>
+
+    @if (CanUploadPhotos)
+    {
+        <div class="photo-upload-panel">
+            <b>📸 عکس محل آسیب</b>
+            @if (_selectedMarker < 0 || _selectedMarker >= Markers.Count)
+            { <div style="font-size:12.5px;color:var(--muted)">اول روی یکی از نقاط بالا کلیک کنید تا انتخاب شود، بعد عکسش را بگیرید یا از گالری انتخاب کنید.</div> }
+            else
+            {
+                <div style="font-size:12.5px">نقطه انتخاب‌شده: <b>شماره @(_selectedMarker + 1) — @Markers[_selectedMarker].BodyPart</b></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                    <label class="btn-main file-btn" for="@CamInputId">📷 گرفتن عکس با دوربین گوشی</label>
+                    <InputFile id="@CamInputId" class="file-hidden" accept="image/*" capture="environment" OnChange="UploadPhotosAsync" />
+                    <label class="btn-ghost file-btn" for="@GalInputId">🖼️ انتخاب از گالری</label>
+                    <InputFile id="@GalInputId" class="file-hidden" accept="image/*" multiple OnChange="UploadPhotosAsync" />
+                </div>
+            }
+            @if (_uploading) { <div style="font-size:12.5px;margin-top:7px">در حال آپلود عکس…</div> }
+            @if (_uploadMsg is not null) { <div class="alert-ok" style="margin-top:8px">@_uploadMsg</div> }
+            @if (_uploadError is not null) { <div class="alert-err" style="margin-top:8px">@_uploadError</div> }
+        </div>
+    }
+</div>
+
+@if (_lightbox is not null)
+{
+    <div class="photo-lightbox" @onclick="() => _lightbox = null">
+        <img src="@_lightbox" alt="عکس آسیب در اندازه کامل" />
+        <span>برای بستن کلیک کنید ✕</span>
+    </div>
+}
+
+@code {
+    [Parameter] public List<DamageMarkerInput> Markers { get; set; } = new();
+    [Parameter] public EventCallback<List<DamageMarkerInput>> MarkersChanged { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    /// <summary>کلید پروفایل بدنه از کاتالوگ CarModels (مثلا peugeot-207 یا dignity)</summary>
+    [Parameter] public string CarModelKey { get; set; } = "default";
+    [Parameter] public EventCallback<string> CarModelKeyChanged { get; set; }
+    /// <summary>رنگ بدنه به‌صورت Hex مثل #f8fafc</summary>
+    [Parameter] public string PaintColor { get; set; } = "#2563eb";
+    /// <summary>در پرونده ثبت‌شده: شناسه پذیرش برای پیوست مستقیم عکس به مارکر ذخیره‌شده</summary>
+    [Parameter] public int? ReceptionId { get; set; }
+    [Parameter] public bool AllowPhotoUpload { get; set; }
+    private bool CanUploadPhotos => !ReadOnly || AllowPhotoUpload;
+    private string CamInputId => _canvasId + "-cam";
+    private string GalInputId => _canvasId + "-gal";
+    private int _selectedMarker = -1;
+    private bool _uploading;
+    private string? _uploadMsg, _uploadError, _lightbox;
+
+    private string _appliedModel = "";
+    private string _appliedColor = "";
+    private readonly string _canvasId = "car3d-" + Guid.NewGuid().ToString("N")[..8];
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<Damage3DEditor>? _self;
+    private DamageType _pendingType = DamageType.Scratch;
+    private DamageSeverity _pendingSeverity = DamageSeverity.Medium;
+    private string _pendingDesc = "";
+    private string? _loadError;
+    private string _source = "procedural";
+    private string? _viewerStatus;
+    private int _sourceRequest;
+    private bool _viewerReady;
+    private bool IsSamand => CarModelKey == "samand";
+    private bool IsRealSource => IsSamand && _source == "real";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/car3d.js?v=8");
+                _self = DotNetObjectReference.Create(this);
+                await _module.InvokeVoidAsync("initCar3D", _canvasId, _self, ReadOnly, CarModelKey, PaintColor);
+                _appliedModel = CarModelKey; _appliedColor = PaintColor;
+                await PushMarkersAsync();
+                _viewerReady = true;
+                StateHasChanged();
+            }
+            catch (Exception ex) { _viewerReady = false; _loadError = "بارگذاری نمای سه‌بعدی ناموفق بود: " + ex.Message; StateHasChanged(); }
+            return;
+        }
+        // تغییر زنده مدل یا رنگ از فرم پذیرش -> بازسازی بدنه (مارکرها حفظ می‌شوند)
+        if (_module is not null && (_appliedModel != CarModelKey || _appliedColor != PaintColor))
+        {
+            var modelChanged = _appliedModel != CarModelKey;
+            var colorChanged = _appliedColor != PaintColor;
+            _appliedModel = CarModelKey; _appliedColor = PaintColor;
+            try
+            {
+                if (modelChanged)
+                {
+                    // مدل واقعی X7 فقط با سمند و انتخاب صریح کاربر قابل نمایش است.
+                    _sourceRequest++;
+                    _source = "procedural";
+                    _viewerStatus = null;
+                    _loadError = null;
+                    await _module.InvokeVoidAsync("setCarModel", _canvasId, CarModelKey, PaintColor);
+                }
+                else if (colorChanged)
+                {
+                    await _module.InvokeVoidAsync("setPaintColor", _canvasId, PaintColor);
+                }
+                await PushMarkersAsync();
+            }
+            catch (Exception ex) { _loadError = "تغییر نمای سه‌بعدی ناموفق بود: " + ex.Message; }
+        }
+    }
+
+    private async Task OnModelPickedAsync(ChangeEventArgs e)
+    {
+        CarModelKey = e.Value?.ToString() ?? "default";
+        _sourceRequest++;
+        _source = "procedural";
+        _viewerStatus = null;
+        await CarModelKeyChanged.InvokeAsync(CarModelKey);
+        StateHasChanged();
+    }
+
+    private async Task OnSourcePickedAsync(ChangeEventArgs e)
+    {
+        var source = e.Value?.ToString() == "real" ? "real" : "procedural";
+        if (source == "real" && !IsSamand) return;
+        if (_module is null || !_viewerReady)
+        {
+            _source = "procedural";
+            _viewerStatus = null;
+            _loadError = "نمای سه‌بعدی هنوز آماده نیست؛ چند لحظه صبر کنید و دوباره تلاش کنید.";
+            StateHasChanged();
+            return;
+        }
+
+        var request = ++_sourceRequest;
+        _source = source;
+        _loadError = null;
+        _viewerStatus = source == "real"
+            ? "در حال بارگذاری مدل واقعی Samand X7 (حدود ۳۲ مگابایت)…"
+            : null;
+        StateHasChanged();
+
+        try
+        {
+            await _module.InvokeVoidAsync("setCarSource", _canvasId, source, CarModelKey);
+            if (request == _sourceRequest)
+            {
+                _viewerStatus = source == "real"
+                    ? "مدل واقعی Samand X7 آماده است؛ برای مقایسه بچرخانید. ثبت آسیب روی این نما غیرفعال است."
+                    : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (request != _sourceRequest) return;
+            _source = "procedural";
+            _viewerStatus = null;
+            _loadError = source == "real"
+                ? "بارگذاری مدل واقعی Samand X7 ناموفق بود؛ نمای procedural فعال ماند. " + ex.Message
+                : "تغییر نمای سه‌بعدی ناموفق بود: " + ex.Message;
+        }
+        await PushMarkersAsync();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnPointPicked(string json)
+    {
+        if (IsRealSource) return;
+        var p = System.Text.Json.JsonSerializer.Deserialize<Picked>(json,
+            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        if (p is null) return;
+        Markers.Add(new DamageMarkerInput
+        {
+            X = p.X, Y = p.Y, Z = p.Z, NormalX = p.NormalX, NormalY = p.NormalY, NormalZ = p.NormalZ,
+            BodyPart = p.BodyPart, ViewName = p.ViewName,
+            DamageType = _pendingType, Severity = _pendingSeverity,
+            Description = string.IsNullOrWhiteSpace(_pendingDesc) ? null : _pendingDesc
+        });
+        _pendingDesc = "";
+        _selectedMarker = Markers.Count - 1;
+        await PushMarkersAsync();
+        await MarkersChanged.InvokeAsync(Markers);
+        StateHasChanged();
+    }
+
+    private async Task UploadPhotosAsync(InputFileChangeEventArgs e)
+    {
+        _uploadMsg = null; _uploadError = null;
+        if (_selectedMarker < 0 || _selectedMarker >= Markers.Count) { _uploadError = "اول یک نقطه آسیب را انتخاب کنید."; return; }
+        var marker = Markers[_selectedMarker];
+        _uploading = true;
+        try
+        {
+            var added = 0;
+            foreach (var file in e.GetMultipleFiles(5))
+            {
+                var (ok, err, url) = ReceptionId is not null && marker.Id > 0
+                    ? await Api.UploadDamagePhotoAsync(file, ReceptionId, marker.Id)
+                    : await Api.UploadDamagePhotoAsync(file);
+                if (!ok || url is null) { _uploadError = "آپلود ناموفق بود: " + err; continue; }
+                marker.Photos.Add(new DamagePhotoInput { Url = url, OriginalFileName = file.Name });
+                added++;
+            }
+            if (added > 0)
+            {
+                _uploadMsg = $"📸 {added} عکس به نقطه شماره {_selectedMarker + 1} پیوست شد و با همین پذیرش ذخیره می‌شود.";
+                await MarkersChanged.InvokeAsync(Markers);
+            }
+        }
+        catch (Exception ex) { _uploadError = "خطا در آپلود: " + ex.Message; }
+        finally { _uploading = false; StateHasChanged(); }
+    }
+
+    private async Task RemoveAsync(int idx)
+    {
+        Markers.RemoveAt(idx);
+        if (_selectedMarker >= Markers.Count) _selectedMarker = Markers.Count - 1;
+        await PushMarkersAsync();
+        await MarkersChanged.InvokeAsync(Markers);
+    }
+
+    private async Task PushMarkersAsync()
+    {
+        if (_module is null) return;
+        var data = Markers.Where(m => m.Z != -999).Select(m => new
+        {
+            x = m.X, y = m.Y, z = m.Z, severity = (int)m.Severity
+        });
+        try { await _module.InvokeVoidAsync("setMarkers", _canvasId, data); } catch { /* canvas هنوز آماده نیست */ }
+    }
+
+    public async Task RefreshMarkersAsync() => await PushMarkersAsync();
+
+    private bool _autoRotate = true;
+    private async Task SetViewAsync(string view)
+    {
+        _autoRotate = false;
+        if (_module is null) return;
+        try { await _module.InvokeVoidAsync("setCarView", _canvasId, view); } catch { }
+    }
+    private async Task ToggleRotateAsync()
+    {
+        _autoRotate = !_autoRotate;
+        if (_module is null) return;
+        try { await _module.InvokeVoidAsync("setAutoRotate", _canvasId, _autoRotate); } catch { }
+    }
+    private async Task FullscreenAsync()
+    {
+        if (_module is null) return;
+        try { await _module.InvokeVoidAsync("fullscreenCar3D", _canvasId); } catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { if (_module is not null) { await _module.InvokeVoidAsync("disposeCar3D", _canvasId); await _module.DisposeAsync(); } } catch { }
+        _self?.Dispose();
+    }
+
+    private record Picked(double X, double Y, double Z, double NormalX, double NormalY, double NormalZ, string BodyPart, string ViewName);
+}

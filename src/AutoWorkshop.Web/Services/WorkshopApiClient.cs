@@ -1,0 +1,827 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using AutoWorkshop.Domain;
+using Microsoft.AspNetCore.Components.Forms;
+
+namespace AutoWorkshop.Web.Services;
+
+public class WorkshopApiClient(HttpClient http)
+{
+    public async Task<DashboardDto?> GetDashboardAsync()
+        => await http.GetFromJsonAsync<DashboardDto>("api/dashboard");
+
+    public async Task<List<ReceptionSummaryDto>> GetReceptionsAsync(string? q = null, ReceptionStatus? status = null)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        if (status is not null) qs.Add($"status={status}");
+        return await http.GetFromJsonAsync<List<ReceptionSummaryDto>>(
+            "api/receptions" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    // ---------- کاربران (فاز ۲) ----------
+    public async Task<UserDto?> ValidateLoginAsync(string username, string password)
+    {
+        var res = await http.PostAsJsonAsync("api/auth/login", new LoginRequest { Username = username, Password = password });
+        return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<UserDto>() : null;
+    }
+
+    public async Task<List<UserDto>> GetUsersAsync()
+        => await http.GetFromJsonAsync<List<UserDto>>("api/users") ?? new();
+
+    public async Task<(bool Ok, string? Error)> CreateUserAsync(CreateUserRequest req)
+    {
+        var res = await http.PostAsJsonAsync("api/users", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> SetUserActiveAsync(int userId, bool active)
+    {
+        var res = await http.PutAsJsonAsync($"api/users/{userId}/set-active", new SetActiveRequest { IsActive = active });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> ResetUserPasswordAsync(int userId, string newPassword)
+    {
+        var res = await http.PostAsJsonAsync($"api/users/{userId}/reset-password", new ResetPasswordRequest { NewPassword = newPassword });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    // ---------- رویدادها (فاز ۲ - گام ۳) ----------
+    public async Task<List<AuditLogDto>> GetAuditLogsAsync(string? username = null, string? q = null)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(username)) qs.Add($"username={Uri.EscapeDataString(username)}");
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        return await http.GetFromJsonAsync<List<AuditLogDto>>(
+            "api/audit-logs" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    // ---------- تعاریف، تکنسین، کسری و هشدار ----------
+    public async Task<List<NamedDefDto>> GetAccompanyingItemsAsync()
+        => await http.GetFromJsonAsync<List<NamedDefDto>>("api/settings/accompanying-items") ?? new();
+    public async Task<(bool Ok, string? Error)> AddAccompanyingItemAsync(string name)
+    {
+        var res = await http.PostAsJsonAsync("api/settings/accompanying-items", new NamedDefInput { Name = name });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task ToggleAccompanyingItemAsync(int id) => await http.PutAsync($"api/settings/accompanying-items/{id}/toggle", null);
+
+    public async Task<(bool Ok, string? Error)> CreateWorkStationAsync(WorkStationInput req)
+    {
+        var res = await http.PostAsJsonAsync("api/workstations", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task<(bool Ok, string? Error)> UpdateWorkStationAsync(int id, WorkStationInput req)
+    {
+        var res = await http.PutAsJsonAsync($"api/workstations/{id}", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task ToggleWorkStationAsync(int id) => await http.PutAsync($"api/workstations/{id}/toggle", null);
+
+    public async Task<List<TechnicianDto>> GetTechniciansAsync(int? stationId = null)
+        => await http.GetFromJsonAsync<List<TechnicianDto>>(
+            $"api/technicians{(stationId is null ? "" : $"?stationId={stationId}")}") ?? new();
+    public async Task<(bool Ok, string? Error)> CreateTechnicianAsync(TechnicianInput req)
+    {
+        var res = await http.PostAsJsonAsync("api/technicians", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task<(bool Ok, string? Error)> UpdateTechnicianAsync(int id, TechnicianInput req)
+    {
+        var res = await http.PutAsJsonAsync($"api/technicians/{id}", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task ToggleTechnicianAsync(int id) => await http.PutAsync($"api/technicians/{id}/toggle", null);
+
+    public async Task<(bool Ok, string? Error, string? FileName)> UploadImageAsync(IBrowserFile file)
+    {
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            await using var stream = file.OpenReadStream(5 * 1024 * 1024);
+            var fc = new StreamContent(stream);
+            fc.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(file.ContentType) ? "image/jpeg" : file.ContentType);
+            content.Add(fc, "file", file.Name);
+            var res = await http.PostAsync("api/uploads/image", content);
+            if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+            var body = await res.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
+            return (true, null, body is not null && body.TryGetValue("fileName", out var f) ? f.GetString() : null);
+        }
+        catch (Exception ex) { return (false, ex.Message, null); }
+    }
+
+    public async Task<JsonElement?> GetMyStationAsync()
+        => await http.GetFromJsonAsync<JsonElement>("api/my-station");
+
+    public async Task<List<ShortageDto>> GetShortagesAsync(ShortageStatus? status = null)
+        => await http.GetFromJsonAsync<List<ShortageDto>>(
+            $"api/shortages{(status is null ? "" : $"?status={status}")}") ?? new();
+    public async Task<(bool Ok, string? Error)> CreateShortageAsync(int partRequestId, int? missingQty = null)
+    {
+        var res = await http.PostAsJsonAsync($"api/partrequests/{partRequestId}/shortage", new CreateShortageInput { MissingQuantity = missingQty });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task<(bool Ok, string? Error)> ShortageDecisionAsync(int id, ShortageDecision decision, string? note)
+    {
+        var res = await http.PutAsJsonAsync($"api/shortages/{id}/decision", new ShortageDecisionInput { Decision = decision, Note = note });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task<(bool Ok, string? Error)> ShortageOrderAsync(int id, ShortageOrderInput req)
+    {
+        var res = await http.PutAsJsonAsync($"api/shortages/{id}/order", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task<(bool Ok, string? Error)> ShortageReceiveAsync(int id, int qty)
+    {
+        var res = await http.PostAsJsonAsync($"api/shortages/{id}/receive", new ShortageReceiveInput { Quantity = qty });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+    public async Task ShortageNotifyAsync(int id) => await http.PutAsync($"api/shortages/{id}/notify-customer", null);
+    public async Task ShortageResolveAsync(int id) => await http.PutAsync($"api/shortages/{id}/resolve", null);
+
+    public async Task<List<NotificationDto>> GetNotificationsAsync()
+        => await http.GetFromJsonAsync<List<NotificationDto>>("api/notifications") ?? new();
+    public async Task MarkNotificationReadAsync(long id) => await http.PutAsync($"api/notifications/{id}/read", null);
+
+    public static string TechPhotoSrc(string? fileName)
+        => string.IsNullOrWhiteSpace(fileName) ? "" : $"/tech-photos/{fileName}";
+
+    // ---------- گزارش‌ها (فاز ۲) ----------
+    public async Task<ReportDto?> GetReportAsync(DateTime from, DateTime to)
+        => await http.GetFromJsonAsync<ReportDto>(
+            $"api/reports/summary?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
+
+    // ---------- عکس‌های آسیب (دوربین/گالری) ----------
+    public async Task<(bool Ok, string? Error, string? Url)> UploadDamagePhotoAsync(IBrowserFile file, int? receptionId = null, int? markerId = null)
+    {
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            var fileContent = new StreamContent(stream);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(file.ContentType) ? "image/jpeg" : file.ContentType);
+            content.Add(fileContent, "file", file.Name);
+            var url = receptionId is not null && markerId is not null
+                ? $"api/receptions/{receptionId}/markers/{markerId}/photos"
+                : "api/uploads/damage-photo";
+            var res = await http.PostAsync(url, content);
+            if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+            var body = await res.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
+            return (true, null, body is not null && body.TryGetValue("url", out var u) ? u.GetString() : null);
+        }
+        catch (Exception ex) { return (false, ex.Message, null); }
+    }
+
+    public async Task<(bool Ok, string? Error, int? Id)> CreateDamageMarkerAsync(int receptionId, DamageMarkerInput input)
+    {
+        try
+        {
+            var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/markers", input);
+            if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            return doc.RootElement.TryGetProperty("id", out var id) && id.TryGetInt32(out var value)
+                ? (true, null, value) : (false, "شناسهٔ مارکر در پاسخ API نبود.", null);
+        }
+        catch (Exception ex) { return (false, ex.Message, null); }
+    }
+
+    public async Task<(byte[] Bytes, string ContentType)?> DownloadUploadAsync(string apiRelativeUrl)
+    {
+        var res = await http.GetAsync(apiRelativeUrl.TrimStart('/'));
+        if (!res.IsSuccessStatusCode) return null;
+        return (await res.Content.ReadAsByteArrayAsync(), res.Content.Headers.ContentType?.MediaType ?? "image/jpeg");
+    }
+
+    /// <summary>نشانی قابل نمایش عکس در مرورگر (از پروکسی خود وب تا به پورت API وابسته نباشد)</summary>
+    public static string PhotoSrc(string? apiUrl)
+    {
+        if (string.IsNullOrWhiteSpace(apiUrl)) return "";
+        var file = apiUrl.Split('/').Last();
+        return $"/damage-photos/{file}";
+    }
+
+    // ---------- تنظیمات کاوه‌نگار و گزارش پیامک ----------
+    public async Task<SmsGatewaySettingsDto?> GetSmsSettingsAsync()
+        => await http.GetFromJsonAsync<SmsGatewaySettingsDto>("api/admin/sms-settings");
+
+    public async Task<(bool Ok, string? Error, SmsGatewaySettingsDto? Settings)> SaveSmsSettingsAsync(SaveSmsGatewaySettingsRequest req)
+    {
+        var res = await http.PutAsJsonAsync("api/admin/sms-settings", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<SmsGatewaySettingsDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> TestSmsAsync(string mobile)
+    {
+        var res = await http.PostAsJsonAsync("api/admin/sms-settings/test", new SmsTestRequest { Mobile = mobile });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<SmsDeliveryLogDto>> GetSmsDeliveryLogsAsync()
+        => await http.GetFromJsonAsync<List<SmsDeliveryLogDto>>("api/admin/sms-deliveries") ?? new();
+
+    // ---------- برآورد تعمیر و امضای الکترونیکی ----------
+    public async Task<RepairEstimateDto?> GetEstimateAsync(int receptionId)
+    {
+        var res = await http.GetAsync($"api/receptions/{receptionId}/estimate");
+        return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<RepairEstimateDto>() : null;
+    }
+
+    public async Task<List<RepairEstimateDto>> GetEstimateHistoryAsync(int receptionId)
+        => await http.GetFromJsonAsync<List<RepairEstimateDto>>($"api/receptions/{receptionId}/estimates/history") ?? new();
+
+    public async Task<(bool Ok, string? Error, RepairEstimateDto? Estimate)> SaveEstimateAsync(int receptionId, SaveEstimateRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/estimate", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<RepairEstimateDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, RepairEstimateDto? Estimate)> AttachEstimateInPersonSignatureAsync(int receptionId, EstimateInPersonSignatureRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/estimate/in-person-signature", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<RepairEstimateDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, SendEstimateResult? Result)> SendEstimateAsync(int estimateId)
+    {
+        var res = await http.PostAsync($"api/estimates/{estimateId}/send", null);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<SendEstimateResult>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<PublicEstimateGateDto?> GetPublicEstimateGateAsync(string token)
+    {
+        var res = await http.GetAsync($"api/public/estimates/{Uri.EscapeDataString(token)}");
+        return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<PublicEstimateGateDto>() : null;
+    }
+
+    public async Task<(bool Ok, string? Error, SendEstimateOtpResult? Result)> SendEstimateOtpAsync(string token)
+    {
+        var res = await http.PostAsync($"api/public/estimates/{Uri.EscapeDataString(token)}/otp/send", null);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<SendEstimateOtpResult>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, VerifyEstimateOtpResult? Result)> VerifyEstimateOtpAsync(string token, string code)
+    {
+        var res = await http.PostAsJsonAsync($"api/public/estimates/{Uri.EscapeDataString(token)}/otp/verify", new VerifyEstimateOtpRequest { Code = code });
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<VerifyEstimateOtpResult>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, PublicEstimateDto? Estimate)> RespondToEstimateAsync(string token, EstimateCustomerResponse req)
+    {
+        var res = await http.PostAsJsonAsync($"api/public/estimates/{Uri.EscapeDataString(token)}/response", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<PublicEstimateDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    // ---------- DVI: بازرسی، برآورد و خدمات ردشده/موکول‌شده ----------
+    public async Task<DviInspectionDto?> GetDviAsync(int receptionId)
+    {
+        var res = await http.GetAsync($"api/receptions/{receptionId}/dvi");
+        if (res.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        res.EnsureSuccessStatusCode();
+        return await res.Content.ReadFromJsonAsync<DviInspectionDto>();
+    }
+
+    public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> CreateDviAsync(int receptionId, CreateDviInspectionRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/dvi", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> UpdateDviAsync(int inspectionId, UpdateDviInspectionRequest req)
+    {
+        var res = await http.PutAsJsonAsync($"api/dvi/inspections/{inspectionId}", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> UpdateDviItemAsync(int itemId, UpdateDviItemRequest req)
+    {
+        var res = await http.PutAsJsonAsync($"api/dvi/items/{itemId}", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> SetDviDispositionAsync(int itemId, DviDispositionRequest req)
+    {
+        var res = await http.PutAsJsonAsync($"api/dvi/items/{itemId}/disposition", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> AddDviEstimateLineAsync(int itemId, DviEstimateLineRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/dvi/items/{itemId}/estimate-line", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> CompleteDviAsync(int inspectionId)
+    {
+        var res = await http.PostAsync($"api/dvi/inspections/{inspectionId}/complete", null);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<List<DviServiceDto>> GetDviServicesAsync(int? receptionId = null, int? vehicleId = null, DviServiceStatus? status = null)
+    {
+        var qs = new List<string>();
+        if (receptionId is not null) qs.Add($"receptionId={receptionId}");
+        if (vehicleId is not null) qs.Add($"vehicleId={vehicleId}");
+        if (status is not null) qs.Add($"status={status}");
+        return await http.GetFromJsonAsync<List<DviServiceDto>>("api/dvi/services" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<DviVehicleDto?> GetVehicleDviAsync(int vehicleId)
+    {
+        var res = await http.GetAsync($"api/vehicles/{vehicleId}/dvi");
+        return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<DviVehicleDto>() : null;
+    }
+
+    public async Task<(bool Ok, string? Error, int? JobId)> CreateDviServiceJobAsync(int serviceId, DviServiceJobRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/dvi/services/{serviceId}/job", req);
+        if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        return doc.RootElement.TryGetProperty("jobId", out var id) && id.TryGetInt32(out var value)
+            ? (true, null, value) : (false, "شناسهٔ کار در پاسخ API نبود.", null);
+    }
+
+    // ---------- QC و فاکتور (گام ۴) ----------
+    public async Task<List<QcDto>> GetQcHistoryAsync(int receptionId)
+        => await http.GetFromJsonAsync<List<QcDto>>($"api/receptions/{receptionId}/qc") ?? new();
+
+    public async Task<(bool Ok, string? Error)> SubmitQcAsync(int receptionId, SubmitQcRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/qc", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<InvoiceDto?> GetReceptionInvoiceAsync(int receptionId)
+    {
+        var res = await http.GetAsync($"api/receptions/{receptionId}/invoice");
+        return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<InvoiceDto>() : null;
+    }
+
+    public async Task<InvoiceDto?> GetInvoiceAsync(int invoiceId)
+    {
+        var res = await http.GetAsync($"api/invoices/{invoiceId}");
+        return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<InvoiceDto>() : null;
+    }
+
+    public async Task<List<InvoiceDto>> GetInvoicesAsync()
+        => await http.GetFromJsonAsync<List<InvoiceDto>>("api/invoices") ?? new();
+
+    public async Task<(bool Ok, string? Error, InvoiceDto? Invoice)> GenerateInvoiceAsync(int receptionId, CreateInvoiceRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/invoice", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<InvoiceDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> MarkInvoicePaidAsync(int invoiceId)
+    {
+        var res = await http.PutAsync($"api/invoices/{invoiceId}/payment", null);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> DeliverAsync(int receptionId)
+    {
+        var res = await http.PostAsync($"api/receptions/{receptionId}/deliver", null);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<ReceptionDetailDto?> GetReceptionAsync(int id)
+        => await http.GetFromJsonAsync<ReceptionDetailDto>($"api/receptions/{id}");
+
+    public async Task<List<VehicleSummaryDto>> SearchVehiclesAsync(string? q = null)
+        => await http.GetFromJsonAsync<List<VehicleSummaryDto>>(
+            $"api/vehicles/search{(string.IsNullOrWhiteSpace(q) ? "" : $"?q={Uri.EscapeDataString(q)}")}") ?? new();
+
+    public async Task<VehicleDetailDto?> GetVehicleAsync(int id)
+        => await http.GetFromJsonAsync<VehicleDetailDto>($"api/vehicles/{id}");
+
+    // ---------- ایستگاه‌ها (گام ۲) ----------
+    public async Task<List<WorkStationDto>> GetWorkStationsAsync()
+        => await http.GetFromJsonAsync<List<WorkStationDto>>("api/workstations") ?? new();
+
+    public async Task<List<WorkOrderDto>> GetWorkOrdersAsync(int? stationId = null, int? receptionId = null)
+    {
+        var qs = new List<string>();
+        if (stationId is not null) qs.Add($"stationId={stationId}");
+        if (receptionId is not null) qs.Add($"receptionId={receptionId}");
+        return await http.GetFromJsonAsync<List<WorkOrderDto>>(
+            "api/workorders" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error)> AssignWorkOrderAsync(int receptionId, AssignWorkOrderRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/workorders", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> ChangeWorkOrderStatusAsync(int workOrderId, ChangeWorkOrderStatusRequest req)
+    {
+        var res = await http.PutAsJsonAsync($"api/workorders/{workOrderId}/status", req);
+        if (res.IsSuccessStatusCode)
+            return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> AddServiceAsync(int workOrderId, AddServiceRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/workorders/{workOrderId}/services", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    // ---------- انبار (گام ۳) ----------
+    public async Task<List<PartDto>> GetPartsAsync(string? q = null, string? category = null)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        if (!string.IsNullOrWhiteSpace(category)) qs.Add($"category={Uri.EscapeDataString(category)}");
+        return await http.GetFromJsonAsync<List<PartDto>>("api/parts" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error)> UpdatePartAsync(int partId, PartInput req)
+    {
+        var res = await http.PutAsJsonAsync($"api/parts/{partId}", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<PartRequestDetailDto?> GetPartRequestDetailAsync(int id)
+        => await http.GetFromJsonAsync<PartRequestDetailDto>($"api/partrequests/{id}");
+
+    public async Task<(bool Ok, string? Error)> CreatePartAsync(PartInput req)
+    {
+        var res = await http.PostAsJsonAsync("api/parts", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> AdjustStockAsync(int partId, StockAdjustmentRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/parts/{partId}/stock-adjustment", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<InventoryTransactionDto>> GetTransactionsAsync(int partId)
+        => await http.GetFromJsonAsync<List<InventoryTransactionDto>>($"api/parts/{partId}/transactions") ?? new();
+
+    public async Task<List<PartRequestDto>> GetPartRequestsAsync(
+        PartRequestStatus? status = null, int? workOrderId = null, int? stationId = null, string? q = null)
+    {
+        var qs = new List<string>();
+        if (status is not null) qs.Add($"status={status}");
+        if (workOrderId is not null) qs.Add($"workOrderId={workOrderId}");
+        if (stationId is not null) qs.Add($"stationId={stationId}");
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        return await http.GetFromJsonAsync<List<PartRequestDto>>(
+            "api/partrequests" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<PartRequestSummaryDto> GetPartRequestSummaryAsync()
+        => await http.GetFromJsonAsync<PartRequestSummaryDto>("api/partrequests/summary") ?? new();
+
+    public async Task<(bool Ok, string? Error)> CreatePartRequestAsync(int workOrderId, CreatePartRequestInput req)
+    {
+        var res = await http.PostAsJsonAsync($"api/workorders/{workOrderId}/partrequests", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> CancelPartRequestAsync(int id)
+    {
+        var res = await http.PutAsync($"api/partrequests/{id}/cancel", null);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> DecidePartRequestAsync(int id, bool approve, string? note)
+    {
+        var res = await http.PutAsJsonAsync($"api/partrequests/{id}/decision", new WarehouseDecisionRequest { Approve = approve, Note = note });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> DeliverPartRequestAsync(int id)
+    {
+        var res = await http.PutAsync($"api/partrequests/{id}/deliver", null);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> ConsumePartRequestAsync(int id, int qty)
+    {
+        var res = await http.PostAsJsonAsync($"api/partrequests/{id}/consume", new QuantityRequest { Quantity = qty });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> ReturnPartRequestAsync(int id, int qty)
+    {
+        var res = await http.PostAsJsonAsync($"api/partrequests/{id}/return", new QuantityRequest { Quantity = qty });
+        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+    }
+
+    // ---------- Job View، سود هر کار و کارهای موکول‌شده ----------
+    public async Task<List<WorkshopJobDto>> GetJobsAsync(WorkshopJobStatus? status = null, int? receptionId = null, string? q = null)
+    {
+        var qs = new List<string>();
+        if (status is not null) qs.Add($"status={status}");
+        if (receptionId is not null) qs.Add($"receptionId={receptionId}");
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q)}");
+        return await http.GetFromJsonAsync<List<WorkshopJobDto>>(
+            "api/jobs" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<WorkshopJobSummaryDto> GetJobSummaryAsync()
+        => await http.GetFromJsonAsync<WorkshopJobSummaryDto>("api/jobs/summary") ?? new();
+
+    public async Task<WorkshopJobDto?> GetJobAsync(int id)
+        => await http.GetFromJsonAsync<WorkshopJobDto>($"api/jobs/{id}");
+
+    public async Task<(bool Ok, string? Error, WorkshopJobDto? Job)> CreateJobAsync(CreateWorkshopJobRequest req)
+    {
+        var res = await http.PostAsJsonAsync("api/jobs", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkshopJobDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, WorkshopJobDto? Job)> UpdateJobAsync(int id, UpdateWorkshopJobRequest req)
+    {
+        var res = await http.PutAsJsonAsync($"api/jobs/{id}", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkshopJobDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, WorkshopJobDto? Job)> DeferJobAsync(int id, string? reason)
+    {
+        var res = await http.PutAsJsonAsync($"api/jobs/{id}/defer", new DeferWorkshopJobRequest { Reason = reason });
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkshopJobDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, TransferWorkshopJobResult? Result)> TransferJobAsync(int id, TransferWorkshopJobRequest req)
+    {
+        var res = await http.PostAsJsonAsync($"api/jobs/{id}/transfer", req);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<TransferWorkshopJobResult>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, WorkshopJobDto? Job)> SyncJobActualsAsync(int id)
+    {
+        var res = await http.PostAsync($"api/jobs/{id}/sync-actuals", null);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkshopJobDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    // ---------- مدیریت نوبت‌های Portal برای Admin / Receptionist ----------
+    public async Task<List<PortalAppointmentDto>> GetAppointmentsAsync()
+        => await http.GetFromJsonAsync<List<PortalAppointmentDto>>("api/appointments") ?? new();
+
+    public async Task<(bool Ok, string? Error, PortalAppointmentDto? Appointment)> SetAppointmentStatusAsync(
+        int id, AppointmentStatus status)
+    {
+        var res = await http.PutAsJsonAsync($"api/appointments/{id}/status", new SetAppointmentStatusRequest { Status = status });
+        if (res.IsSuccessStatusCode)
+            return (true, null, await res.Content.ReadFromJsonAsync<PortalAppointmentDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    /// <summary>درخواست Portal فقط از وب سرور و با توکن کوکی HttpOnly به API فرستاده می‌شود.</summary>
+    public async Task<HttpResponseMessage> SendPortalAsync(
+        HttpMethod method, string relativeUrl, object? body, string? sessionToken)
+    {
+        using var request = new HttpRequestMessage(method, relativeUrl);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        if (!string.IsNullOrWhiteSpace(sessionToken))
+            request.Headers.Add(CustomerPortalDefaults.SessionHeaderName, sessionToken);
+        return await http.SendAsync(request);
+    }
+
+    public async Task<(bool Ok, string? Error, int? Id)> CreateReceptionAsync(CreateReceptionRequest req)
+    {
+        var res = await http.PostAsJsonAsync("api/receptions", req);
+        if (res.IsSuccessStatusCode)
+        {
+            var body = await res.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
+            return (true, null, body is not null && body.TryGetValue("id", out var v) ? v.GetInt32() : null);
+        }
+        var err = await res.Content.ReadAsStringAsync();
+        return (false, err, null);
+    }
+}
+
+public static class Labels
+{
+    public static string Status(ReceptionStatus s) => s switch
+    {
+        ReceptionStatus.Received => "پذیرش‌شده",
+        ReceptionStatus.InProgress => "در حال تعمیر",
+        ReceptionStatus.QualityControl => "کنترل کیفیت",
+        ReceptionStatus.ReadyForDelivery => "آماده تحویل",
+        ReceptionStatus.Delivered => "تحویل‌شده",
+        ReceptionStatus.Cancelled => "لغوشده",
+        ReceptionStatus.WaitingForPart => "در انتظار قطعه",
+        ReceptionStatus.ReleasedPendingPart => "ترخیص موقت (کسری قطعه)",
+        _ => s.ToString()
+    };
+    public static string StatusCss(ReceptionStatus s) => s switch
+    {
+        ReceptionStatus.Received => "badge-sky",
+        ReceptionStatus.InProgress => "badge-amber",
+        ReceptionStatus.QualityControl => "badge-violet",
+        ReceptionStatus.ReadyForDelivery => "badge-green",
+        ReceptionStatus.Delivered => "badge-slate",
+        ReceptionStatus.WaitingForPart => "badge-red",
+        ReceptionStatus.ReleasedPendingPart => "badge-amber",
+        _ => "badge-slate"
+    };
+    public static string Damage(DamageType t) => t switch
+    {
+        DamageType.Scratch => "خط‌وخش", DamageType.Dent => "فرورفتگی", DamageType.PaintDamage => "آسیب رنگ",
+        DamageType.Crack => "ترک", DamageType.Broken => "شکستگی", DamageType.Rust => "زنگ‌زدگی", _ => "سایر"
+    };
+    public static string Severity(DamageSeverity s) => s switch
+    {
+        DamageSeverity.Low => "کم", DamageSeverity.Medium => "متوسط",
+        DamageSeverity.High => "زیاد", DamageSeverity.Critical => "بحرانی", _ => s.ToString()
+    };
+    public static string WorkOrderStatus(WorkOrderStatus s) => s switch
+    {
+        AutoWorkshop.Domain.WorkOrderStatus.Waiting => "در انتظار دریافت",
+        AutoWorkshop.Domain.WorkOrderStatus.Received => "دریافت‌شده",
+        AutoWorkshop.Domain.WorkOrderStatus.InProgress => "در حال انجام",
+        AutoWorkshop.Domain.WorkOrderStatus.Done => "تمام‌شده",
+        AutoWorkshop.Domain.WorkOrderStatus.Returned => "برگشت‌خورده",
+        _ => s.ToString()
+    };
+    public static string WorkOrderCss(WorkOrderStatus s) => s switch
+    {
+        AutoWorkshop.Domain.WorkOrderStatus.Waiting => "badge-amber",
+        AutoWorkshop.Domain.WorkOrderStatus.Received => "badge-sky",
+        AutoWorkshop.Domain.WorkOrderStatus.InProgress => "badge-violet",
+        AutoWorkshop.Domain.WorkOrderStatus.Done => "badge-green",
+        _ => "badge-red"
+    };
+    public static string Money(decimal v) => FaDigits(v.ToString("N0")) + " تومان";
+    /// <summary>مبلغ ورودی با جداکنندهٔ سه‌رقمی، بدون وابستگی به فرهنگ مرورگر.</summary>
+    public static string MoneyInput(decimal v) => v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    public static bool TryParseMoney(string? text, out decimal value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var chars = new List<char>(text.Length);
+        foreach (var c in text)
+        {
+            if (c is >= '0' and <= '9') chars.Add(c);
+            else if (c is >= '۰' and <= '۹') chars.Add((char)('0' + (c - '۰')));
+            else if (c is >= '٠' and <= '٩') chars.Add((char)('0' + (c - '٠')));
+            else if (c is ',' or '٬' or ' ' or '.' or '\u00A0' or '\t') { /* جداکنندهٔ هزارگان */ }
+            else return false;
+        }
+        if (chars.Count == 0) return false;
+        return decimal.TryParse(new string(chars.ToArray()), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out value);
+    }
+    public static string QcResult(QcResult r) => r switch
+    {
+        AutoWorkshop.Domain.QcResult.Approved => "قبول QC",
+        AutoWorkshop.Domain.QcResult.Rejected => "رد QC",
+        _ => "در انتظار"
+    };
+    public static string LineType(InvoiceLineType t) => t == InvoiceLineType.Service ? "خدمت" : "قطعه";
+    public static string ShortageStatus(ShortageStatus s) => s switch
+    {
+        AutoWorkshop.Domain.ShortageStatus.AwaitingCustomerDecision => "منتظر تصمیم مشتری",
+        AutoWorkshop.Domain.ShortageStatus.WaitingPurchase => "در انتظار رسیدن خرید",
+        AutoWorkshop.Domain.ShortageStatus.PartArrived => "قطعه رسیده",
+        AutoWorkshop.Domain.ShortageStatus.CustomerNotified => "به مشتری اطلاع داده شد",
+        AutoWorkshop.Domain.ShortageStatus.Resolved => "تمام‌شده",
+        AutoWorkshop.Domain.ShortageStatus.Cancelled => "لغوشده",
+        _ => s.ToString()
+    };
+    public static string ShortageCss(ShortageStatus s) => s switch
+    {
+        AutoWorkshop.Domain.ShortageStatus.AwaitingCustomerDecision => "badge-amber",
+        AutoWorkshop.Domain.ShortageStatus.WaitingPurchase => "badge-violet",
+        AutoWorkshop.Domain.ShortageStatus.PartArrived => "badge-green",
+        AutoWorkshop.Domain.ShortageStatus.CustomerNotified => "badge-sky",
+        _ => "badge-slate"
+    };
+    public static string Decision(ShortageDecision d) => d switch
+    {
+        ShortageDecision.StayInWorkshop => "ماندن خودرو در مجموعه",
+        ShortageDecision.ReleaseTemporary => "ترخیص موقت",
+        _ => "هنوز از مشتری پرسیده نشده"
+    };
+    public static string Priority(PartRequestPriority p) => p switch
+    {
+        PartRequestPriority.Urgent => "فوری",
+        PartRequestPriority.Critical => "خیلی فوری",
+        _ => "عادی"
+    };
+    public static string PriorityCss(PartRequestPriority p) => p switch
+    {
+        PartRequestPriority.Urgent => "badge-amber",
+        PartRequestPriority.Critical => "badge-red",
+        _ => "badge-slate"
+    };
+    /// <summary>رنگ فارسی خودرو به Hex برای بدنه سه‌بعدی</summary>
+    public static string ColorHex(string? color) => (color ?? "").Trim() switch
+    {
+        "سفید" => "#f1f5f9",
+        "مشکی" => "#111827",
+        "نقره‌ای" or "نقره ای" => "#c3ccd6",
+        "خاکستری" => "#64748b",
+        "آبی" => "#2563eb",
+        "سرمه‌ای" or "سرمه ای" => "#1e3a8a",
+        "قرمز" => "#dc2626",
+        "سبز" => "#15803d",
+        "زرد" => "#eab308",
+        "نارنجی" => "#f97316",
+        "بژ" or "کرم" => "#d9c9a3",
+        "قهوه‌ای" or "قهوه ای" => "#7c4a2d",
+        "بنفش" => "#7c3aed",
+        _ => "#2563eb"
+    };
+
+    public static string Role(UserRole r) => r switch
+    {
+        UserRole.Admin => "مدیر سیستم",
+        UserRole.Receptionist => "مسئول پذیرش",
+        UserRole.Technician => "تکنسین",
+        UserRole.WarehouseKeeper => "انباردار",
+        UserRole.QcInspector => "کارشناس QC",
+        _ => r.ToString()
+    };
+    public static string PartRequestStatus(PartRequestStatus s) => s switch
+    {
+        AutoWorkshop.Domain.PartRequestStatus.Pending => "در انتظار انبار",
+        AutoWorkshop.Domain.PartRequestStatus.Approved => "تأییدشده",
+        AutoWorkshop.Domain.PartRequestStatus.Rejected => "ردشده",
+        AutoWorkshop.Domain.PartRequestStatus.Delivered => "تحویل‌شده",
+        AutoWorkshop.Domain.PartRequestStatus.Cancelled => "لغوشده",
+        _ => s.ToString()
+    };
+    public static string PartRequestCss(PartRequestStatus s) => s switch
+    {
+        AutoWorkshop.Domain.PartRequestStatus.Pending => "badge-amber",
+        AutoWorkshop.Domain.PartRequestStatus.Approved => "badge-sky",
+        AutoWorkshop.Domain.PartRequestStatus.Rejected => "badge-red",
+        AutoWorkshop.Domain.PartRequestStatus.Delivered => "badge-green",
+        _ => "badge-slate"
+    };
+    private static readonly System.Globalization.PersianCalendar Pc = new();
+    private static readonly TimeZoneInfo TehranZone = GetTehranZone();
+
+    private static TimeZoneInfo GetTehranZone()
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"); }
+        catch
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time"); }
+            catch { return TimeZoneInfo.CreateCustomTimeZone("Asia/Tehran", TimeSpan.FromHours(3.5), "Asia/Tehran", "Asia/Tehran"); }
+        }
+    }
+
+    /// <summary>تاریخ شمسی برای زمان‌های UTC ذخیره‌شده در API، همیشه با timezone تهران.</summary>
+    public static string ToFaTehran(DateTime dt)
+    {
+        var utc = dt.Kind switch
+        {
+            DateTimeKind.Utc => dt,
+            DateTimeKind.Local => dt.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+        };
+        var d = TimeZoneInfo.ConvertTimeFromUtc(utc, TehranZone);
+        return FaDigits($"{Pc.GetYear(d):0000}/{Pc.GetMonth(d):00}/{Pc.GetDayOfMonth(d):00} - {d.Hour:00}:{d.Minute:00}");
+    }
+
+    public static string ToFaTimeTehran(DateTime dt)
+    {
+        var utc = dt.Kind switch
+        {
+            DateTimeKind.Utc => dt,
+            DateTimeKind.Local => dt.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+        };
+        var d = TimeZoneInfo.ConvertTimeFromUtc(utc, TehranZone);
+        return FaDigits($"{d.Hour:00}:{d.Minute:00}");
+    }
+    public static string FaDigits(string s)
+    {
+        const string fa = "۰۱۲۳۴۵۶۷۸۹";
+        return string.Concat(s.Select(c => c is >= '0' and <= '9' ? fa[c - '0'] : c)).Replace(",", "٬");
+    }
+    /// <summary>تاریخ شمسی با ارقام فارسی، مثال: ۱۴۰۵/۰۹/۲۴ - ۱۱:۵۲</summary>
+    public static string ToFa(DateTime dt)
+    {
+        var d = dt.ToLocalTime();
+        return FaDigits($"{Pc.GetYear(d):0000}/{Pc.GetMonth(d):00}/{Pc.GetDayOfMonth(d):00} - {d.Hour:00}:{d.Minute:00}");
+    }
+}

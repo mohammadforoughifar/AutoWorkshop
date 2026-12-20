@@ -1,0 +1,387 @@
+@page "/stations"
+@attribute [Authorize(Roles = "Admin,Technician")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>ایستگاه‌های کاری | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>🔧 ایستگاه‌های کاری</h1><p>هر ایستگاه کار را دریافت می‌کند، خدمات انجام‌شده را با زمان و اجرت ثبت می‌کند و در پایان کار را تمام می‌کند. با تمام‌شدن همه ایستگاه‌ها، خودرو خودکار وارد صف کنترل کیفیت می‌شود.</p></div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+
+@if (_stations is null) { <div class="empty">در حال بارگذاری…</div> }
+else
+{
+    @if (_scopedStationId is not null)
+    { <div class="alert-ok">👋 @_myName — شما فقط کارهای ایستگاه خودتان (@_selectedStationName) را می‌بینید.</div> }
+    <div class="grid grid-4" style="margin-bottom:16px">
+        @foreach (var s in _stations)
+        {
+            <div class="card" style="cursor:pointer;@(_selectedStation == s.Id ? "border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,148,136,.18)" : "")" @onclick="() => SelectStationAsync(s.Id)">
+                <div style="font-size:17px;font-weight:800">🔧 @s.Name</div>
+                <div style="color:var(--muted);font-size:12.5px;margin:6px 0 10px">@s.Description</div>
+                <span class="badge badge-amber">⏳ @s.WaitingCount منتظر/دریافت</span>
+                <span class="badge badge-violet">⚙️ @s.InProgressCount در حال انجام</span>
+                <span class="badge badge-green">✅ @s.DoneCount تمام‌شده</span>
+            </div>
+        }
+    </div>
+
+    <div class="grid" style="grid-template-columns:1.2fr .8fr;align-items:start">
+        <div class="card">
+            <h3>🗂️ کارهای @(_selectedStationName) </h3>
+            @if (_orders is null) { <div class="empty">در حال بارگذاری…</div> }
+            else if (_orders.Count == 0) { <div class="empty">کاری برای این ایستگاه نیست. از صفحه جزئیات پذیرش، خودرو را به ایستگاه ارجاع دهید.</div> }
+            else
+            {
+                <div class="station-board">
+                    @foreach (var col in BoardColumns)
+                    {
+                        var items = _orders.Where(o => o.Status == col).ToList();
+                        <div class="station-col">
+                            <h5>@Labels.WorkOrderStatus(col) <span class="badge @Labels.WorkOrderCss(col)">@items.Count</span></h5>
+                            @if (items.Count == 0) { <div class="board-empty">—</div> }
+                            @foreach (var o in items)
+                            {
+                                var tech = TechOf(o);
+                                <div class="station-job @(_selected?.Id == o.Id ? "selected" : "")" @onclick="() => SelectOrder(o)">
+                                    <div style="display:flex;justify-content:space-between;gap:6px"><span class="plate">@o.PlateNumber</span><span>🧾 @o.ReceptionNumber</span></div>
+                                    <b>@o.VehicleTitle</b>
+                                    <div style="color:var(--muted);font-size:12px">@o.OwnerName · @o.Services.Count خدمت · @Labels.Money(o.TotalLaborCost)</div>
+                                    <div class="job-tech">
+                                        @if (tech is not null && !string.IsNullOrWhiteSpace(tech.PhotoFileName))
+                                        { <img class="tech-avatar-sm" src="@WorkshopApiClient.TechPhotoSrc(tech.PhotoFileName)" alt="@tech.FullName" /> }
+                                        else { <span class="tech-avatar-sm empty">👤</span> }
+                                        <span>@(o.TechnicianName ?? "بدون تکنسین")</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            <h3>⚙️ مدیریت کار انتخاب‌شده</h3>
+            @if (_selected is null) { <div class="empty">از جدول، یک کار را انتخاب کنید.</div> }
+            else
+            {
+                var o = _selected;
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                    <span class="plate">@o.PlateNumber</span>
+                    <span class="badge @Labels.WorkOrderCss(o.Status)">@Labels.WorkOrderStatus(o.Status)</span>
+                </div>
+                <div style="font-size:13.5px;line-height:2">
+                    🚗 <b>@o.VehicleTitle</b> · @o.OwnerName<br />
+                    🧾 پذیرش: <a href="/receptions/@o.ReceptionId">@o.ReceptionNumber</a> — وضعیت خودرو: @Labels.Status(o.ReceptionStatus)<br />
+                    👨‍🔧 تکنسین: @(string.IsNullOrWhiteSpace(o.TechnicianName) ? "—" : o.TechnicianName)
+                </div>
+                <div class="field" style="margin-top:10px"><label class="lbl">تکنسین این کار (از تکنسین‌های همین ایستگاه)</label>
+                    <div style="display:flex;gap:9px;align-items:center">
+                        @{ var selTech = _technicians.FirstOrDefault(x => x.Id == _selectedTechId); }
+                        @if (selTech is not null && !string.IsNullOrWhiteSpace(selTech.PhotoFileName))
+                        { <img class="tech-avatar-sm" src="@WorkshopApiClient.TechPhotoSrc(selTech.PhotoFileName)" alt="@selTech.FullName" /> }
+                        else { <span class="tech-avatar-sm empty">👤</span> }
+                        <select class="form-select" @bind="_selectedTechId">
+                            <option value="0">— انتخاب تکنسین —</option>
+                            @foreach (var tech in _technicians.Where(x => x.WorkStationId == o.WorkStationId && x.IsActive))
+                            { <option value="@tech.Id">@tech.FullName</option> }
+                        </select>
+                    </div>
+                    @if (!_technicians.Any(x => x.WorkStationId == o.WorkStationId))
+                    { <div style="font-size:11.5px;color:var(--muted)">برای این ایستگاه تکنسینی تعریف نشده؛ از «تعاریف» اضافه کنید. نام آزاد: <input class="form-control" style="margin-top:5px" @bind="_technician" placeholder="نام تکنسین" /></div> }
+                </div>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+                    @if (o.Status == WorkOrderStatus.Waiting || o.Status == WorkOrderStatus.Returned)
+                    { <button class="btn-main" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Received)">📥 دریافت کار</button> }
+                    @if (o.Status == WorkOrderStatus.Received)
+                    { <button class="btn-main" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.InProgress)">▶ شروع کار</button> }
+                    @if (o.Status is WorkOrderStatus.Received or WorkOrderStatus.InProgress)
+                    { <button class="btn-ghost" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Returned)">↩ برگشت</button> }
+                    @if (o.Status == WorkOrderStatus.InProgress)
+                    { <button class="btn-main" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Done)">✅ اتمام کار ایستگاه</button> }
+                </div>
+                @if (o.Status == WorkOrderStatus.Done)
+                { <div class="alert-ok">این کار تمام شده است. اگر همه ایستگاه‌های این پذیرش تمام شده باشند، خودرو وارد صف QC شده است.</div> }
+
+                <h3 style="margin-top:18px">🛠️ خدمات انجام‌شده (@o.Services.Count)</h3>
+                @foreach (var svc in o.Services)
+                {
+                    <div class="marker-row"><div style="flex:1"><b>@svc.ServiceTitle</b>
+                        <div style="color:var(--muted);font-size:12.5px">@svc.Description</div>
+                        <div style="font-size:12px">@Labels.Money(svc.LaborCost) · @svc.DurationMinutes دقیقه · @Labels.ToFa(svc.PerformedAt)</div></div></div>
+                }
+                @if (o.Status is WorkOrderStatus.Received or WorkOrderStatus.InProgress)
+                {
+                    <div style="border-top:1px dashed var(--line);padding-top:12px;margin-top:6px">
+                        <div class="field"><label class="lbl">عنوان خدمت *</label><input class="form-control" @bind="_svcTitle" placeholder="مثلا: تعویض لنت جلو" /></div>
+                        <div class="field"><label class="lbl">توضیح</label><input class="form-control" @bind="_svcDesc" /></div>
+                        <div class="grid grid-2">
+                            <div class="field"><label class="lbl">اجرت (تومان)</label><input class="form-control" type="number" @bind="_svcCost" /></div>
+                            <div class="field"><label class="lbl">مدت (دقیقه)</label><input class="form-control" type="number" @bind="_svcMinutes" /></div>
+                        </div>
+                        <button class="btn-main" @onclick="AddServiceAsync">＋ ثبت خدمت انجام‌شده</button>
+                    </div>
+                }
+                <h3 style="margin-top:20px">📦 درخواست قطعه از انبار (@o.PartRequests.Count)</h3>
+                @foreach (var pr in o.PartRequests)
+                {
+                    <div class="marker-row"><div style="flex:1">
+                        <b>@pr.PartName</b> × @pr.Quantity
+                        <span class="badge @Labels.PartRequestCss(pr.Status)">@Labels.PartRequestStatus(pr.Status)</span>
+                        <span class="badge @Labels.PriorityCss(pr.Priority)">@Labels.Priority(pr.Priority)</span>
+                        @if (pr.Status == PartRequestStatus.Pending)
+                        { <button class="btn-danger-soft" style="padding:3px 10px" @onclick="() => CancelRequestAsync(pr)">لغو درخواست</button> }
+                        @if (!string.IsNullOrWhiteSpace(pr.RequestNote)) { <div style="font-size:12px;color:var(--muted)">📝 @pr.RequestNote</div> }
+                        <div style="font-size:12.5px;color:var(--muted)">
+                            مصرف‌شده: @pr.ConsumedQuantity · برگشتی: @pr.ReturnedQuantity · قابل مصرف/برگشت: @pr.AvailableToConsume
+                            @if (pr.Status == PartRequestStatus.Delivered) { <span>· قیمت واحد: @Labels.Money(pr.UnitPrice)</span> }
+                            @if (!string.IsNullOrWhiteSpace(pr.WarehouseNote)) { <span>· انبار: @pr.WarehouseNote</span> }
+                        </div>
+                        @if (pr.Status == PartRequestStatus.Delivered && pr.AvailableToConsume > 0)
+                        {
+                            <div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap">
+                                <input class="form-control" type="number" min="1" style="max-width:90px;padding:6px 10px" @bind="_consumeQty[pr.Id]" />
+                                <button class="btn-ghost" style="padding:6px 12px" @onclick="() => ConsumeAsync(pr)">✔ ثبت مصرف</button>
+                                <input class="form-control" type="number" min="1" style="max-width:90px;padding:6px 10px" @bind="_returnQty[pr.Id]" />
+                                <button class="btn-ghost" style="padding:6px 12px" @onclick="() => ReturnAsync(pr)">↩ برگشت به انبار</button>
+                            </div>
+                        }
+                    </div></div>
+                }
+                @if (o.Status is not WorkOrderStatus.Done)
+                {
+                    <div class="part-picker">
+                        <div class="part-picker-head">🧺 درخواست جدید قطعه از انبار</div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap">
+                            <input class="form-control" style="max-width:240px" @bind="_partSearch" @bind:event="oninput" placeholder="🔎 جست‌وجوی کالا: نام/کد/برند…" />
+                            <select class="form-select" style="max-width:170px" @bind="_partCatFilter">
+                                <option value="">همه دسته‌ها</option>
+                                @foreach (var c in PartCategories) { <option value="@c">@c</option> }
+                            </select>
+                            <a class="btn-ghost" href="/warehouse">صفحه انبار ←</a>
+                        </div>
+                        <div class="part-list">
+                            @foreach (var p in FilteredParts.Take(8))
+                            {
+                                <div class="part-option @(_reqPartId == p.Id ? "selected" : "")" @onclick="() => _reqPartId = p.Id">
+                                    <div style="flex:1"><b>@p.Name</b> <span class="mono" style="color:var(--muted)">@p.Code</span>
+                                        <div style="font-size:11.5px;color:var(--muted)">@p.Category · @p.Brand · 📍 @p.Location · @Labels.Money(p.SalePrice)</div></div>
+                                    @if (p.StockQuantity == 0) { <span class="badge badge-red">ناموجود</span> }
+                                    else if (p.IsLowStock) { <span class="badge badge-amber">موجودی: @p.StockQuantity ⚠</span> }
+                                    else { <span class="badge badge-green">موجودی: @p.StockQuantity</span> }
+                                </div>
+                            }
+                            @if (!FilteredParts.Any()) { <div class="empty" style="padding:12px">کالایی با این جست‌وجو نیست.</div> }
+                        </div>
+                        @if (SelectedPart is not null)
+                        {
+                            @if (_reqQty > SelectedPart.StockQuantity)
+                            { <div class="alert-err" style="margin:8px 0">⚠️ تعداد درخواستی از موجودی فعلی (@SelectedPart.StockQuantity) بیشتر است؛ انبار ممکن است رد کند یا بعد از شارژ تحویل دهد.</div> }
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:8px">
+                                <div><label class="lbl">تعداد</label>
+                                    <div class="qty-stepper">
+                                        <button type="button" @onclick="() => _reqQty = Math.Max(1, _reqQty - 1)">−</button>
+                                        <input type="number" min="1" @bind="_reqQty" />
+                                        <button type="button" @onclick="() => _reqQty++">+</button>
+                                    </div></div>
+                                <div><label class="lbl">اولویت</label>
+                                    <select class="form-select" style="max-width:150px" @bind="_reqPriority">
+                                        @foreach (var pr in Enum.GetValues<PartRequestPriority>()) { <option value="@pr">@Labels.Priority(pr)</option> }
+                                    </select></div>
+                                <div style="flex:1;min-width:160px"><label class="lbl">توضیح برای انبار</label>
+                                    <input class="form-control" @bind="_reqNote" placeholder="مثلا: برای همین خودرو، سمت راست" /></div>
+                                <button class="btn-ghost" @onclick="AddToCart">＋ افزودن به سبد درخواست</button>
+                            </div>
+                        }
+                        @if (_cart.Count > 0)
+                        {
+                            <table class="table-w" style="margin-top:12px"><thead><tr><th>کالا</th><th>تعداد</th><th>اولویت</th><th>برآورد</th><th></th></tr></thead>
+                            <tbody>@foreach (var c in _cart)
+                            {
+                                <tr><td><b>@c.Part.Name</b><div style="font-size:11.5px;color:var(--muted)">@c.Note</div></td>
+                                <td>@c.Quantity</td><td><span class="badge @Labels.PriorityCss(c.Priority)">@Labels.Priority(c.Priority)</span></td>
+                                <td>@Labels.Money(c.Part.SalePrice * c.Quantity)</td>
+                                <td><button class="btn-danger-soft" @onclick="() => _cart.Remove(c)">حذف</button></td></tr>
+                            }</tbody></table>
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px">
+                                <b>جمع برآوردی سبد: @Labels.Money(_cart.Sum(c => c.Part.SalePrice * c.Quantity))</b>
+                                <button class="btn-main" @onclick="SubmitCartAsync">📨 ارسال همه (@_cart.Count قلم) به انبار</button>
+                            </div>
+                        }
+                        @if (_reqMsg is not null) { <div class="alert-ok" style="margin-top:10px">@_reqMsg</div> }
+                    </div>
+                }
+
+                <div style="margin-top:12px;font-weight:800">جمع اجرت این ایستگاه: @Labels.Money(o.TotalLaborCost) · جمع زمان: @o.TotalDurationMinutes دقیقه</div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<WorkStationDto>? _stations;
+    private List<WorkOrderDto>? _orders;
+    private WorkOrderDto? _selected;
+    private int _selectedStation;
+    private string _selectedStationName = "همه ایستگاه‌ها";
+    private string? _error;
+    private string _technician = "", _svcTitle = "", _svcDesc = "";
+    private decimal _svcCost; private int _svcMinutes = 30;
+    private List<PartDto> _parts = new();
+    private List<TechnicianDto> _technicians = new();
+    private int? _scopedStationId;
+    private string _myName = "";
+    private int _selectedTechId;
+    private int _reqPartId; private int _reqQty = 1;
+    private string _partSearch = "", _partCatFilter = "", _reqNote = "";
+    private string? _reqMsg;
+    private PartRequestPriority _reqPriority = PartRequestPriority.Normal;
+    private readonly List<CartItem> _cart = new();
+    private readonly Dictionary<int, int> _consumeQty = new(), _returnQty = new();
+    private static readonly string[] PartCategories = { "ترمز", "موتور", "برقی", "جلوبندی", "مصرفی", "بدنه", "گیربکس", "سایر" };
+    private IEnumerable<PartDto> FilteredParts => _parts.Where(p =>
+        (string.IsNullOrWhiteSpace(_partCatFilter) || p.Category == _partCatFilter) &&
+        (string.IsNullOrWhiteSpace(_partSearch) || p.Name.Contains(_partSearch) || p.Code.Contains(_partSearch)
+            || (p.Brand != null && p.Brand.Contains(_partSearch))));
+    private PartDto? SelectedPart => _parts.FirstOrDefault(p => p.Id == _reqPartId);
+    private record CartItem(PartDto Part, int Quantity, PartRequestPriority Priority, string? Note);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _parts = await Api.GetPartsAsync();
+            _technicians = await Api.GetTechniciansAsync();
+            try
+            {
+                var mine = await Api.GetMyStationAsync();
+                if (mine is not null && mine.Value.TryGetProperty("isTechnician", out var isTech) && isTech.GetBoolean())
+                {
+                    _scopedStationId = mine.Value.GetProperty("stationId").GetInt32();
+                    _myName = mine.Value.GetProperty("fullName").GetString() ?? "";
+                }
+            }
+            catch { }
+            _stations = await Api.GetWorkStationsAsync();
+            if (_scopedStationId is not null)
+                _stations = _stations.Where(x => x.Id == _scopedStationId).ToList();
+            if (_stations.Count > 0) await SelectStationAsync(_stations[0].Id);
+            else await LoadOrdersAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SelectStationAsync(int id)
+    {
+        _selectedStation = id;
+        _selectedStationName = _stations?.FirstOrDefault(s => s.Id == id)?.Name ?? "";
+        _selected = null;
+        await LoadOrdersAsync();
+    }
+
+    private async Task LoadOrdersAsync()
+    {
+        try
+        {
+            _error = null; _orders = await Api.GetWorkOrdersAsync(_selectedStation == 0 ? null : _selectedStation);
+            if (_selected is null && _orders.Count > 0) SelectOrder(_orders[0]);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static readonly WorkOrderStatus[] BoardColumns =
+        { WorkOrderStatus.Waiting, WorkOrderStatus.Received, WorkOrderStatus.InProgress, WorkOrderStatus.Done, WorkOrderStatus.Returned };
+    private TechnicianDto? TechOf(WorkOrderDto o)
+        => o.TechnicianId is not null ? _technicians.FirstOrDefault(x => x.Id == o.TechnicianId)
+           : _technicians.FirstOrDefault(x => x.FullName == o.TechnicianName);
+
+    private void SelectOrder(WorkOrderDto o)
+    {
+        _selected = o; _technician = o.TechnicianName ?? "";
+        _selectedTechId = o.TechnicianId ?? 0;
+        foreach (var pr in o.PartRequests) { _consumeQty.TryAdd(pr.Id, 1); _returnQty.TryAdd(pr.Id, 1); }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _stations = await Api.GetWorkStationsAsync();
+        await LoadOrdersAsync();
+        if (_selected is not null)
+            _selected = _orders?.FirstOrDefault(o => o.Id == _selected.Id);
+    }
+
+    private async Task ChangeStatusAsync(WorkOrderDto o, WorkOrderStatus next)
+    {
+        var (ok, err, updated) = await Api.ChangeWorkOrderStatusAsync(o.Id,
+            new ChangeWorkOrderStatusRequest { Status = next, TechnicianName = _technician, TechnicianId = _selectedTechId == 0 ? null : _selectedTechId });
+        if (!ok) { _error = err; return; }
+        _error = null; _selected = updated; await RefreshAsync();
+    }
+
+    private async Task AddServiceAsync()
+    {
+        if (_selected is null) return;
+        if (string.IsNullOrWhiteSpace(_svcTitle)) { _error = "عنوان خدمت الزامی است."; return; }
+        var (ok, err) = await Api.AddServiceAsync(_selected.Id, new AddServiceRequest
+        { ServiceTitle = _svcTitle, Description = _svcDesc, LaborCost = _svcCost, DurationMinutes = _svcMinutes });
+        if (!ok) { _error = err; return; }
+        _error = null; _svcTitle = ""; _svcDesc = ""; _svcCost = 0;
+        await RefreshAsync();
+    }
+
+    private void AddToCart()
+    {
+        if (SelectedPart is null) { _error = "ابتدا یک کالا را از فهرست انتخاب کنید."; return; }
+        if (_reqQty < 1) { _error = "تعداد باید حداقل ۱ باشد."; return; }
+        var existing = _cart.FirstOrDefault(c => c.Part.Id == SelectedPart.Id && c.Priority == _reqPriority);
+        if (existing is not null) _cart.Remove(existing);
+        _cart.Add(new CartItem(SelectedPart, (existing?.Quantity ?? 0) + _reqQty, _reqPriority,
+            string.IsNullOrWhiteSpace(_reqNote) ? existing?.Note : _reqNote));
+        _reqMsg = $"{SelectedPart.Name} به سبد درخواست اضافه شد.";
+        _reqNote = ""; _reqQty = 1;
+    }
+
+    private async Task SubmitCartAsync()
+    {
+        if (_selected is null || _cart.Count == 0) return;
+        var sent = 0;
+        foreach (var item in _cart.ToList())
+        {
+            var (ok, err) = await Api.CreatePartRequestAsync(_selected.Id, new CreatePartRequestInput
+            { PartId = item.Part.Id, Quantity = item.Quantity, Priority = item.Priority, RequestNote = item.Note });
+            if (!ok) { _error = err; return; }
+            sent++;
+        }
+        _cart.Clear();
+        _reqMsg = $"✅ {sent} درخواست برای این خودرو به انبار ارسال شد؛ از بخش «درخواست‌های این کار» وضعیتشان را می‌بینید.";
+        _error = null;
+        _parts = await Api.GetPartsAsync();
+        await RefreshAsync();
+    }
+
+    private async Task CancelRequestAsync(PartRequestDto pr)
+    {
+        var (ok, err) = await Api.CancelPartRequestAsync(pr.Id);
+        if (!ok) { _error = err; return; }
+        _error = null; await RefreshAsync();
+    }
+
+    private async Task ConsumeAsync(PartRequestDto pr)
+    {
+        var (ok, err) = await Api.ConsumePartRequestAsync(pr.Id, _consumeQty.GetValueOrDefault(pr.Id, 1));
+        if (!ok) { _error = err; return; }
+        _error = null; await RefreshAsync();
+    }
+
+    private async Task ReturnAsync(PartRequestDto pr)
+    {
+        var (ok, err) = await Api.ReturnPartRequestAsync(pr.Id, _returnQty.GetValueOrDefault(pr.Id, 1));
+        if (!ok) { _error = err; return; }
+        _error = null; _parts = await Api.GetPartsAsync(); await RefreshAsync();
+    }
+}

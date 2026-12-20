@@ -1,0 +1,15 @@
+[
+  {
+    "Name": "AutoWorkshop (API + Web)",
+    "Projects": [
+      {
+        "Path": "src\\AutoWorkshop.Api\\AutoWorkshop.Api.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "src\\AutoWorkshop.Web\\AutoWorkshop.Web.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]

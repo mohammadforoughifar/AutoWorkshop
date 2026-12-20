@@ -1,0 +1,214 @@
+@page "/print/estimate/{ReceptionId:int}"
+@attribute [Authorize]
+@layout PrintLayout
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>پیش‌فاکتور برآورد | اتوپرو</PageTitle>
+
+@if (!_loaded)
+{
+    <div class="empty">در حال بارگذاری پیش‌فاکتور…</div>
+}
+else if (_estimate is null)
+{
+    <div class="print-page">
+        <div class="empty">برآوردی برای این پذیرش ذخیره نشده است. ابتدا پیش‌نویس برآورد را ذخیره کنید.</div>
+        <div class="no-print" style="text-align:center"><a class="btn-ghost" href="/receptions/@ReceptionId">بازگشت به پذیرش</a></div>
+    </div>
+}
+else
+{
+    <div class="print-page">
+        <div class="print-head">
+            <div>
+                <div class="print-logo">🚗 اتوپرو</div>
+                <div class="print-sub">پیش‌فاکتور / برآورد هزینه خدمات و کالا — تعمیرگاه تخصصی</div>
+            </div>
+            <div class="print-meta">
+                نسخهٔ برآورد: <b>@Labels.FaDigits(_estimate.Revision.ToString())</b><br />
+                تاریخ ایجاد: @Labels.ToFa(_estimate.CreatedAt)<br />
+                وضعیت: @StatusText
+            </div>
+        </div>
+
+        <table class="print-table">
+            <tr><th>پلاک</th><td class="mono">@_estimate.PlateNumber</td><th>خودرو</th><td>@_estimate.VehicleTitle</td></tr>
+            <tr><th>شماره پذیرش</th><td>@_estimate.ReceptionNumber</td><th>مشتری</th><td>@_estimate.OwnerName — <span class="mono">@_estimate.OwnerMobile</span></td></tr>
+            <tr><th>عنوان</th><td colspan="3">@_estimate.Title</td></tr>
+        </table>
+
+        @if (!string.IsNullOrWhiteSpace(_estimate.Note))
+        {
+            <h4>توضیحات و شرایط</h4>
+            <div class="print-box" style="white-space:pre-wrap">@_estimate.Note</div>
+        }
+
+        <h4>اقلام پیش‌فاکتور</h4>
+        <table class="print-table">
+            <thead><tr><th>ردیف</th><th>نوع</th><th>شرح خدمت یا کالا</th><th>تعداد</th><th>قیمت واحد (تومان)</th><th>جمع (تومان)</th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < _estimate.Lines.Count; i++)
+            {
+                var line = _estimate.Lines[i];
+                <tr>
+                    <td>@Labels.FaDigits((i + 1).ToString())</td>
+                    <td>@line.Category</td>
+                    <td>@line.Title</td>
+                    <td>@Labels.FaDigits(line.Quantity.ToString())</td>
+                    <td>@Labels.FaDigits(line.UnitPrice.ToString("N0"))</td>
+                    <td><b>@Labels.FaDigits(line.LineTotal.ToString("N0"))</b></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+
+        <div class="print-totals">
+            <div>جمع اقلام: <b>@Labels.Money(_estimate.SubTotal)</b></div>
+            <div>تخفیف: <b>− @Labels.Money(_estimate.Discount)</b></div>
+            <div>مالیات (@Labels.FaDigits(_estimate.TaxPercent.ToString("0.##"))٪): <b>+ @Labels.Money(_estimate.TaxAmount)</b></div>
+            <div class="grand">مبلغ نهایی برآورد: @Labels.Money(_estimate.GrandTotal)</div>
+        </div>
+
+        <div class="sign-row">
+            <div>
+                @if (_estimate.InPersonSignatureDataUrl is not null)
+                {
+                    <img src="@_estimate.InPersonSignatureDataUrl" alt="امضای حضوری مشتری" style="max-width:260px;max-height:100px;object-fit:contain;background:white" />
+                }
+                else
+                {
+                    <br /><br /><span>________________</span>
+                }
+                <div style="margin-top:7px">امضای حضوری مشتری</div>
+            </div>
+            <div>امضای تعمیرگاه<br /><br />________________</div>
+        </div>
+
+        <div class="no-print" style="margin-top:22px;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn-main" @onclick="PrintAsync">🖨 چاپ پیش‌فاکتور</button>
+            <a class="btn-ghost" href="/receptions/@ReceptionId">بازگشت به پذیرش</a>
+        </div>
+
+        <div class="no-print" style="margin-top:24px;border-top:2px solid var(--line);padding-top:18px">
+            <h4 style="border:0;margin-top:0">امضای حضوری روی همین برگ</h4>
+            <p style="color:var(--muted);line-height:1.9">اگر برآورد را حضوری امضا می‌کنید، امضا را داخل کادر رسم کنید یا تصویر فایل امضا را انتخاب کنید. این امضا جدا از امضای آنلاین مشتری ذخیره می‌شود و در خروجی چاپی نمایش داده می‌شود.</p>
+            @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+            @if (_message is not null) { <div class="alert-ok">@_message</div> }
+            <label class="lbl" for="inPersonEstimateSignature">امضای رسم‌شده</label>
+            <canvas id="inPersonEstimateSignature" style="width:100%;height:170px;border:1px dashed #8799ac;border-radius:12px;background:#fff;touch-action:none;display:block"></canvas>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button class="btn-ghost" disabled="@_busy" @onclick="ClearInPersonSignatureAsync">پاک‌کردن کادر</button>
+                <button class="btn-main" disabled="@_busy" @onclick="AttachDrawnInPersonSignatureAsync">اتصال امضای رسم‌شده</button>
+            </div>
+            <div class="field" style="margin-top:18px">
+                <label class="lbl" for="inPersonSignatureFile">یا انتخاب تصویر فایل امضا (PNG، JPG یا WebP، حداکثر ۲ مگابایت)</label>
+                <InputFile id="inPersonSignatureFile" class="form-control" OnChange="UploadInPersonSignatureAsync" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+            </div>
+            @if (_estimate.InPersonSignatureDataUrl is not null)
+            {
+                <div class="alert-ok" style="margin-top:14px">
+                    <b>تصویر امضای حضوری متصل است:</b> @_estimate.InPersonSignatureFileName<br />
+                    @if (_estimate.InPersonSignatureAttachedAt is not null) { <span>زمان: @Labels.ToFa(_estimate.InPersonSignatureAttachedAt.Value)<br /></span> }
+                    SHA-256: <code style="word-break:break-all">@_estimate.InPersonSignatureSha256</code><br />
+                    <img src="@_estimate.InPersonSignatureDataUrl" alt="پیوست امضای حضوری" style="max-width:320px;width:100%;border:1px solid #ccd6df;border-radius:8px;background:white;margin-top:8px" />
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private const string CanvasId = "inPersonEstimateSignature";
+    private const long MaxSignatureBytes = 2 * 1024 * 1024;
+    [Parameter] public int ReceptionId { get; set; }
+    private RepairEstimateDto? _estimate;
+    private bool _loaded, _busy, _canvasReady;
+    private string? _error, _message;
+    private string StatusText => _estimate?.Status switch
+    {
+        EstimateStatus.Draft => "پیش‌نویس", EstimateStatus.Sent => "ارسال‌شده؛ منتظر مشتری",
+        EstimateStatus.Approved => "تأیید و امضا شده", EstimateStatus.Rejected => "ردشده توسط مشتری",
+        EstimateStatus.Expired => "منقضی‌شده", _ => _estimate?.Status.ToString() ?? ""
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loaded = false;
+        _error = _message = null;
+        _canvasReady = false;
+        try { _estimate = await Api.GetEstimateAsync(ReceptionId); }
+        catch (Exception ex) { _error = ex.Message; }
+        _loaded = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_canvasReady && _loaded && _estimate is not null)
+        {
+            await JS.InvokeVoidAsync("quoteSignature.init", CanvasId);
+            _canvasReady = true;
+        }
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
+    private async Task ClearInPersonSignatureAsync() => await JS.InvokeVoidAsync("quoteSignature.clear", CanvasId);
+
+    private async Task AttachDrawnInPersonSignatureAsync()
+    {
+        var dataUrl = await JS.InvokeAsync<string>("quoteSignature.toDataUrl", CanvasId);
+        if (string.IsNullOrWhiteSpace(dataUrl))
+        {
+            _error = "لطفاً امضا را داخل کادر رسم کنید یا تصویر فایل امضا را انتخاب کنید.";
+            return;
+        }
+        await AttachInPersonSignatureAsync(dataUrl, "in-person-signature.png");
+    }
+
+    private async Task UploadInPersonSignatureAsync(InputFileChangeEventArgs e)
+    {
+        _error = _message = null;
+        var file = e.File;
+        if (file.Size <= 0 || file.Size > MaxSignatureBytes)
+        {
+            _error = "حجم تصویر باید بین ۱ بایت تا ۲ مگابایت باشد.";
+            return;
+        }
+        var contentType = file.ContentType?.ToLowerInvariant() ?? "";
+        if (string.IsNullOrWhiteSpace(contentType))
+        {
+            contentType = Path.GetExtension(file.Name).ToLowerInvariant() switch
+            {
+                ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", _ => ""
+            };
+        }
+        if (contentType is not ("image/png" or "image/jpeg" or "image/webp"))
+        {
+            _error = "فقط تصویر PNG، JPG یا WebP مجاز است.";
+            return;
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxSignatureBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var dataUrl = $"data:{contentType};base64,{Convert.ToBase64String(memory.ToArray())}";
+            await AttachInPersonSignatureAsync(dataUrl, file.Name);
+        }
+        catch (Exception ex) { _error = $"خواندن فایل امضا ناموفق بود: {ex.Message}"; }
+    }
+
+    private async Task AttachInPersonSignatureAsync(string dataUrl, string fileName)
+    {
+        _error = _message = null;
+        _busy = true;
+        var (ok, error, updated) = await Api.AttachEstimateInPersonSignatureAsync(ReceptionId,
+            new EstimateInPersonSignatureRequest { SignatureDataUrl = dataUrl, FileName = fileName });
+        _busy = false;
+        if (!ok || updated is null) { _error = error; return; }
+        _estimate = updated;
+        _message = "تصویر امضای حضوری با موفقیت متصل شد و در برگ چاپی قرار گرفت.";
+        await JS.InvokeVoidAsync("quoteSignature.clear", CanvasId);
+    }
+}

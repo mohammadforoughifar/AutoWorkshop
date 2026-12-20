@@ -1,0 +1,38 @@
+@page "/invoices"
+@attribute [Authorize(Roles = "Admin,Receptionist")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>فاکتورها | اتوپرو</PageTitle>
+<div class="page-head">
+    <div><h1>💳 فاکتورها و تحویل</h1><p>فاکتورها از صفحه جزئیات پذیرش و بعد از قبول QC ساخته می‌شوند؛ اینجا فقط مشاهده و پیگیری پرداخت/تحویل است.</p></div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_list is null) { <div class="empty">در حال بارگذاری…</div> }
+else if (_list.Count == 0) { <div class="card empty">هنوز فاکتوری صادر نشده است.</div> }
+else
+{
+    <div class="card"><table class="table-w">
+        <thead><tr><th>شماره فاکتور</th><th>پلاک / خودرو</th><th>مشتری</th><th>ردیف‌ها</th><th>جمع نهایی</th><th>پرداخت</th><th>وضعیت خودرو</th><th></th></tr></thead>
+        <tbody>@foreach (var inv in _list)
+        {
+            <tr><td class="mono">@inv.InvoiceNumber</td>
+            <td><span class="plate">@inv.PlateNumber</span> @inv.VehicleTitle</td>
+            <td>@inv.OwnerName</td><td>@inv.Lines.Count ردیف</td>
+            <td><b>@Labels.Money(inv.GrandTotal)</b></td>
+            <td>@if (inv.IsPaid) { <span class="badge badge-green">پرداخت‌شده</span> } else { <span class="badge badge-amber">پرداخت‌نشده</span> }</td>
+            <td><span class="badge @Labels.StatusCss(inv.ReceptionStatus)">@Labels.Status(inv.ReceptionStatus)</span></td>
+            <td><a href="/receptions/@inv.ReceptionId">جزئیات و تحویل ←</a></td></tr>
+        }</tbody></table></div>
+}
+
+@code {
+    private List<InvoiceDto>? _list;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        try { _list = await Api.GetInvoicesAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

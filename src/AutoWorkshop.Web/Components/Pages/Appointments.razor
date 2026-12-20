@@ -1,0 +1,102 @@
+@page "/appointments"
+@attribute [Authorize(Roles = "Admin,Receptionist")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>مدیریت نوبت‌های مشتری | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>📅 مدیریت نوبت‌های Portal</h1><p>درخواست‌های آنلاین مشتریان را ببینید، نوبت را تأیید کنید یا پس از انجام کار وضعیت را ببندید. بازه‌های لغو‌شده دوباره در تقویم مشتری آزاد می‌شوند.</p></div>
+    <a class="btn-ghost" href="/portal" target="_blank">🔗 مشاهده Portal مشتری</a>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+<div class="grid grid-4" style="margin-bottom:16px">
+    <div class="card stat"><div class="icon">⏳</div><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Pending)</div><div class="lbl">در انتظار تأیید</div></div></div>
+    <div class="card stat"><div class="icon">✅</div><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Confirmed)</div><div class="lbl">تأییدشده</div></div></div>
+    <div class="card stat"><div class="icon">🛠️</div><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Completed)</div><div class="lbl">انجام‌شده</div></div></div>
+    <div class="card stat"><div class="icon">🚫</div><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Cancelled)</div><div class="lbl">لغوشده</div></div></div>
+</div>
+
+<div class="card">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+        <h3 style="margin:0">فهرست نوبت‌ها</h3>
+        <select class="form-select" style="max-width:220px" @bind="_filter">
+            <option value="All">همهٔ وضعیت‌ها</option><option value="Pending">در انتظار تأیید</option><option value="Confirmed">تأییدشده</option><option value="Completed">انجام‌شده</option><option value="Cancelled">لغوشده</option>
+        </select>
+    </div>
+    @if (_loading) { <div class="empty">در حال دریافت نوبت‌ها…</div> }
+    else
+    {
+        var rows = _appointments.Where(a => _filter == "All" || a.Status.ToString() == _filter).OrderBy(a => a.StartAt).ToList();
+        if (rows.Count == 0) { <div class="empty">نوبتی با این فیلتر وجود ندارد.</div> }
+        else
+        {
+            <div class="table-wrap"><table class="table-w"><thead><tr><th>مشتری و خودرو</th><th>زمان (تهران)</th><th>خدمت / توضیح</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+            @foreach (var a in rows)
+            {
+                <tr>
+                    <td><b>@a.CustomerName</b><div class="muted" style="font-size:12px">@a.VehicleTitle · @a.PlateNumber</div></td>
+                    <td>@Labels.ToFaTehran(a.StartAt)<div class="muted" style="font-size:11px">تا @Labels.ToFaTimeTehran(a.EndAt)</div></td>
+                    <td><b>@a.Title</b>@if (!string.IsNullOrWhiteSpace(a.Note)) { <div class="muted" style="font-size:12px">@a.Note</div> }</td>
+                    <td><span class="badge @StatusCss(a.Status)">@StatusText(a.Status)</span></td>
+                    <td>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap">
+                            @if (a.Status == AppointmentStatus.Pending) { <button class="btn-main" disabled="@(_busyIdValue == a.Id)" @onclick="() => ChangeStatusAsync(a.Id, AppointmentStatus.Confirmed)">تأیید نوبت</button> }
+                            @if (a.Status == AppointmentStatus.Confirmed) { <button class="btn-main" disabled="@(_busyIdValue == a.Id)" @onclick="() => ChangeStatusAsync(a.Id, AppointmentStatus.Completed)">ثبت انجام کار</button> }
+                            @if (a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed) { <button class="btn-ghost" disabled="@(_busyIdValue == a.Id)" @onclick="() => ChangeStatusAsync(a.Id, AppointmentStatus.Cancelled)">لغو</button> }
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody></table></div>
+        }
+    }
+</div>
+
+@code {
+    private List<PortalAppointmentDto> _appointments = new();
+    private bool _loading = true;
+    private int? _busyIdValue;
+    private string? _error, _message;
+    private string _filter = "All";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try { _appointments = await Api.GetAppointmentsAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task ChangeStatusAsync(int id, AppointmentStatus status)
+    {
+        _error = _message = null; _busyIdValue = id;
+        var (ok, error, appointment) = await Api.SetAppointmentStatusAsync(id, status);
+        _busyIdValue = null;
+        if (!ok || appointment is null) { _error = error; return; }
+        _appointments = _appointments.Select(a => a.Id == id ? appointment : a).ToList();
+        _message = status switch
+        {
+            AppointmentStatus.Confirmed => "نوبت تأیید شد و در Portal مشتری به‌روز شد.",
+            AppointmentStatus.Completed => "وضعیت انجام کار ثبت شد.",
+            AppointmentStatus.Cancelled => "نوبت لغو شد و بازه دوباره در تقویم آزاد است.",
+            _ => "وضعیت نوبت به‌روز شد."
+        };
+    }
+
+    private static string StatusText(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.Pending => "در انتظار تأیید", AppointmentStatus.Confirmed => "تأیید شده",
+        AppointmentStatus.Cancelled => "لغوشده", AppointmentStatus.Completed => "انجام‌شده", _ => status.ToString()
+    };
+    private static string StatusCss(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.Confirmed => "badge-green", AppointmentStatus.Cancelled => "badge-red",
+        AppointmentStatus.Completed => "badge-slate", _ => "badge-amber"
+    };
+}

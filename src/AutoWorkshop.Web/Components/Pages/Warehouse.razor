@@ -1,0 +1,391 @@
+@page "/warehouse"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>انبار | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>📦 انبار حرفه‌ای</h1><p>کاتالوگ کالا، صندوق درخواست‌ها به تفکیک خودرو و ایستگاه، و جزئیات کامل هر درخواست — درخواست موجودی را کم نمی‌کند؛ تحویل کم می‌کند و مصرف در فاکتور می‌نشیند.</p></div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_msg is not null) { <div class="alert-ok">@_msg</div> }
+
+<div class="grid grid-4" style="margin-bottom:16px">
+    <div class="card stat"><div class="icon">📥</div><div><div class="num">@PendingCount</div><div class="lbl">درخواست در انتظار تصمیم · کل انبار</div></div></div>
+    <div class="card stat"><div class="icon">🚚</div><div><div class="num">@ApprovedCount</div><div class="lbl">تأییدشده، منتظر تحویل · کل انبار</div></div></div>
+    <div class="card stat"><div class="icon">🗄️</div><div><div class="num">@_parts.Count</div><div class="lbl">قلم کالای تعریف‌شده</div></div></div>
+    <div class="card stat"><div class="icon">⚠️</div><div><div class="num">@_parts.Count(p => p.IsLowStock)</div><div class="lbl">کالای زیر حداقل موجودی</div></div></div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <h3 style="margin:0">📥 صندوق درخواست‌های قطعه</h3>
+        <span class="badge badge-amber">@_requests.Count درخواست با فیلتر فعلی</span>
+    </div>
+    <div class="wh-filters">
+        <input class="form-control" style="max-width:280px" @bind="_reqQ" @bind:event="oninput" placeholder="🔎 پلاک / قطعه / کد / شماره پذیرش…" />
+        <select class="form-select" style="max-width:210px" @bind="_stationFilter">
+            <option value="0">همه ایستگاه‌ها</option>
+            @foreach (var s in _stations) { <option value="@s.Id">🔧 @s.Name</option> }
+        </select>
+        <select class="form-select" style="max-width:190px" @bind="_statusFilter">
+            <option value="">همه وضعیت‌ها</option>
+            @foreach (var s in Enum.GetValues<PartRequestStatus>()) { <option value="@s">@Labels.PartRequestStatus(s)</option> }
+        </select>
+        <button class="btn-main" @onclick="ApplyFiltersAsync">اعمال فیلتر</button>
+        <button class="btn-ghost" @onclick="ClearFiltersAsync">حذف فیلتر</button>
+    </div>
+
+    <div class="grid" style="grid-template-columns:1.25fr .75fr;align-items:start;margin-top:14px">
+        <div>
+            @if (_requests.Count == 0) { <div class="empty">درخواستی با این فیلتر نیست.</div> }
+            @foreach (var group in GroupedRequests)
+            {
+                <div class="req-group">
+                    <div class="req-group-head">
+                        <span class="plate">@group.Key.Plate</span>
+                        <b>@group.Key.Vehicle</b>
+                        <span>🔧 @group.Key.Station</span>
+                        <span style="color:var(--muted)">@group.Key.Reception</span>
+                        <span class="badge badge-amber" style="margin-inline-start:auto">@group.Count(r => r.Status == PartRequestStatus.Pending) در انتظار</span>
+                        <span class="badge badge-slate">@group.Count() درخواست</span>
+                    </div>
+                    @foreach (var r in group)
+                    {
+                        <div class="req-row @(_selected?.Id == r.Id ? "selected" : "")" @onclick="() => SelectRequestAsync(r)">
+                            <div style="flex:1">
+                                <b>@r.PartName</b> <span class="mono" style="color:var(--muted)">@r.PartCode</span>
+                                <span>× @r.Quantity</span>
+                                <span class="badge @Labels.PriorityCss(r.Priority)">@Labels.Priority(r.Priority)</span>
+                                <div style="font-size:12px;color:var(--muted)">@Labels.ToFa(r.RequestedAt) · مصرف @r.ConsumedQuantity · برگشت @r.ReturnedQuantity</div>
+                            </div>
+                            <span class="badge @Labels.PartRequestCss(r.Status)">@Labels.PartRequestStatus(r.Status)</span>
+                            <span>جزئیات ←</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="card" style="box-shadow:none">
+            <h3>🧾 جزئیات درخواست</h3>
+            @if (SelectedOutsideCurrentFilter)
+            { <div class="empty" style="padding:8px">این درخواست با فیلتر فعلی در فهرست نیست؛ جزئیات تازهٔ آن نمایش داده می‌شود.</div> }
+            @if (_detail is null) { <div class="empty">از فهرست گروه‌بندی‌شده، یک درخواست را انتخاب کنید.</div> }
+            else
+            {
+                var d = _detail;
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                    <span class="plate">@d.PlateNumber</span>
+                    <span class="badge @Labels.PartRequestCss(d.Status)">@Labels.PartRequestStatus(d.Status)</span>
+                </div>
+                <table class="table-w" style="margin-top:10px"><tbody>
+                    <tr><td>خودرو</td><td><b>@d.VehicleTitle</b></td></tr>
+                    <tr><td>مشتری</td><td>@d.OwnerName <span class="mono">@d.OwnerMobile</span></td></tr>
+                    <tr><td>پذیرش / وضعیت خودرو</td><td><a href="/receptions/@d.ReceptionId">@d.ReceptionNumber</a> · @Labels.Status(d.ReceptionStatus)</td></tr>
+                    <tr><td>ایستگاه / تکنسین</td><td>🔧 @d.WorkStationName · @(d.TechnicianName ?? "—") · کار: @Labels.WorkOrderStatus(d.WorkOrderStatus)</td></tr>
+                    <tr><td>قطعه</td><td><b>@d.PartName</b> <span class="mono">@d.PartCode</span></td></tr>
+                    <tr><td>تعداد / مصرف / برگشت</td><td>@d.Quantity · @d.ConsumedQuantity · @d.ReturnedQuantity (قابل مصرف/برگشت: @d.AvailableToConsume)</td></tr>
+                    <tr><td>اولویت درخواست</td><td><span class="badge @Labels.PriorityCss(d.Priority)">@Labels.Priority(d.Priority)</span> @d.RequestNote</td></tr>
+                    <tr><td>موجودی فعلی قطعه</td><td><b>@d.CurrentPartStock</b></td></tr>
+                    @if (d.UnitPrice > 0) { <tr><td>قیمت قفل‌شده تحویل</td><td>@Labels.Money(d.UnitPrice)</td></tr> }
+                    @if (!string.IsNullOrWhiteSpace(d.CustomerDescription)) { <tr><td>شرح مشتری</td><td>@d.CustomerDescription</td></tr> }
+                </tbody></table>
+
+                <div class="req-timeline">
+                    <span class="@(true ? "done" : "")">۱ درخواست @Labels.ToFa(d.RequestedAt)</span>
+                    <span class="@(d.DecidedAt is not null ? "done" : "")">۲ تصمیم انبار @(d.DecidedAt is null ? "" : Labels.ToFa(d.DecidedAt.Value))</span>
+                    <span class="@(d.DeliveredAt is not null ? "done" : "")">۳ تحویل @(d.DeliveredAt is null ? "" : Labels.ToFa(d.DeliveredAt.Value))</span>
+                    <span class="@(d.ConsumedQuantity > 0 ? "done" : "")">۴ مصرف @d.ConsumedQuantity از @d.Quantity</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(d.WarehouseNote)) { <div class="alert-ok">یادداشت انبار: @d.WarehouseNote</div> }
+
+                @if (d.Status == PartRequestStatus.Pending)
+                {
+                    <input class="form-control" style="margin-bottom:8px" placeholder="یادداشت انبار (علت رد یا توضیح)" @bind="_detailNote" />
+                    <div style="display:flex;gap:8px">
+                        <button class="btn-main" @onclick="() => DecideAsync(true)">✔ تأیید درخواست</button>
+                        <button class="btn-danger-soft" style="padding:10px 16px" @onclick="() => DecideAsync(false)">✖ رد درخواست</button>
+                    </div>
+                }
+                else if (d.Status == PartRequestStatus.Approved)
+                { <button class="btn-main" @onclick="DeliverAsync">🚚 تحویل به ایستگاه (کسر از موجودی)</button> }
+                @if (d.Status is PartRequestStatus.Pending or PartRequestStatus.Approved)
+                {
+                    <div style="margin-top:12px;border-top:1px dashed var(--line);padding-top:12px">
+                        <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">اگر این کالا موجود نیست یا کافی نیست، پرونده کسری بسازید تا فرایند خرید و تصمیم مشتری شروع شود:</div>
+                        <a class="btn-ghost" href="/shortages">🧾 رفتن به پرونده‌های کسری</a>
+                        <button class="btn-main" style="margin-inline-start:8px" @onclick="CreateShortageAsync">🧾 ثبت کسری و شروع خرید</button>
+                    </div>
+                }
+
+                @if (d.Services.Count > 0)
+                {
+                    <h3 style="margin-top:18px">🛠️ خدمات همین کار (@d.Services.Count)</h3>
+                    @foreach (var s in d.Services)
+                    { <div class="marker-row"><div style="flex:1"><b>@s.ServiceTitle</b><div style="font-size:12px;color:var(--muted)">@Labels.Money(s.LaborCost) · @s.DurationMinutes دقیقه</div></div></div> }
+                }
+            }
+        </div>
+    </div>
+</div>
+
+<div class="grid" style="grid-template-columns:1.2fr .8fr;align-items:start">
+    <div class="card">
+        <h3>🗄️ کاتالوگ کالاها</h3>
+        <div class="wh-filters">
+            <input class="form-control" style="max-width:260px" @bind="_partQ" @bind:event="oninput" placeholder="🔎 نام / کد / برند کالا…" />
+            <select class="form-select" style="max-width:180px" @bind="_partCategory">
+                <option value="">همه دسته‌ها</option>
+                @foreach (var c in Categories) { <option value="@c">@c</option> }
+            </select>
+            <button class="btn-main" @onclick="LoadPartsAsync">جست‌وجو</button>
+        </div>
+        <table class="table-w"><thead><tr><th>کالا</th><th>دسته/برند</th><th>قفسه</th><th>موجودی</th><th>خرید/فروش</th><th></th></tr></thead>
+        <tbody>@foreach (var p in _parts)
+        {
+            <tr style="@(_selectedPart?.Id == p.Id ? "background:#f0fdfa" : "")">
+                <td><b>@p.Name</b><div class="mono" style="color:var(--muted);font-size:11.5px">@p.Code · @p.FitsFor</div></td>
+                <td>@p.Category<div style="color:var(--muted);font-size:12px">@p.Brand</div></td>
+                <td>@p.Location</td>
+                <td>@if (p.IsLowStock) { <span class="badge badge-red">⚠ @p.StockQuantity (حداقل @p.MinStockLevel)</span> } else { <b>@p.StockQuantity @p.Unit</b> }</td>
+                <td style="font-size:12.5px">@Labels.Money(p.PurchasePrice)<div style="color:var(--teal-dark);font-weight:700">@Labels.Money(p.SalePrice)</div></td>
+                <td><div style="display:flex;gap:6px">
+                    <button class="btn-ghost" style="padding:6px 11px" @onclick="() => SelectPartAsync(p)">گردش</button>
+                    <button class="btn-ghost" style="padding:6px 11px" @onclick="() => EditPart(p)">✏️ ویرایش</button>
+                </div></td>
+            </tr>
+        }</tbody></table>
+    </div>
+
+    <div>
+        <div class="card" style="margin-bottom:16px">
+            <h3>@(_editingId is null ? "➕ تعریف کالای جدید" : "✏️ ویرایش کالا")</h3>
+            <div class="grid grid-2">
+                <div class="field"><label class="lbl">کد کالا/بارکد *</label><input class="form-control mono" @bind="_form.Code" placeholder="P-1010" /></div>
+                <div class="field"><label class="lbl">نام کالا *</label><input class="form-control" @bind="_form.Name" /></div>
+            </div>
+            <div class="grid grid-3">
+                <div class="field"><label class="lbl">دسته</label>
+                    <select class="form-select" @bind="_form.Category">@foreach (var c in Categories) { <option value="@c">@c</option> }</select></div>
+                <div class="field"><label class="lbl">برند</label><input class="form-control" @bind="_form.Brand" /></div>
+                <div class="field"><label class="lbl">واحد</label><input class="form-control" @bind="_form.Unit" /></div>
+            </div>
+            <div class="grid grid-2">
+                <div class="field"><label class="lbl">مناسب برای</label><input class="form-control" @bind="_form.FitsFor" placeholder="پژو ۲۰۶/۲۰۷" /></div>
+                <div class="field"><label class="lbl">محل (قفسه)</label><input class="form-control" @bind="_form.Location" placeholder="قفسه A-1" /></div>
+            </div>
+            <div class="grid grid-3">
+                <div class="field"><label class="lbl">قیمت خرید</label><input class="form-control" type="number" @bind="_form.PurchasePrice" /></div>
+                <div class="field"><label class="lbl">قیمت فروش</label><input class="form-control" type="number" @bind="_form.SalePrice" /></div>
+                <div class="field"><label class="lbl">حداقل موجودی</label><input class="form-control" type="number" @bind="_form.MinStockLevel" /></div>
+            </div>
+            @if (_editingId is null)
+            { <div class="field"><label class="lbl">موجودی اولیه</label><input class="form-control" type="number" @bind="_form.StockQuantity" /></div> }
+            <div style="display:flex;gap:8px">
+                <button class="btn-main" @onclick="SavePartAsync">@(_editingId is null ? "ثبت کالا" : "ذخیره ویرایش")</button>
+                @if (_editingId is not null) { <button class="btn-ghost" @onclick="CancelEdit">انصراف</button> }
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>📊 گردش و تعدیل کالا</h3>
+            @if (_selectedPart is null) { <div class="empty">از کاتالوگ یک کالا را «گردش» بزنید.</div> }
+            else
+            {
+                <div><b>@_selectedPart.Name</b> · موجودی: <b>@_selectedPart.StockQuantity @_selectedPart.Unit</b> · @_selectedPart.Location</div>
+                <div style="display:flex;gap:8px;margin:12px 0">
+                    <input class="form-control" type="number" style="max-width:120px" @bind="_adjustQty" />
+                    <input class="form-control" placeholder="دلیل (خرید جدید، اصلاح…)" @bind="_adjustNote" />
+                    <button class="btn-main" style="padding:9px 15px" @onclick="AdjustAsync">ثبت تعدیل (+/−)</button>
+                </div>
+                <table class="table-w"><thead><tr><th>زمان</th><th>نوع</th><th>تغییر</th><th>مانده</th></tr></thead>
+                <tbody>@foreach (var t in _transactions)
+                {
+                    <tr><td>@Labels.ToFa(t.CreatedAt)</td><td>@TxLabel(t.TransactionType)</td>
+                    <td style="color:@(t.QuantityChange < 0 ? "var(--red)" : "var(--green)");font-weight:800">@(t.QuantityChange > 0 ? "+" : "")@t.QuantityChange</td>
+                    <td>@t.BalanceAfter</td></tr>
+                }</tbody></table>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly string[] Categories = { "ترمز", "موتور", "برقی", "جلوبندی", "مصرفی", "بدنه", "گیربکس", "سایر" };
+    private List<PartDto> _parts = new();
+    private List<PartRequestDto> _requests = new();
+    private PartRequestSummaryDto _requestSummary = new();
+    private List<WorkStationDto> _stations = new();
+    private List<InventoryTransactionDto> _transactions = new();
+    private PartDto? _selectedPart;
+    private PartRequestDto? _selected;
+    private PartRequestDetailDto? _detail;
+    private PartInput _form = new() { Unit = "عدد", Category = "سایر" };
+    private int? _editingId;
+    private string _reqQ = "", _partQ = "", _partCategory = "", _statusFilter = "", _detailNote = "", _adjustNote = "";
+    private int _stationFilter;
+    private int _adjustQty;
+    private string? _error, _msg;
+
+    private int PendingCount => _requestSummary.Pending;
+    private int ApprovedCount => _requestSummary.Approved;
+    private bool SelectedOutsideCurrentFilter => _selected is not null && _requests.All(r => r.Id != _selected!.Id);
+    private IEnumerable<IGrouping<(string Plate, string Vehicle, string Station, string Reception), PartRequestDto>> GroupedRequests
+        => _requests.GroupBy(r => (r.PlateNumber, r.VehicleTitle, r.WorkStationName, r.ReceptionNumber));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _stations = await Api.GetWorkStationsAsync(); } catch { }
+        await LoadAllAsync();
+    }
+
+    private async Task LoadAllAsync() { await LoadPartsAsync(); await LoadRequestsAsync(); await LoadSummaryAsync(); }
+
+    private async Task LoadSummaryAsync()
+    {
+        try { _requestSummary = await Api.GetPartRequestSummaryAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task LoadPartsAsync()
+    {
+        try { _error = null; _parts = await Api.GetPartsAsync(_partQ, _partCategory); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task LoadRequestsAsync()
+    {
+        try
+        {
+            _error = null;
+            PartRequestStatus? status = Enum.TryParse<PartRequestStatus>(_statusFilter, out var s) ? s : null;
+            _requests = await Api.GetPartRequestsAsync(status: status,
+                stationId: _stationFilter == 0 ? null : _stationFilter, q: _reqQ);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        _selected = null; _detail = null; _detailNote = "";
+        await LoadRequestsAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        _reqQ = ""; _stationFilter = 0; _statusFilter = "";
+        _selected = null; _detail = null; _detailNote = "";
+        await LoadRequestsAsync();
+    }
+
+    private async Task SelectRequestAsync(PartRequestDto r)
+    {
+        _selected = r; _detail = null; _detailNote = "";
+        try { _detail = await Api.GetPartRequestDetailAsync(r.Id); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task CreateShortageAsync()
+    {
+        if (_detail is null) return;
+        var (ok, err) = await Api.CreateShortageAsync(_detail.Id);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = "پرونده کسری ساخته شد؛ از صفحه «کسری قطعه و خرید» تصمیم مشتری و سفارش را مدیریت کنید.";
+    }
+
+    private async Task DecideAsync(bool approve)
+    {
+        if (_detail is null) return;
+        var (ok, err) = await Api.DecidePartRequestAsync(_detail.Id, approve, _detailNote);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = approve ? "درخواست تأیید شد؛ حالا «تحویل» آن موجودی را کسر می‌کند." : "درخواست رد شد؛ موجودی تغییری نکرد.";
+        await RefreshDetailAsync();
+    }
+
+    private async Task DeliverAsync()
+    {
+        if (_detail is null) return;
+        var (ok, err) = await Api.DeliverPartRequestAsync(_detail.Id);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = "قطعه تحویل ایستگاه شد و موجودی کسر شد.";
+        await LoadPartsAsync(); await RefreshDetailAsync();
+    }
+
+    private async Task RefreshDetailAsync()
+    {
+        if (_selected is null) return;
+        var selectedId = _selected.Id;
+        try
+        {
+            await LoadRequestsAsync();
+            // حتی اگر درخواست با فیلتر فعلی از فهرست محو شده باشد، جزئیات تازه را می‌خوانیم.
+            _detail = await Api.GetPartRequestDetailAsync(selectedId);
+            _selected = _requests.FirstOrDefault(r => r.Id == selectedId) ?? _detail;
+            await LoadSummaryAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void EditPart(PartDto p)
+    {
+        _editingId = p.Id;
+        _form = new PartInput
+        {
+            Code = p.Code, Name = p.Name, Category = p.Category ?? "سایر", Brand = p.Brand, FitsFor = p.FitsFor,
+            Location = p.Location, Unit = p.Unit, PurchasePrice = p.PurchasePrice, SalePrice = p.SalePrice,
+            MinStockLevel = p.MinStockLevel
+        };
+    }
+
+    private void CancelEdit() { _editingId = null; _form = new PartInput { Unit = "عدد", Category = "سایر" }; }
+
+    private async Task SavePartAsync()
+    {
+        var (ok, err) = _editingId is null
+            ? await Api.CreatePartAsync(_form)
+            : await Api.UpdatePartAsync(_editingId.Value, _form);
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = _editingId is null ? "کالا به کاتالوگ اضافه شد." : "مشخصات کالا ویرایش شد.";
+        CancelEdit(); await LoadPartsAsync();
+    }
+
+    private async Task SelectPartAsync(PartDto p)
+    {
+        _selectedPart = p;
+        try { _transactions = await Api.GetTransactionsAsync(p.Id); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task AdjustAsync()
+    {
+        if (_selectedPart is null) return;
+        var (ok, err) = await Api.AdjustStockAsync(_selectedPart.Id,
+            new StockAdjustmentRequest { QuantityChange = _adjustQty, Note = _adjustNote });
+        if (!ok) { _error = PrettyErr(err); return; }
+        _msg = "تعدیل موجودی ثبت شد."; _adjustQty = 0; _adjustNote = "";
+        await LoadPartsAsync();
+        _selectedPart = _parts.FirstOrDefault(p => p.Id == _selectedPart.Id);
+        if (_selectedPart is not null) _transactions = await Api.GetTransactionsAsync(_selectedPart.Id);
+    }
+
+    private static string TxLabel(string type) => type switch
+    {
+        "Initial" => "موجودی اولیه", "IssueToStation" => "تحویل به ایستگاه",
+        "Return" => "برگشت از ایستگاه", "Adjustment" => "تعدیل انبار", _ => type
+    };
+
+    private static string PrettyErr(string? err)
+    {
+        if (string.IsNullOrWhiteSpace(err)) return "خطای نامشخص";
+        try
+        {
+            var doc = System.Text.Json.JsonDocument.Parse(err);
+            if (doc.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? err;
+        }
+        catch { }
+        return err;
+    }
+}

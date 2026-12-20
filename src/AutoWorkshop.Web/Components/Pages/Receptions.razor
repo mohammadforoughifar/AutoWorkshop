@@ -1,0 +1,46 @@
+@page "/receptions"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>پذیرش‌ها | اتوپرو</PageTitle>
+<div class="page-head">
+    <div><h1>🧾 پذیرش‌ها</h1><p>جست‌وجو با پلاک، VIN یا شماره پذیرش</p></div>
+    <a class="btn-main" href="/receptions/new">＋ پذیرش جدید</a>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+    <div style="display:flex;gap:8px">
+        <input class="form-control" @bind="_q" @bind:event="oninput" placeholder="🔎 پلاک / VIN / شماره پذیرش…" />
+        <button class="btn-ghost" @onclick="LoadAsync">جست‌وجو</button>
+    </div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+else if (_list is null) { <div class="empty">در حال بارگذاری…</div> }
+else if (_list.Count == 0) { <div class="card empty">پذیرشی یافت نشد.</div> }
+else
+{
+    <div class="card"><table class="table-w">
+        <thead><tr><th>شماره پذیرش</th><th>پلاک</th><th>خودرو</th><th>مالک</th><th>ورود</th><th>کیلومتر</th><th>آسیب بدنه</th><th>وضعیت</th><th></th></tr></thead>
+        <tbody>@foreach (var r in _list)
+        {
+            <tr><td>@r.ReceptionNumber</td><td><span class="plate">@r.PlateNumber</span></td><td>@r.VehicleTitle</td>
+            <td>@r.OwnerName</td><td>@Labels.ToFa(r.EntryAt)</td><td>@r.MileageKm.ToString("N0")</td>
+            <td><span class="badge badge-red">📍 @r.MarkerCount نقطه</span></td>
+            <td><span class="badge @Labels.StatusCss(r.Status)">@Labels.Status(r.Status)</span></td>
+            <td><a href="/receptions/@r.Id">جزئیات ←</a></td></tr>
+        }</tbody></table></div>
+}
+
+@code {
+    private List<ReceptionSummaryDto>? _list;
+    private string _q = "";
+    private string? _error;
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+        try { _error = null; _list = await Api.GetReceptionsAsync(_q); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

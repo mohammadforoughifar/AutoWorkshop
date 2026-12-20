@@ -1,0 +1,33 @@
+@using Microsoft.AspNetCore.Components.Authorization
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <div class="card" style="max-width:520px;margin:60px auto;text-align:center">
+                        <div style="font-size:42px">⛔</div>
+                        <h1 style="font-size:20px;font-weight:800">دسترسی ندارید</h1>
+                        <p style="color:var(--muted)">نقش کاربری شما اجازه مشاهده این بخش را ندارد. با مدیر سیستم تماس بگیرید.</p>
+                        <a class="btn-main" href="/">بازگشت به داشبورد</a>
+                    </div>
+                }
+            </NotAuthorized>
+            <Authorizing><div class="empty" style="padding:60px">در حال بررسی دسترسی…</div></Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <div class="card" style="max-width:520px;margin:60px auto;text-align:center">
+                <div style="font-size:42px">🧭</div>
+                <h1 style="font-size:20px;font-weight:800">صفحه پیدا نشد</h1>
+                <a class="btn-main" href="/">بازگشت به داشبورد</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

@@ -1,0 +1,71 @@
+<AuthorizeView>
+    <Authorized>
+        <div class="userbox">
+            <span class="avatar">👤</span>
+            <div>
+                <b>@(context.User.FindFirst("FullName")?.Value ?? context.User.Identity?.Name)</b>
+                <small>@RoleName(context)</small>
+            </div>
+            <form method="post" action="/auth/logout" style="margin-inline-start:auto">
+                <button type="submit" class="logout-btn">خروج ⏻</button>
+            </form>
+        </div>
+    </Authorized>
+</AuthorizeView>
+
+<nav class="navmenu">
+    <AuthorizeView>
+        <NavLink class="navitem" href="" Match="NavLinkMatch.All"><span>🏠</span> داشبورد و برد گردش‌کار</NavLink>
+        <NavLink class="navitem" href="monitor"><span>🖥️</span> مانیتورینگ زنده</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin,Receptionist">
+        <NavLink class="navitem" href="receptions/new"><span>📝</span> پذیرش جدید + نمای سه‌بعدی</NavLink>
+    </AuthorizeView>
+    <AuthorizeView>
+        <NavLink class="navitem" href="receptions"><span>🧾</span> پذیرش‌ها</NavLink>
+        <NavLink class="navitem" href="vehicles"><span>🔎</span> پرونده و سوابق خودرو</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin,Receptionist,Technician">
+        <NavLink class="navitem" href="receptions"><span>🔍</span> DVI و بازرسی فنی</NavLink>
+    </AuthorizeView>
+    <div class="nav-sep"></div>
+    <AuthorizeView Roles="Admin,Technician">
+        <NavLink class="navitem" href="stations"><span>🔧</span> ایستگاه‌های کاری</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin,Receptionist,Technician">
+        <NavLink class="navitem" href="jobs"><span>💼</span> Job View و سود هر کار</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin,Receptionist">
+        <NavLink class="navitem" href="appointments"><span>📅</span> مدیریت نوبت‌های مشتری</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin,WarehouseKeeper">
+        <NavLink class="navitem" href="warehouse"><span>📦</span> انبار و درخواست قطعه</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician">
+        <NavLink class="navitem" href="shortages"><span>🧾</span> کسری قطعه و خرید</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin,QcInspector">
+        <NavLink class="navitem" href="qc"><span>✅</span> کنترل کیفیت QC</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin,Receptionist">
+        <NavLink class="navitem" href="invoices"><span>💳</span> فاکتورها و تحویل</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin">
+        <div class="nav-sep"></div>
+        <NavLink class="navitem" href="reports"><span>📊</span> گزارش‌های مدیریتی</NavLink>
+        <NavLink class="navitem" href="admin/users"><span>🧑‍💼</span> مدیریت کاربران</NavLink>
+        <NavLink class="navitem" href="admin/audit"><span>🕘</span> ثبت رویدادها</NavLink>
+        <NavLink class="navitem" href="admin/sms"><span>📨</span> تنظیمات پیامک و OTP</NavLink>
+        <NavLink class="navitem" href="admin/definitions"><span>⚙️</span> تعاریف (ایستگاه/تکنسین/اقلام)</NavLink>
+    </AuthorizeView>
+    <div class="nav-sep"></div>
+    <a class="navitem" href="/portal" target="_blank" rel="noopener"><span>👤</span> Portal مشتری</a>
+</nav>
+
+@code {
+    private static string RoleName(Microsoft.AspNetCore.Components.Authorization.AuthenticationState state)
+    {
+        var role = state.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+        return Enum.TryParse<UserRole>(role, out var r) ? Labels.Role(r) : role ?? "";
+    }
+}

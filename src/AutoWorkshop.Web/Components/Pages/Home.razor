@@ -1,0 +1,71 @@
+@page "/"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>داشبورد | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>داشبورد تعمیرگاه</h1><p>نمای زنده‌ی گردش‌کار: از پذیرش تا تحویل — الهام از نرم‌افزارهای Tekmetric و AutoLeap</p></div>
+    <a class="btn-main" href="/receptions/new">＋ پذیرش خودرو جدید</a>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ اتصال به API برقرار نشد: @_error <br />مطمئن شوید AutoWorkshop.Api روی پورت 5101 در حال اجراست.</div> }
+else if (_dash is null) { <div class="empty">در حال بارگذاری…</div> }
+else
+{
+    <div class="grid grid-4 dashboard-stats" style="margin-bottom:16px">
+        <div class="card stat"><div class="icon">🚗</div><div><div class="num">@_dash.TotalVehicles</div><div class="lbl">خودروی ثبت‌شده</div></div></div>
+        <div class="card stat"><div class="icon">🔧</div><div><div class="num">@_dash.ActiveReceptions</div><div class="lbl">در حال پذیرش/تعمیر</div></div></div>
+        <div class="card stat"><div class="icon">✅</div><div><div class="num">@_dash.InQualityControl</div><div class="lbl">در کنترل کیفیت</div></div></div>
+        <div class="card stat"><div class="icon">🎉</div><div><div class="num">@_dash.ReadyForDelivery</div><div class="lbl">آماده تحویل</div></div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+        <h3>🗂️ برد گردش‌کار (Kanban)</h3>
+        <div class="board dashboard-board" aria-label="برد گردش‌کار — همهٔ مراحل در یک ردیف">
+            @foreach (var col in Columns)
+            {
+                var items = _dash.Board.GetValueOrDefault(col.ToString()) ?? new();
+                <div class="board-col">
+                    <h5>@Labels.Status(col) <span class="badge @Labels.StatusCss(col)">@items.Count</span></h5>
+                    @if (items.Count == 0) { <div class="board-empty">موردی نیست</div> }
+                    @foreach (var r in items)
+                    {
+                        <a href="/receptions/@r.Id"><div class="board-card">
+                            <div style="display:flex;justify-content:space-between"><span class="plate">@r.PlateNumber</span><span class="badge badge-red">📍@r.MarkerCount</span></div>
+                            <div style="margin-top:6px"><b>@r.VehicleTitle</b> · @r.OwnerName</div>
+                            <div style="color:var(--muted)">@r.ReceptionNumber · @Labels.ToFa(r.EntryAt)</div>
+                        </div></a>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>🧾 آخرین پذیرش‌ها</h3>
+        <table class="table-w"><thead><tr><th>شماره</th><th>پلاک</th><th>خودرو</th><th>مالک</th><th>ورود</th><th>وضعیت</th></tr></thead>
+        <tbody>
+        @foreach (var r in _dash.Recent)
+        {
+            <tr><td><a href="/receptions/@r.Id">@r.ReceptionNumber</a></td><td><span class="plate">@r.PlateNumber</span></td>
+            <td>@r.VehicleTitle</td><td>@r.OwnerName</td><td>@Labels.ToFa(r.EntryAt)</td>
+            <td><span class="badge @Labels.StatusCss(r.Status)">@Labels.Status(r.Status)</span></td></tr>
+        }
+        </tbody></table>
+    </div>
+}
+
+@code {
+    private DashboardDto? _dash;
+    private string? _error;
+    private static readonly ReceptionStatus[] Columns =
+        { ReceptionStatus.Received, ReceptionStatus.InProgress, ReceptionStatus.WaitingForPart, ReceptionStatus.ReleasedPendingPart, ReceptionStatus.QualityControl, ReceptionStatus.ReadyForDelivery, ReceptionStatus.Delivered };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _dash = await Api.GetDashboardAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

@@ -1,0 +1,93 @@
+@page "/vehicles/{Id:int}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>پرونده خودرو | اتوپرو</PageTitle>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+else if (_v is null) { <div class="empty">در حال بارگذاری…</div> }
+else
+{
+    <div style="margin-bottom:12px"><BackButton Text="برگشت به صفحه قبل (پذیرش)" Fallback="/receptions" /></div>
+    <div class="page-head">
+        <div><h1>🚗 @_v.Brand @_v.Model</h1><p><span class="plate">@_v.PlateNumber</span> &nbsp; VIN: <span class="mono">@_v.Vin</span> · سال @_v.ProductionYear · @_v.Color</p></div>
+        <a class="btn-main" href="/receptions/new">＋ پذیرش جدید برای این خودرو</a>
+    </div>
+
+    <div class="grid grid-2">
+        <div class="card">
+            <h3>👥 تاریخچه مالکیت</h3>
+            <div class="timeline">
+                @foreach (var o in _v.Owners)
+                {
+                    <div class="timeline-item @(o.IsCurrent ? "" : "past")">
+                        <b>@o.FullName</b> <span class="mono">@o.Mobile</span>
+                        @if (o.IsCurrent) { <span class="badge badge-green">مالک جاری</span> } else { <span class="badge badge-slate">مالک قبلی</span> }
+                        <div style="color:var(--muted);font-size:12.5px">
+                            از @Labels.ToFa(o.FromDate) @(o.ToDate is null ? "" : $"تا {Labels.ToFa(o.ToDate.Value)}")
+                            @if (!string.IsNullOrWhiteSpace(o.TransferNote)) { <span>· @o.TransferNote</span> }
+                        </div>
+                    </div>
+                }
+            </div>
+            @if (_v.Owners.Count == 0) { <div class="empty">مالکی ثبت نشده است.</div> }
+            @if (_v.Shortages.Count > 0)
+            {
+                <h3 style="margin-top:20px">🧾 سوابق کسری قطعه این خودرو (@_v.Shortages.Count)</h3>
+                @foreach (var sh in _v.Shortages)
+                {
+                    <div class="marker-row"><div style="flex:1">
+                        <b>@sh.PartName</b> · کسری @sh.MissingQuantity · پذیرش @sh.ReceptionNumber
+                        <div style="font-size:12px;color:var(--muted)">تصمیم: @Labels.Decision(sh.Decision) · وضعیت: @Labels.ShortageStatus(sh.Status) · @Labels.ToFa(sh.CreatedAt)</div>
+                    </div><a class="btn-ghost" style="padding:5px 11px" href="/shortages">مدیریت کسری ←</a></div>
+                }
+            }
+        </div>
+
+        <div class="card">
+            <h3>🧾 سوابق پذیرش (@_v.Receptions.Count)</h3>
+            @if (_v.Receptions.Count == 0) { <div class="empty">هنوز پذیرشی ثبت نشده است.</div> }
+            <table class="table-w"><thead><tr><th>شماره</th><th>ورود</th><th>کیلومتر</th><th>وضعیت</th><th></th></tr></thead>
+            <tbody>@foreach (var r in _v.Receptions)
+            {
+                <tr><td>@r.ReceptionNumber</td><td>@Labels.ToFa(r.EntryAt)</td><td>@r.MileageKm.ToString("N0")</td>
+                <td><span class="badge @Labels.StatusCss(r.Status)">@Labels.Status(r.Status)</span></td>
+                <td><a href="/receptions/@r.Id">جزئیات ←</a></td></tr>
+            }</tbody></table>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+        <h3>🔍 تاریخچه DVI و خدمات موکول‌شده</h3>
+        @if (_dvi is null) { <div class="empty">اطلاعاتی برای نمایش نیست.</div> }
+        else
+        {
+            @if (_dvi.Inspections.Count > 0)
+            {
+                <h4>بازرسی‌های ثبت‌شده</h4>
+                @foreach (var inspection in _dvi.Inspections)
+                { <div class="marker-row"><div style="flex:1"><b>بازرسی #@inspection.Id · @inspection.InspectorName</b><div style="font-size:12px;color:var(--muted)">پذیرش @inspection.ReceptionNumber · @Labels.ToFa(inspection.CreatedAt) · @inspection.FailedCount یافتهٔ نیازمند تعمیر</div></div><a class="btn-ghost" style="padding:5px 9px" href="/receptions/@inspection.ReceptionId/dvi">بازکردن ←</a></div> }
+            }
+            @if (_dvi.Services.Count > 0)
+            {
+                <h4 style="margin-top:16px">خدمات ردشده/موکول‌شده (@_dvi.Services.Count)</h4>
+                @foreach (var service in _dvi.Services)
+                { <div class="marker-row"><div style="flex:1"><b>@service.Title</b> · @service.Category<span class="badge @(service.Status == DviServiceStatus.Deferred ? "badge-amber" : "badge-red")" style="margin-inline-start:6px">@(service.Status == DviServiceStatus.Deferred ? "موکول‌شده" : "ردشده")</span><div style="font-size:12px;color:var(--muted)">@service.ReceptionNumber · @service.Reason</div></div>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId ←</a> }</div> }
+            }
+            @if (_dvi.Inspections.Count == 0 && _dvi.Services.Count == 0) { <div class="empty">هنوز بازرسی DVI برای این خودرو ثبت نشده است.</div> }
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private VehicleDetailDto? _v;
+    private DviVehicleDto? _dvi;
+    private string? _error;
+    protected override async Task OnParametersSetAsync()
+    {
+        try { _v = await Api.GetVehicleAsync(Id); if (_v is null) _error = "خودرو یافت نشد."; else _dvi = await Api.GetVehicleDviAsync(Id); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

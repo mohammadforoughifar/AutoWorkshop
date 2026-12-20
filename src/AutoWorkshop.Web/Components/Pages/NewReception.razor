@@ -1,0 +1,248 @@
+@page "/receptions/new"
+@attribute [Authorize(Roles = "Admin,Receptionist")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>پذیرش جدید | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>📝 پذیرش خودرو</h1><p>ثبت کامل هنگام ورود: خودرو، مالک، وضعیت بدنه سه‌بعدی، ایرادها و اقلام همراه</p></div>
+</div>
+
+<div class="steps-strip">
+    <span class="step on">۱ 🚗 خودرو و مالک</span><span class="step-arrow">←</span>
+    <span class="step">۲ 🧊 آسیب بدنه سه‌بعدی و عکس</span><span class="step-arrow">←</span>
+    <span class="step">۳ 🐞 ایرادهای مشتری و کارشناس</span><span class="step-arrow">←</span>
+    <span class="step">۴ ✅ ثبت و ساخت پرونده</span>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_foundVehicle is not null)
+{
+    <div class="alert-ok">🔎 این پلاک قبلا سابقه دارد: <b>@_foundVehicle.Brand @_foundVehicle.Model</b> —
+        مالک جاری: @_foundVehicle.CurrentOwnerName (@_foundVehicle.CurrentOwnerMobile) — @_foundVehicle.ReceptionCount پذیرش قبلی.
+        <a href="/vehicles/@_foundVehicle.Id">مشاهده پرونده خودرو ←</a>
+        <div style="font-size:12.5px">اگر مراجعه‌کننده با مالک جاری متفاوت باشد، هنگام ثبت، انتقال مالکیت به‌صورت خودکار ثبت می‌شود.</div>
+    </div>
+}
+
+<EditForm Model="_model" OnValidSubmit="SubmitAsync">
+    <div class="intake-layout">
+        <div class="intake-main">
+            <section class="card intake-card">
+                <div class="intake-card-head"><span class="intake-num">۱</span><div><h3>مشخصات خودرو</h3><p>پلاک را بزنید؛ اگر سابقه دارد خودش پیدا و کامل می‌شود.</p></div>
+                    <span class="plate plate-lg">@(string.IsNullOrWhiteSpace(_model.PlateNumber) ? "پلاک خودرو" : _model.PlateNumber)</span></div>
+                <div class="field"><label class="lbl">پلاک *</label>
+                    <div style="display:flex;gap:8px">
+                        <InputText class="form-control" @bind-Value="_model.PlateNumber" placeholder="۱۲ ب ۳۴۵ - ۶۷ (قالب پلاک ایران)" />
+                        <button type="button" class="btn-ghost" @onclick="LookupPlateAsync">🔎 بررسی سابقه</button>
+                    </div></div>
+                <div class="field"><label class="lbl">مدل خودرو — بدنه سه‌بعدی با همین انتخاب عوض می‌شود</label>
+                    <select class="form-select" value="@_carKey" @onchange="OnCatalogPickedAsync">
+                        @foreach (var p in CarModels.All)
+                        { <option value="@p.Key">@(string.IsNullOrEmpty(p.Brand) ? "" : p.Brand + " ")@p.Model — @p.BodyType</option> }
+                    </select></div>
+                <div class="grid grid-2">
+                    <div class="field"><label class="lbl">برند *</label><InputText class="form-control" @bind-Value="_model.Brand" @bind-Value:after="SyncCarFromForm" placeholder="پژو" /></div>
+                    <div class="field"><label class="lbl">مدل *</label><InputText class="form-control" @bind-Value="_model.Model" @bind-Value:after="SyncCarFromForm" placeholder="207 دنده‌ای" /></div>
+                </div>
+                <div class="grid grid-3">
+                    <div class="field"><label class="lbl">سال ساخت</label><InputNumber class="form-control" @bind-Value="_model.ProductionYear" /></div>
+                    <div class="field"><label class="lbl">رنگ بدنه</label>
+                        <select class="form-select" @bind="_model.Color">
+                            @foreach (var c in ColorOptions) { <option value="@c">@c</option> }
+                        </select></div>
+                    <div class="field"><label class="lbl">شماره شاسی (VIN)</label><InputText class="form-control mono" @bind-Value="_model.Vin" /></div>
+                </div>
+            </section>
+
+            <section class="card intake-card">
+                <div class="intake-card-head"><span class="intake-num">۲</span><div><h3>وضعیت خودرو هنگام ورود</h3><p>کیلومتر، سوخت و هر چیزی که همراه خودرو تحویل می‌گیرید.</p></div></div>
+                <div class="grid grid-2">
+                    <div class="field"><label class="lbl">کیلومتر هنگام ورود *</label>
+                        <div class="km-input"><input class="form-control mono" inputmode="numeric" placeholder="مثلا: ۴۵٬۲۰۰" value="@_mileageText" @oninput="OnMileageInput" /><span>km</span></div>
+                        <div style="font-size:11px;color:var(--muted)">ارقام هنگام تایپ خودکار سه‌رقم سه‌رقم جدا می‌شوند؛ فارسی هم می‌توانید تایپ کنید.</div></div>
+                    <div class="field"><label class="lbl">میزان سوخت: <b>@Labels.FaDigits(_model.FuelLevelPercent.ToString())٪</b></label>
+                        <input type="range" min="0" max="100" step="5" @bind="_model.FuelLevelPercent" @bind:event="oninput" />
+                        <div class="fuel-bar"><div style="width:@_model.FuelLevelPercent%"></div></div>
+                        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)"><span>خالی ⛽</span><span>پر</span></div></div>
+                </div>
+                <div class="field" style="margin:0"><label class="lbl">🎒 اقلام همراه خودرو <span style="color:var(--muted);font-weight:400">(از تنظیمات مدیر قابل ویرایش است)</span></label>
+                    <div class="checks">
+                        @foreach (var item in _itemOptions)
+                        {
+                            <span class="check-chip @(_model.AccompanyingItems.Contains(item) ? "on" : "")"
+                                  @onclick="() => ToggleItem(item)">@(_model.AccompanyingItems.Contains(item) ? "✓ " : "")@item</span>
+                        }
+                    </div></div>
+            </section>
+
+            <section class="card intake-card">
+                <div class="intake-card-head"><span class="intake-num">۳</span><div><h3>مالک و شرح مراجعه</h3><p>اگر مراجعه‌کننده مالک قبلی نباشد، انتقال مالکیت خودکار ثبت می‌شود.</p></div></div>
+                <div class="grid grid-2">
+                    <div class="field"><label class="lbl">نام و نام خانوادگی *</label><InputText class="form-control" @bind-Value="_model.OwnerFullName" /></div>
+                    <div class="field"><label class="lbl">موبایل *</label><InputText class="form-control" @bind-Value="_model.OwnerMobile" placeholder="0912..." /></div>
+                </div>
+                <div class="grid grid-2">
+                    <div class="field"><label class="lbl">کد ملی</label><InputText class="form-control" @bind-Value="_model.OwnerNationalCode" /></div>
+                    <div class="field"><label class="lbl">شرح مشتری (دلیل مراجعه)</label>
+                        <InputTextArea class="form-control" rows="3" @bind-Value="_model.CustomerDescription" placeholder="مثلا: صدای غیرعادی از موتور هنگام استارت سرد…" /></div>
+                </div>
+            </section>
+
+            <section class="card intake-card">
+                <div class="intake-card-head"><span class="intake-num">۴</span><div><h3>ایرادها — جدا از هم ثبت می‌شوند</h3><p>گفته مشتری با تشخیص شما قاطی نمی‌شود و در پرونده می‌ماند.</p></div></div>
+                <div class="grid grid-2">
+                    <div>
+                        <label class="lbl">🗣️ ایرادهای اعلامی مشتری</label>
+                        <div style="display:flex;gap:8px;margin-bottom:10px">
+                            <input class="form-control" @bind="_customerIssue" placeholder="مثلا: لرزش فرمان در سرعت بالا" />
+                            <button type="button" class="btn-ghost" @onclick="AddCustomerIssue">＋</button>
+                        </div>
+                        @foreach (var i in _customerIssues) { <div class="marker-row"><div style="flex:1">@i</div><button type="button" class="btn-danger-soft" @onclick="() => _customerIssues.Remove(i)">حذف</button></div> }
+                        @if (_customerIssues.Count == 0) { <div class="empty" style="padding:10px">موردی نیست.</div> }
+                    </div>
+                    <div>
+                        <label class="lbl">🔍 ایرادهای تشخیص کارشناس پذیرش</label>
+                        <div style="display:flex;gap:8px;margin-bottom:10px">
+                            <input class="form-control" @bind="_diagnosedIssue" placeholder="مثلا: لنت جلو تمام شده" />
+                            <button type="button" class="btn-ghost" @onclick="AddDiagnosedIssue">＋</button>
+                        </div>
+                        @foreach (var i in _diagnosedIssues) { <div class="marker-row"><div style="flex:1">@i</div><button type="button" class="btn-danger-soft" @onclick="() => _diagnosedIssues.Remove(i)">حذف</button></div> }
+                        @if (_diagnosedIssues.Count == 0) { <div class="empty" style="padding:10px">موردی نیست.</div> }
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <aside class="intake-side">
+            <section class="card intake-card intake-3d">
+                <div class="intake-card-head"><span class="intake-num">۵</span><div><h3>آسیب بدنه — سه‌بعدی و عکس</h3><p>بچرخانید، روی محل آسیب کلیک کنید و برای همان نقطه عکس بگیرید.</p></div></div>
+                <Damage3DEditor Markers="_model.DamageMarkers" MarkersChanged="v => _model.DamageMarkers = v"
+                                CarModelKey="@_carKey" CarModelKeyChanged="OnEditorModelChangedAsync"
+                                PaintColor="@Labels.ColorHex(_model.Color)" />
+            </section>
+            <section class="card intake-summary">
+                <h3>🧾 خلاصه پذیرش</h3>
+                <div><span>خودرو</span><b>@(string.IsNullOrWhiteSpace(_model.Brand + _model.Model) ? "—" : $"{_model.Brand} {_model.Model}")</b></div>
+                <div><span>رنگ / سال</span><b>@_model.Color · @_model.ProductionYear</b></div>
+                <div><span>مالک</span><b>@(string.IsNullOrWhiteSpace(_model.OwnerFullName) ? "—" : _model.OwnerFullName)</b></div>
+                <div><span>نقاط آسیب</span><b>@Labels.FaDigits(_model.DamageMarkers.Count.ToString()) نقطه</b></div>
+                <div><span>عکس پیوست</span><b>@Labels.FaDigits(_model.DamageMarkers.Sum(m => m.Photos.Count).ToString()) عکس</b></div>
+                <div><span>ایرادها</span><b>@Labels.FaDigits((_customerIssues.Count + _diagnosedIssues.Count).ToString()) مورد</b></div>
+            </section>
+        </aside>
+    </div>
+
+    <div class="intake-submitbar">
+        <div>با ثبت، پرونده خودرو ساخته و شماره پذیرش صادر می‌شود.</div>
+        <div style="display:flex;gap:9px">
+            <a class="btn-ghost" href="/receptions">انصراف</a>
+            <button type="submit" class="btn-main" disabled="@_busy">@(_busy ? "در حال ثبت…" : "✅ ثبت پذیرش و ساخت پرونده")</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private readonly CreateReceptionRequest _model = new() { FuelLevelPercent = 50, Color = "سفید" };
+    private VehicleSummaryDto? _foundVehicle;
+    private string? _error;
+    private bool _busy;
+    private string _customerIssue = "", _diagnosedIssue = "";
+    private readonly List<string> _customerIssues = new(), _diagnosedIssues = new();
+    private List<string> _itemOptions = new() { "زاپاس", "جک", "آچار چرخ", "کارت خودرو" };
+    private string _mileageText = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var items = await Api.GetAccompanyingItemsAsync();
+            var active = items.Where(i => i.IsActive).Select(i => i.Name).ToList();
+            if (active.Count > 0) _itemOptions = active;
+        }
+        catch { /* اگر API اقلام را نداد، همان پیش‌فرض‌ها می‌ماند */ }
+    }
+
+    private void OnMileageInput(ChangeEventArgs e)
+    {
+        var raw = IranianDigitsOnly(e.Value?.ToString() ?? "");
+        if (raw.Length == 0) { _mileageText = ""; _model.MileageKm = 0; return; }
+        if (!long.TryParse(raw, out var value)) return;
+        _model.MileageKm = (int)Math.Min(value, int.MaxValue);
+        _mileageText = _model.MileageKm.ToString("N0");
+    }
+
+    private static string IranianDigitsOnly(string input)
+    {
+        const string fa = "۰۱۲۳۴۵۶۷۸۹", ar = "٠١٢٣٤٥٦٧٨٩";
+        var chars = input.Where(c => char.IsDigit(c) || fa.Contains(c) || ar.Contains(c)).ToArray();
+        return new string(chars.Select(c =>
+        {
+            var i = fa.IndexOf(c); if (i >= 0) return (char)('0' + i);
+            var j = ar.IndexOf(c); if (j >= 0) return (char)('0' + j);
+            return c;
+        }).ToArray());
+    }
+    private string _carKey = "default";
+    private static readonly string[] ColorOptions =
+        { "سفید", "مشکی", "نقره‌ای", "خاکستری", "آبی", "سرمه‌ای", "قرمز", "سبز", "بژ", "قهوه‌ای", "نارنجی", "زرد" };
+
+    private void ApplyProfile(string key)
+    {
+        _carKey = key;
+        var p = CarModels.ByKey(key);
+        if (key != "default") { _model.Brand = p.Brand; _model.Model = p.Model; }
+    }
+    private Task OnCatalogPickedAsync(ChangeEventArgs e) { ApplyProfile(e.Value?.ToString() ?? "default"); return Task.CompletedTask; }
+    private Task OnEditorModelChangedAsync(string key) { ApplyProfile(key); return Task.CompletedTask; }
+    private void SyncCarFromForm() => _carKey = CarModels.FindKey(_model.Brand, _model.Model);
+
+    private async Task LookupPlateAsync()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_model.PlateNumber)) return;
+        try
+        {
+            var list = await Api.SearchVehiclesAsync(_model.PlateNumber);
+            _foundVehicle = list.FirstOrDefault(v => v.PlateNumber == _model.PlateNumber.Trim());
+            if (_foundVehicle is not null)
+            {
+                _model.Brand = _foundVehicle.Brand; _model.Model = _foundVehicle.Model;
+                _model.Color = _foundVehicle.Color; _model.Vin = _foundVehicle.Vin;
+                _model.ProductionYear = _foundVehicle.ProductionYear;
+                SyncCarFromForm();
+            }
+        }
+        catch (Exception ex) { _error = "خطا در بررسی سابقه: " + ex.Message; }
+    }
+
+    private void ToggleItem(string item)
+    {
+        if (!_model.AccompanyingItems.Remove(item)) _model.AccompanyingItems.Add(item);
+    }
+    private void AddCustomerIssue() { if (!string.IsNullOrWhiteSpace(_customerIssue)) { _customerIssues.Add(_customerIssue.Trim()); _customerIssue = ""; } }
+    private void AddDiagnosedIssue() { if (!string.IsNullOrWhiteSpace(_diagnosedIssue)) { _diagnosedIssues.Add(_diagnosedIssue.Trim()); _diagnosedIssue = ""; } }
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_model.PlateNumber) || string.IsNullOrWhiteSpace(_model.OwnerFullName)
+            || string.IsNullOrWhiteSpace(_model.OwnerMobile) || string.IsNullOrWhiteSpace(_model.Brand))
+        { _error = "پلاک، برند، نام مالک و موبایل الزامی است."; return; }
+
+        _model.Issues = _customerIssues.Select(t => new IssueInput { Source = IssueSource.CustomerReported, Title = t })
+            .Concat(_diagnosedIssues.Select(t => new IssueInput { Source = IssueSource.WorkshopDiagnosed, Title = t })).ToList();
+
+        _busy = true;
+        try
+        {
+            var (ok, err, id) = await Api.CreateReceptionAsync(_model);
+            if (ok && id is not null) Nav.NavigateTo($"/receptions/{id}");
+            else _error = "ثبت ناموفق بود: " + err;
+        }
+        catch (Exception ex) { _error = "خطای ارتباط با API: " + ex.Message; }
+        finally { _busy = false; }
+    }
+}

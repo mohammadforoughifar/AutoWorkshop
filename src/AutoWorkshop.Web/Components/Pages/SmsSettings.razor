@@ -1,0 +1,94 @@
+@page "/admin/sms"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+
+<PageTitle>تنظیمات پیامک | اتوپرو</PageTitle>
+<div class="page-head"><div><h1>📨 تنظیمات پیامک</h1><p>کاوه‌نگار · OTP مشتری · پیام‌های وضعیت · یادآوری برآورد</p></div></div>
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+@if (_settings is null)
+{
+    <div class="card">در حال دریافت تنظیمات…</div>
+}
+else
+{
+    <div class="grid grid-2" style="align-items:start">
+        <div class="card">
+            <h3>⚙️ اتصال کاوه‌نگار</h3>
+            <div class="alert-@(_settings.ApiKeyConfigured ? "ok" : "err")">
+                @(_settings.ApiKeyConfigured ? "✅ API Key روی سرور تنظیم شده است؛ مقدار آن برای امنیت نمایش داده نمی‌شود." : "⚠️ API Key هنوز روی سرور تنظیم نشده است.")
+            </div>
+            <label style="display:flex;gap:9px;align-items:center;margin:12px 0"><input type="checkbox" @bind="_settings.Enabled" /> فعال‌سازی OTP و پیام‌های مشتری</label>
+            <div class="field"><label class="lbl">شمارهٔ فرستندهٔ پیامک</label><input class="form-control" @bind="_settings.SenderNumber" placeholder="شمارهٔ خط خدماتی/ارسال کاوه‌نگار" /></div>
+            <div class="field"><label class="lbl">نام الگوی VerifyLookup تأییدشده در پنل</label><input class="form-control" @bind="_settings.VerifyTemplate" placeholder="مثلاً autoworkshop" /></div>
+            <div class="field"><label class="lbl">یادآوری برآورد بی‌پاسخ پس از (ساعت)</label><input class="form-control" type="number" min="2" max="168" @bind="_settings.EstimateReminderHours" /></div>
+            <button class="btn-main" disabled="@_busy" @onclick="SaveAsync">💾 ذخیره تنظیمات</button>
+            <hr />
+            <h4>ارسال پیام آزمایشی</h4>
+            <div style="display:flex;gap:8px"><input class="form-control" inputmode="tel" @bind="_testMobile" placeholder="شماره همراه آزمایشی" /><button class="btn-ghost" disabled="@_busy" @onclick="TestAsync">ارسال</button></div>
+            <p style="font-size:12px;color:var(--muted);line-height:1.8;margin-top:12px">API Key را فقط به‌صورت متغیر محیطی سرور تنظیم کنید؛ راهنمای کامل در <code>docs/kavenegar-otp-setup.md</code> است. در Development ارسال‌کنندهٔ آزمایشی Console استفاده می‌شود.</p>
+        </div>
+        <div class="card">
+            <h3>🔐 سیاست OTP</h3>
+            <ul style="line-height:2;color:var(--muted)">
+                <li>کد ۶ رقمی؛ اعتبار ۵ دقیقه</li><li>حداکثر ۵ تلاش و ۳ ارسال در ساعت برای هر برآورد</li>
+                <li>فاصلهٔ ارسال مجدد حداقل ۶۰ ثانیه</li><li>پس از تأیید، مجوز پاسخ ۱۵ دقیقه و یک‌بارمصرف است</li>
+                <li>اطلاعات API Key در دیتابیس یا مرورگر ذخیره نمی‌شود</li>
+            </ul>
+        </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+        <h3>📋 تاریخچهٔ ارسال پیامک</h3>
+        @if (_logs.Count == 0) { <div class="empty">هنوز تلاشی برای ارسال پیامک ثبت نشده است.</div> }
+        else
+        {
+            <div style="overflow-x:auto"><table class="table-w"><thead><tr><th>زمان</th><th>نوع پیام</th><th>شماره</th><th>نتیجه</th><th>شناسهٔ پیام</th><th>جزئیات خطا</th></tr></thead>
+            <tbody>@foreach (var log in _logs)
+            { <tr><td>@Labels.ToFa(log.AttemptedAt)</td><td>@log.MessageType</td><td class="mono">@log.MaskedPhone</td>
+                <td><span class="badge @(log.Success ? "badge-green" : "badge-red")">@(log.Success ? "ارسال شد" : "ناموفق")</span></td>
+                <td class="mono">@(log.ProviderMessageId ?? "—")</td><td>@(log.ErrorMessage ?? "—")</td></tr> }
+            </tbody></table></div>
+        }
+    </div>
+}
+
+@code {
+    private SmsGatewaySettingsDto? _settings;
+    private List<SmsDeliveryLogDto> _logs = new();
+    private string _testMobile = "";
+    private string? _error, _message;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _settings = await Api.GetSmsSettingsAsync() ?? new SmsGatewaySettingsDto { EstimateReminderHours = 24 };
+            _logs = await Api.GetSmsDeliveryLogsAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = _message = null; _busy = true;
+        var (ok, error, settings) = await Api.SaveSmsSettingsAsync(new SaveSmsGatewaySettingsRequest
+        {
+            Enabled = _settings!.Enabled, SenderNumber = _settings.SenderNumber,
+            VerifyTemplate = _settings.VerifyTemplate, EstimateReminderHours = _settings.EstimateReminderHours
+        });
+        _busy = false;
+        if (!ok) { _error = error; return; }
+        _settings = settings; _message = "تنظیمات پیامک ذخیره شد.";
+    }
+
+    private async Task TestAsync()
+    {
+        _error = _message = null; _busy = true;
+        var (ok, error) = await Api.TestSmsAsync(_testMobile);
+        _busy = false;
+        if (!ok) { _error = error; return; }
+        _message = "پیام آزمایشی ارسال شد."; _logs = await Api.GetSmsDeliveryLogsAsync();
+    }
+}
