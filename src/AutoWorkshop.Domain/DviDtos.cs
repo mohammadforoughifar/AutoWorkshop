@@ -1,5 +1,16 @@
 namespace AutoWorkshop.Domain;
 
+public class DviStationChecklistItem
+{
+    public string Section { get; set; } = "";
+    public string Title { get; set; } = "";
+}
+
+public class DviStationChecklistRequest
+{
+    public List<DviStationChecklistItem> Items { get; set; } = new();
+}
+
 public class DviInspectionDto
 {
     public int Id { get; set; }

@@ -10,7 +10,7 @@
 <div class="page-head">
     <div>
         <h1>🔍 DVI و بازرسی فنی</h1>
-        <p>چک‌لیست استاندارد، یافته و عکس، تبدیل به برآورد و پیگیری خدمات ردشده/موکول‌شده</p>
+        <p>چک‌لیست قابل ویرایش و گروه‌بندی‌شده بر اساس ایستگاه؛ بندهای ثبت‌شده به انتهای همین چک‌لیست افزوده می‌شوند.</p>
         @if (_r is not null)
         {
             <p><span class="plate">@_r.PlateNumber</span> @_r.VehicleTitle · پذیرش @_r.ReceptionNumber</p>
@@ -24,12 +24,35 @@
 
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert-err">⚠️ @_error</div> }
 @if (!string.IsNullOrWhiteSpace(_message)) { <div class="alert-ok">@_message</div> }
+@if (_r is not null && _stations.Count > 0)
+{
+    <div class="card" style="margin-bottom:16px">
+        <h3>⚙️ الگوی چک‌لیست هر ایستگاه</h3>
+        <p style="font-size:12.5px;color:var(--muted)">این الگو برای پذیرش‌های بعدی همان ایستگاه ذخیره می‌شود. موارد ثبت‌شده توسط کارشناس نیز جداگانه به انتهای چک‌لیست همان پذیرش اضافه می‌شوند.</p>
+        <div class="grid grid-2" style="align-items:end">
+            <div class="field"><label class="lbl">ایستگاه</label><select class="form-select" value="@_templateStationId" @onchange="ChangeTemplateStationAsync"><option value="0">انتخاب ایستگاه</option>@foreach (var station in _stations) { <option value="@station.Id">@station.Name</option> }</select></div>
+            <button class="btn-ghost" disabled="@(_busy || _templateStationId == 0)" @onclick="SaveTemplateAsync">💾 ذخیرهٔ الگوی این ایستگاه</button>
+        </div>
+        @if (_templateStationId > 0)
+        {
+            @foreach (var row in _templateItems)
+            {
+                <div class="grid grid-2" style="margin-top:8px">
+                    <input class="form-control" list="dvi-stations" @bind="row.Section" placeholder="بخش/ایستگاه" />
+                    <div style="display:flex;gap:6px"><input class="form-control" @bind="row.Title" placeholder="عنوان بند" /><button class="btn-danger-soft" @onclick="() => _templateItems.Remove(row)">حذف</button></div>
+                </div>
+            }
+            <div class="grid grid-2" style="margin-top:8px"><input class="form-control" @bind="_templateNewSection" placeholder="بخش/ایستگاه" /><input class="form-control" @bind="_templateNewTitle" placeholder="بند تازه" /></div>
+            <button class="btn-ghost" style="margin-top:8px" @onclick="AddTemplateItem">＋ افزودن به الگوی ایستگاه</button>
+        }
+    </div>
+}
 @if (_r is null) { <div class="empty">در حال بارگذاری…</div> }
 else if (_dvi is null)
 {
     <div class="card" style="max-width:760px">
         <h3>شروع بازرسی DVI</h3>
-        <p style="color:var(--muted)">یک چک‌لیست استاندارد برای بدنه، موتور، ترمز، برق و لاستیک ساخته می‌شود؛ بعداً قابل ویرایش و تکمیل است.</p>
+        <p style="color:var(--muted)">الگوی ایستگاه انتخاب‌شده در بالا استفاده می‌شود؛ اگر الگویی تعریف نشده باشد، چک‌لیست استاندارد ساخته می‌شود. مواردی که کارشناس در ایستگاه ثبت می‌کند هم خودکار به انتهای همین چک‌لیست می‌آیند.</p>
         <div class="grid grid-2">
             <div class="field"><label class="lbl">نام بازرس *</label><input class="form-control" @bind="_inspectorName" maxlength="120" /></div>
             <div class="field"><label class="lbl">یادداشت بازرسی</label><input class="form-control" @bind="_notes" maxlength="2000" /></div>
@@ -55,14 +78,14 @@ else
     <div class="grid job-layout" style="align-items:start">
         <div class="card">
             <h3>✅ چک‌لیست بازرسی</h3>
-            <p style="color:var(--muted);font-size:12.5px">نتیجه و یادداشت هر بند را ثبت کنید؛ برای اتصال عکس، مارکر همان پذیرش را انتخاب کنید یا از فرم «یافته و عکس» مارکر جدید بسازید.</p>
+            <p style="color:var(--muted);font-size:12.5px">چک‌لیست را با نام ایستگاه گروه‌بندی و ویرایش کنید. هر بند تازه‌ای که کارشناس ثبت کند، پس از ذخیره به انتهای همین چک‌لیست اضافه می‌شود؛ برای عکس از بخش پیوست استفاده کنید.</p>
             <div style="overflow-x:auto"><table class="table-w" style="min-width:1050px"><thead><tr><th>بخش / بند</th><th>نتیجه</th><th>یادداشت یافته</th><th>مارکر و عکس</th><th></th></tr></thead><tbody>
             @for (var i = 0; i < _items.Count; i++)
             {
                 var item = _items[i];
                 var saved = _dvi.Items.FirstOrDefault(x => x.Id == item.Id);
                 <tr class="@(_selectedItemId == item.Id ? "selected" : "")">
-                    <td><input class="form-control" style="min-width:150px;margin-bottom:5px" @bind="item.Section" placeholder="بخش" /><input class="form-control" style="min-width:190px" @bind="item.Title" placeholder="عنوان بند *" /></td>
+                    <td><input class="form-control" style="min-width:150px;margin-bottom:5px" list="dvi-stations" @bind="item.Section" placeholder="ایستگاه" /><input class="form-control" style="min-width:190px" @bind="item.Title" placeholder="عنوان بند *" /></td>
                     <td><select class="form-select" value="@item.Result" @onchange="e => item.Result = ParseResult(e)">@foreach (var result in Enum.GetValues<DviResult>()) { <option value="@result">@ResultLabel(result)</option> }</select></td>
                     <td><input class="form-control" style="min-width:190px" @bind="item.Notes" maxlength="2000" placeholder="یادداشت…" /></td>
                     <td><select class="form-select" style="min-width:190px" value="@(item.DamageMarkerId?.ToString() ?? "")" @onchange="e => item.DamageMarkerId = ParseNullableInt(e)"><option value="">— بدون مارکر —</option>@foreach (var marker in _r.DamageMarkers) { <option value="@marker.Id">#@marker.Id · @marker.BodyPart</option> }</select>
@@ -75,31 +98,32 @@ else
             }
             </tbody></table></div>
             <div class="grid grid-2" style="margin-top:10px">
-                <input class="form-control" @bind="_newItem.Section" placeholder="بخش جدید" />
+                <input class="form-control" list="dvi-stations" @bind="_newItem.Section" placeholder="ایستگاه (مثلاً مکانیکی)" />
+                <datalist id="dvi-stations">@foreach (var station in _stations.Where(s => s.IsActive)) { <option value="@station.Name"></option> }</datalist>
                 <input class="form-control" @bind="_newItem.Title" placeholder="عنوان بند جدید *" />
             </div>
-            <button type="button" class="btn-ghost" style="margin-top:8px" @onclick="AddItem">＋ افزودن بند به چک‌لیست</button>
+            <button type="button" class="btn-ghost" style="margin-top:8px" disabled="@_busy" @onclick="AddItemAsync">＋ افزودن و ثبت بند در انتهای چک‌لیست</button>
             <div style="margin-top:12px"><button class="btn-main" disabled="@_busy" @onclick="SaveChecklistAsync">💾 ذخیرهٔ همهٔ تغییرات چک‌لیست</button></div>
         </div>
 
         <div>
             <div class="card" style="margin-bottom:16px">
-                <h3>📍 یافته و عکس</h3>
+                <h3>📎 پیوست عکس (اختیاری)</h3>
                 @if (SelectedItem is null) { <div class="empty">اول یک بند چک‌لیست را انتخاب کنید.</div> }
                 else
                 {
-                    <p style="font-size:12.5px">بند انتخاب‌شده: <b>@SelectedItem.Title</b></p>
-                    <div class="field"><label class="lbl">مارکر موجود</label><select class="form-select" @bind="_findingMarkerId"><option value="0">— ساخت مارکر جدید —</option>@foreach (var marker in _r.DamageMarkers) { <option value="@marker.Id">#@marker.Id · @marker.BodyPart</option> }</select></div>
-                    <div class="grid grid-2"><div class="field"><label class="lbl">بخش/قطعه</label><input class="form-control" @bind="_findingBodyPart" placeholder="مثلاً در جلو چپ" /></div><div class="field"><label class="lbl">توضیح یافته</label><input class="form-control" @bind="_findingNotes" /></div></div>
-                    <div class="field"><label class="lbl">عکس یافته (دوربین/گالری)</label><InputFile class="form-control" accept="image/*" capture="environment" OnChange="e => _photo = e.File" /></div>
-                    <button class="btn-main" style="margin-top:8px" disabled="@_busy" @onclick="SaveFindingAsync">📸 ذخیرهٔ یافته و پیوند عکس</button>
+                    <p style="font-size:12.5px">پیوست برای بند: <b>@SelectedItem.Title</b>. افزودن عکس اختیاری است و نتیجه/یادداشت بند را تغییر نمی‌دهد.</p>
+                    <div class="field"><label class="lbl">نقطه/مارکر موجود (اختیاری)</label><select class="form-select" @bind="_findingMarkerId"><option value="0">— ایجاد پیوست مستقل برای این بند —</option>@foreach (var marker in _r.DamageMarkers) { <option value="@marker.Id">#@marker.Id · @marker.BodyPart</option> }</select></div>
+                    <div class="field"><label class="lbl">انتخاب عکس از دوربین یا گالری (اختیاری)</label><InputFile class="form-control" accept="image/*" capture="environment" OnChange="e => _photo = e.File" /></div>
+                    <button class="btn-main" style="margin-top:8px" disabled="@_busy || _photo is null" @onclick="UploadAttachmentAsync">📎 افزودن عکس به پیوست</button>
                     @if (SelectedItem is not null && SelectedItem.Photos.Count > 0)
                     { <div class="marker-photos" style="margin-top:10px">@foreach (var photo in SelectedItem.Photos) { <img src="@WorkshopApiClient.PhotoSrc(photo.Url)" alt="عکس یافته DVI" /> }</div> }
                 }
             </div>
 
             <div class="card">
-                <h3>🧾 عملیات روی بند انتخاب‌شده</h3>
+                <h3>🧾 پیگیری فنی و برآورد (اختیاری)</h3>
+                <p style="font-size:12px;color:var(--muted);margin-top:-6px">این ابزارها فقط وقتی لازم‌اند: «افزودن به برآورد» هزینهٔ تعمیر را برای مشتری پیش‌نویس می‌کند؛ «ردشده/موکول‌شده» تصمیم مشتری را ثبت می‌کند و امکان پیگیری بعدی می‌دهد.</p>
                 @if (SelectedItem is null) { <div class="empty">بندی انتخاب نشده است.</div> }
                 else
                 {
@@ -161,6 +185,10 @@ else
     private DviInspectionDto? _dvi;
     private RepairEstimateDto? _estimate;
     private List<PartDto> _parts = new();
+    private List<WorkStationDto> _stations = new();
+    private List<DviStationChecklistItem> _templateItems = new();
+    private int _templateStationId;
+    private string _templateNewSection = "", _templateNewTitle = "";
     private List<DviInspectionItemInput> _items = new();
     private DviInspectionItemInput _newItem = new() { Section = "سایر", SortOrder = 1 };
     private string _inspectorName = "کارشناس تعمیرگاه", _notes = "";
@@ -179,6 +207,34 @@ else
 
     protected override async Task OnParametersSetAsync() => await LoadAsync();
 
+    private async Task ChangeTemplateStationAsync(ChangeEventArgs e)
+    {
+        _templateStationId = int.TryParse(e.Value?.ToString(), out var stationId) ? stationId : 0;
+        _templateItems = _templateStationId > 0 ? await Api.GetDviStationChecklistAsync(_templateStationId) : new();
+    }
+
+    private void AddTemplateItem()
+    {
+        if (string.IsNullOrWhiteSpace(_templateNewTitle)) { _error = "عنوان بند الگو را وارد کنید."; return; }
+        _templateItems.Add(new DviStationChecklistItem { Section = _templateNewSection.Trim(), Title = _templateNewTitle.Trim() });
+        _templateNewSection = ""; _templateNewTitle = "";
+    }
+
+    private async Task SaveTemplateAsync()
+    {
+        if (_templateStationId <= 0) return;
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, error) = await Api.SaveDviStationChecklistAsync(_templateStationId,
+                new DviStationChecklistRequest { Items = _templateItems.Where(x => !string.IsNullOrWhiteSpace(x.Title)).ToList() });
+            if (!ok) { _error = ErrorText(error); return; }
+            _message = "الگوی چک‌لیست این ایستگاه ذخیره شد و برای بازرسی‌های بعدی استفاده می‌شود.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
     private async Task LoadAsync()
     {
         try
@@ -187,6 +243,9 @@ else
             _r = await Api.GetReceptionAsync(Id);
             if (_r is null) { _error = "پذیرش یافت نشد."; return; }
             _parts = await Api.GetPartsAsync();
+            _stations = await Api.GetWorkStationsAsync();
+            if (_templateStationId == 0 && _stations.Count > 0) _templateStationId = _stations[0].Id;
+            if (_templateStationId > 0) _templateItems = await Api.GetDviStationChecklistAsync(_templateStationId);
             _estimate = await Api.GetEstimateAsync(Id);
             _dvi = await Api.GetDviAsync(Id);
             ApplyInspection(_dvi);
@@ -216,7 +275,8 @@ else
             var (ok, error, inspection) = await Api.CreateDviAsync(Id, new CreateDviInspectionRequest
             {
                 InspectorName = _inspectorName, Notes = _notes,
-                Items = _items.Where(x => !string.IsNullOrWhiteSpace(x.Title)).ToList()
+                Items = (_items.Count > 0 ? _items : _templateItems.Select((x, i) => new DviInspectionItemInput { Section = x.Section, Title = x.Title, SortOrder = i + 1 }).ToList())
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Title)).ToList()
             });
             if (!ok || inspection is null) { _error = ErrorText(error); return; }
             ApplyInspection(inspection); _message = "چک‌لیست DVI ساخته شد.";
@@ -242,12 +302,16 @@ else
         finally { _busy = false; }
     }
 
-    private void AddItem()
+    private async Task AddItemAsync()
     {
         _error = null;
         if (string.IsNullOrWhiteSpace(_newItem.Title)) { _error = "عنوان بند جدید را وارد کنید."; return; }
         _newItem.Id = 0; _newItem.SortOrder = _items.Count + 1;
-        _items.Add(_newItem); _newItem = new DviInspectionItemInput { Section = "سایر", SortOrder = _items.Count + 1 };
+        _items.Add(_newItem);
+        var addedTitle = _newItem.Title.Trim();
+        _newItem = new DviInspectionItemInput { Section = "سایر", SortOrder = _items.Count + 1 };
+        await SaveChecklistAsync();
+        if (string.IsNullOrWhiteSpace(_error)) _message = $"بند «{addedTitle}» به انتهای چک‌لیست این پذیرش افزوده و ذخیره شد.";
     }
 
     private void SelectItem(int id)
@@ -257,37 +321,45 @@ else
         if (item is not null) { _findingNotes = item.Notes ?? ""; _findingBodyPart = item.DamageMarkerTitle ?? ""; }
     }
 
-    private async Task SaveFindingAsync()
+    private async Task UploadAttachmentAsync()
     {
-        if (_dvi is null || _selectedItemId == 0) { _error = "اول یک بند ذخیره‌شده را انتخاب کنید."; return; }
+        if (_dvi is null || _selectedItemId == 0 || _photo is null) { _error = "یک بند ذخیره‌شده و یک عکس انتخاب کنید."; return; }
         _busy = true; _error = _message = null;
         try
         {
             var markerId = _findingMarkerId;
-            if (markerId == 0)
+            if (markerId <= 0)
             {
+                var item = _dvi.Items.FirstOrDefault(x => x.Id == _selectedItemId);
                 var (created, createError, newId) = await Api.CreateDamageMarkerAsync(Id, new DamageMarkerInput
                 {
-                    BodyPart = string.IsNullOrWhiteSpace(_findingBodyPart) ? "بدنه" : _findingBodyPart,
-                    ViewName = "DVI", DamageType = DamageType.Other, Severity = DamageSeverity.Medium,
-                    Description = _findingNotes, X = 0, Y = 0, Z = 0
+                    BodyPart = $"پیوست DVI · {item?.Title ?? "بند"}", ViewName = "DVI",
+                    DamageType = DamageType.Other, Severity = DamageSeverity.Medium,
+                    Description = "پیوست تصویری برای بند چک‌لیست DVI", X = 0, Y = 0, Z = 0
                 });
                 if (!created || newId is null) { _error = ErrorText(createError); return; }
                 markerId = newId.Value;
+                var (linked, linkError, inspection) = await Api.UpdateDviItemAsync(_selectedItemId, new UpdateDviItemRequest
+                {
+                    Result = item!.Result, Notes = item.Notes, DamageMarkerId = markerId
+                });
+                if (!linked || inspection is null) { _error = ErrorText(linkError); return; }
+                ApplyInspection(inspection);
             }
-            if (_photo is not null)
+            else if (SelectedItem?.DamageMarkerId != markerId)
             {
-                var (uploaded, uploadError, _) = await Api.UploadDamagePhotoAsync(_photo, Id, markerId);
-                if (!uploaded) { _error = ErrorText(uploadError); return; }
+                var current = _dvi.Items.First(x => x.Id == _selectedItemId);
+                var (linked, linkError, inspection) = await Api.UpdateDviItemAsync(_selectedItemId, new UpdateDviItemRequest
+                {
+                    Result = current.Result, Notes = current.Notes, DamageMarkerId = markerId
+                });
+                if (!linked || inspection is null) { _error = ErrorText(linkError); return; }
+                ApplyInspection(inspection);
             }
-            var (ok, error, inspection) = await Api.UpdateDviItemAsync(_selectedItemId, new UpdateDviItemRequest
-            {
-                Result = DviResult.Fail, Notes = _findingNotes, DamageMarkerId = markerId
-            });
-            if (!ok || inspection is null) { _error = ErrorText(error); return; }
-            ApplyInspection(inspection); _photo = null;
-            _r = await Api.GetReceptionAsync(Id);
-            _message = "یافته DVI با مارکر و عکس ذخیره شد.";
+            var (uploaded, uploadError, _) = await Api.UploadDamagePhotoAsync(_photo, Id, markerId);
+            if (!uploaded) { _error = ErrorText(uploadError); return; }
+            _photo = null; _r = await Api.GetReceptionAsync(Id); _dvi = await Api.GetDviAsync(Id); ApplyInspection(_dvi);
+            _message = "عکس به پیوست این بند افزوده شد؛ نتیجه و یادداشت بند بدون تغییر ماند.";
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }

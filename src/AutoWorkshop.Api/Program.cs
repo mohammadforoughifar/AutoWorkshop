@@ -685,7 +685,7 @@ app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStat
 // ثبت خدمت انجام‌شده روی کار ایستگاه (فقط بعد از دریافت کار)
 app.MapPost("/api/workorders/{id:int}/services", async (int id, AddServiceRequest req, WorkshopDbContext db) =>
 {
-    var wo = await db.WorkOrders.FirstOrDefaultAsync(o => o.Id == id);
+    var wo = await db.WorkOrders.Include(o => o.WorkStation).FirstOrDefaultAsync(o => o.Id == id);
     if (wo is null) return Results.NotFound();
     if (wo.Status == WorkOrderStatus.Waiting) return Results.BadRequest(new { message = "ابتدا کار را در ایستگاه دریافت کنید." });
     if (wo.Status == WorkOrderStatus.Done) return Results.BadRequest(new { message = "کار تمام‌شده قابل ویرایش نیست." });
@@ -701,6 +701,44 @@ app.MapPost("/api/workorders/{id:int}/services", async (int id, AddServiceReques
     db.ServiceRecords.Add(svc);
     if (wo.Status == WorkOrderStatus.Received) { wo.Status = WorkOrderStatus.InProgress; wo.StartedAt ??= DateTime.UtcNow; }
     await db.SaveChangesAsync();
+
+    // هر خدمتی که کارشناس در ایستگاه ثبت می‌کند، به انتهای چک‌لیست DVI همان پذیرش افزوده می‌شود.
+    var dvi = await db.DviInspections.Include(x => x.Items)
+        .Where(x => x.ReceptionId == wo.ReceptionId && x.CompletedAt == null)
+        .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync();
+    var stationName = wo.WorkStation?.Name ?? "ایستگاه";
+    if (dvi is null)
+    {
+        var initialItems = new List<DviInspectionItem>();
+        try
+        {
+            var template = JsonSerializer.Deserialize<List<DviStationChecklistItem>>(wo.WorkStation?.DviChecklistJson ?? "[]") ?? new();
+            initialItems = template.Take(99).Select((x, index) => new DviInspectionItem
+            {
+                Section = string.IsNullOrWhiteSpace(x.Section) ? stationName : x.Section.Trim()[..Math.Min(80, x.Section.Trim().Length)],
+                Title = x.Title.Trim()[..Math.Min(200, x.Title.Trim().Length)], SortOrder = index + 1,
+                Result = DviResult.NotChecked, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            }).Where(x => !string.IsNullOrWhiteSpace(x.Title)).ToList();
+        }
+        catch { }
+        dvi = new DviInspection { ReceptionId = wo.ReceptionId, InspectorName = "ثبت خودکار از ایستگاه", CreatedAt = DateTime.UtcNow, Items = initialItems };
+        db.DviInspections.Add(dvi);
+    }
+    var title = string.IsNullOrWhiteSpace(svc.ServiceTitle) ? "خدمت ثبت‌شده" : svc.ServiceTitle.Trim();
+    if (dvi.Items.Count < 100)
+    {
+        dvi.Items.Add(new DviInspectionItem
+        {
+            Section = stationName[..Math.Min(80, stationName.Length)],
+            Title = title[..Math.Min(200, title.Length)],
+            Notes = string.IsNullOrWhiteSpace(svc.Description) ? null : svc.Description.Trim()[..Math.Min(2000, svc.Description.Trim().Length)],
+            SortOrder = dvi.Items.Count == 0 ? 1 : dvi.Items.Max(x => x.SortOrder) + 1, Result = DviResult.NotChecked,
+            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+        });
+        dvi.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
     return Results.Created($"/api/workorders/{id}/services/{svc.Id}",
         new ServiceDto { Id = svc.Id, ServiceTitle = svc.ServiceTitle, Description = svc.Description, LaborCost = svc.LaborCost, DurationMinutes = svc.DurationMinutes, PerformedAt = svc.PerformedAt });
 });

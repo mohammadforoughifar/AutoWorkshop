@@ -414,6 +414,15 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<List<WorkStationDto>> GetWorkStationsAsync()
         => await http.GetFromJsonAsync<List<WorkStationDto>>("api/workstations") ?? new();
 
+    public async Task<List<DviStationChecklistItem>> GetDviStationChecklistAsync(int stationId)
+        => await http.GetFromJsonAsync<List<DviStationChecklistItem>>($"api/dvi/stations/{stationId}/checklist") ?? new();
+
+    public async Task<(bool Ok, string? Error)> SaveDviStationChecklistAsync(int stationId, DviStationChecklistRequest request)
+    {
+        var response = await http.PutAsJsonAsync($"api/dvi/stations/{stationId}/checklist", request);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
     public async Task<List<WorkOrderDto>> GetWorkOrdersAsync(int? stationId = null, int? receptionId = null)
     {
         var qs = new List<string>();

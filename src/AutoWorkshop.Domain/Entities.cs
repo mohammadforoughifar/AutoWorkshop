@@ -118,6 +118,8 @@ public class WorkStation
     public string Name { get; set; } = "";            // مکانیکی، برق، جلوبندی، صافکاری...
     public string? Description { get; set; }
     public bool IsActive { get; set; } = true;
+    // DVI template, JSON array of section/title entries, edited per station.
+    public string DviChecklistJson { get; set; } = "[]";
     public List<WorkOrder> WorkOrders { get; set; } = new();
     public List<Technician> Technicians { get; set; } = new();
 }

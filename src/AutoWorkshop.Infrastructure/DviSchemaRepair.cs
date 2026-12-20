@@ -7,6 +7,12 @@ namespace AutoWorkshop.Infrastructure;
 public static class DviSchemaRepair
 {
     public const string SqlServerScript = @"
+IF OBJECT_ID(N'dbo.WorkStations', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.WorkStations', N'DviChecklistJson') IS NULL
+BEGIN
+    ALTER TABLE dbo.WorkStations ADD DviChecklistJson nvarchar(max) NOT NULL CONSTRAINT DF_WorkStations_DviChecklistJson DEFAULT N'[]';
+END;
+
 IF OBJECT_ID(N'dbo.RepairEstimateLines', N'U') IS NOT NULL
    AND COL_LENGTH(N'dbo.RepairEstimateLines', N'DviInspectionItemId') IS NULL
 BEGIN
