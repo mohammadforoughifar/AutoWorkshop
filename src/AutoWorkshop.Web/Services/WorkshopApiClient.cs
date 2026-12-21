@@ -454,6 +454,9 @@ public class WorkshopApiClient(HttpClient http)
         return (false, await res.Content.ReadAsStringAsync(), null);
     }
 
+    public async Task<List<AuditLogDto>> GetWorkOrderChecklistHistoryAsync(int workOrderId)
+        => await http.GetFromJsonAsync<List<AuditLogDto>>($"api/workorders/{workOrderId}/checklist/history") ?? new();
+
     public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> UploadWorkOrderChecklistPhotoAsync(int workOrderId, int itemId, IBrowserFile file)
     {
         try

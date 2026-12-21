@@ -144,6 +144,29 @@ else
                             @if (o.Status == WorkOrderStatus.InProgress)
                             { <button type="button" class="btn-ghost" style="margin-top:8px" disabled="@_savingStationChecklist" @onclick="SaveStationChecklistAsync">💾 ذخیرهٔ چک‌لیست پایان کار</button> }
                             @if (_stationChecklistMsg is not null) { <div class="alert-ok" style="margin-top:8px">@_stationChecklistMsg</div> }
+                            <div style="margin-top:10px">
+                                <button type="button" class="btn-ghost" style="padding:6px 10px" @onclick="ToggleChecklistHistoryAsync">
+                                    @(_showChecklistHistory ? "بستن تاریخچه" : "🕘 امضا و تاریخچهٔ تغییرات")
+                                </button>
+                            </div>
+                            @if (_showChecklistHistory)
+                            {
+                                @if (_loadingChecklistHistory) { <div class="empty" style="padding:8px">در حال دریافت تاریخچه…</div> }
+                                else if (_checklistHistory.Count == 0) { <div class="empty" style="padding:8px">هنوز رویدادی برای این چک‌لیست ثبت نشده است.</div> }
+                                else
+                                {
+                                    <div style="margin-top:8px;border-top:1px solid var(--line)">
+                                        @foreach (var entry in _checklistHistory)
+                                        {
+                                            <div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:11.5px">
+                                                <b>@entry.Action</b> · @(entry.FullName ?? entry.Username) · @(entry.Role ?? "API")
+                                                <div style="color:var(--muted)">@Labels.ToFa(entry.CreatedAt)</div>
+                                                <div style="overflow-wrap:anywhere">@entry.Description</div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            }
                         }
                     </div>
                 }
@@ -156,7 +179,10 @@ else
                     @if (o.Status is WorkOrderStatus.Received or WorkOrderStatus.InProgress)
                     { <button class="btn-ghost" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Returned)">↩ برگشت</button> }
                     @if (o.Status == WorkOrderStatus.InProgress)
-                    { <button class="btn-main" @onclick="() => CompleteStationAsync(o)">✅ اتمام کار ایستگاه</button> }
+                    {
+                        <div style="width:100%;font-size:11px;color:var(--muted)">با تأیید اتمام، حساب کاربری واردشده، زمان سرور و اثرانگشت SHA-256 چک‌لیست در تاریخچه ثبت می‌شود.</div>
+                        <button class="btn-main" @onclick="() => CompleteStationAsync(o)">✍ امضا و اتمام کار ایستگاه</button>
+                    }
                 </div>
                 @if (o.Status == WorkOrderStatus.Done)
                 { <div class="alert-ok">این کار تمام شده است. اگر همه ایستگاه‌های این پذیرش تمام شده باشند، خودرو وارد صف QC شده است.</div> }
@@ -285,6 +311,8 @@ else
     private string? _stationChecklistMsg;
     private int? _uploadingChecklistPhotoId, _checkPhotoErrorItemId;
     private string? _checkPhotoError;
+    private List<AuditLogDto> _checklistHistory = new();
+    private bool _showChecklistHistory, _loadingChecklistHistory, _checklistHistoryLoaded;
     private int _selectedStation;
     private string _selectedStationName = "همه ایستگاه‌ها";
     private string? _error;
@@ -369,6 +397,7 @@ else
             Photos = x.Photos?.ToList() ?? new()
         }).ToList();
         _stationChecklistMsg = null;
+        _checklistHistory = new(); _showChecklistHistory = false; _checklistHistoryLoaded = false;
         foreach (var pr in o.PartRequests) { _consumeQty.TryAdd(pr.Id, 1); _returnQty.TryAdd(pr.Id, 1); }
     }
 
@@ -469,6 +498,20 @@ else
         { _error = "برای هر مورد مردود، شرح نتیجه را بنویسید."; return; }
         if (_stationChecklist.Count > 0 && !await SaveStationChecklistCoreAsync()) return;
         await ChangeStatusAsync(o, WorkOrderStatus.Done);
+    }
+
+    private async Task ToggleChecklistHistoryAsync()
+    {
+        _showChecklistHistory = !_showChecklistHistory;
+        if (!_showChecklistHistory || _checklistHistoryLoaded || _selected is null) return;
+        _loadingChecklistHistory = true;
+        try
+        {
+            _checklistHistory = await Api.GetWorkOrderChecklistHistoryAsync(_selected.Id);
+            _checklistHistoryLoaded = true;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loadingChecklistHistory = false; }
     }
 
     private async Task RefreshAsync()

@@ -242,6 +242,9 @@ public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactor
 
         Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
             new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Done })).StatusCode);
+        var audit = await _api.GetFromJsonAsync<List<AuditLogDto>>($"/api/workorders/{workOrderId}/checklist/history");
+        Assert.Contains(audit!, x => x.Action == "ثبت نتیجهٔ چک‌لیست ایستگاه" && x.Description.Contains("تست عملکرد ترمز پس از تعمیر"));
+        Assert.Contains(audit!, x => x.Action == "امضای الکترونیکی چک‌لیست پایان کار" && x.Description.Contains("SHA-256"));
     }
 
     [Fact]

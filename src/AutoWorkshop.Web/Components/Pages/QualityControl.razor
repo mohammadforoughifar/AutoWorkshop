@@ -76,6 +76,19 @@
                                     </div>
                                 }
                             }
+                            @if (_stationChecklistAudit.TryGetValue(order.Id, out var auditEvents) && auditEvents.Count > 0)
+                            {
+                                <details style="margin-top:8px;font-size:11.5px">
+                                    <summary style="cursor:pointer;color:var(--teal);font-weight:700">🕘 امضا و تاریخچهٔ ثبت/اصلاح</summary>
+                                    @foreach (var audit in auditEvents)
+                                    {
+                                        <div style="padding:6px 0;border-bottom:1px solid var(--line)">
+                                            <b>@audit.Action</b> · @(audit.FullName ?? audit.Username) · @Labels.ToFa(audit.CreatedAt)
+                                            <div style="overflow-wrap:anywhere;color:var(--muted)">@audit.Description</div>
+                                        </div>
+                                    }
+                                </details>
+                            }
                         </div>
                     }
                 </div>
@@ -113,6 +126,7 @@
     private List<ReceptionSummaryDto> _queue = new();
     private List<QcDto> _history = new();
     private List<WorkOrderDto> _stationOrders = new();
+    private Dictionary<int, List<AuditLogDto>> _stationChecklistAudit = new();
     private ReceptionSummaryDto? _selected;
     private readonly Dictionary<string, bool> _checklist = ChecklistItems.ToDictionary(x => x, _ => true);
     private string _inspector = "", _notes = "";
@@ -133,6 +147,9 @@
         {
             _history = await Api.GetQcHistoryAsync(r.Id);
             _stationOrders = await Api.GetWorkOrdersAsync(receptionId: r.Id);
+            var auditResults = await Task.WhenAll(_stationOrders.Select(async order =>
+                (order.Id, Events: await Api.GetWorkOrderChecklistHistoryAsync(order.Id))));
+            _stationChecklistAudit = auditResults.ToDictionary(x => x.Id, x => x.Events);
         }
         catch (Exception ex) { _error = ex.Message; }
     }
@@ -152,7 +169,7 @@
             ? "🎉 QC قبول شد؛ خودرو «آماده تحویل» است و از جزئیات پذیرش می‌توانید فاکتور بسازید."
             : "↩ QC رد شد؛ خودرو به چرخه تعمیر برگشت.";
         _history = await Api.GetQcHistoryAsync(_selected.Id);
-        _selected = null; _notes = ""; _stationOrders = new();
+        _selected = null; _notes = ""; _stationOrders = new(); _stationChecklistAudit = new();
         await LoadQueueAsync();
     }
 

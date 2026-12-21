@@ -657,7 +657,7 @@ app.MapPost("/api/receptions/{id:int}/workorders", async (int id, AssignWorkOrde
 });
 
 // چرخه کار ایستگاه: Waiting -> Received -> InProgress -> Done  (Done همه = رفتن پذیرش به QC)
-app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStatusRequest req, WorkshopDbContext db, ISmsSender sms) =>
+app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStatusRequest req, WorkshopDbContext db, ISmsSender sms, HttpContext ctx) =>
 {
     var wo = await db.WorkOrders.Include(o => o.Reception).Include(o => o.WorkStation).FirstOrDefaultAsync(o => o.Id == id);
     if (wo is null) return Results.NotFound();
@@ -681,6 +681,11 @@ app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStat
             return Results.BadRequest(new { message = "برای اتمام این ایستگاه، همهٔ موارد اجباری چک‌لیست پایان کار را بررسی و ذخیره کنید." });
         if (checklist.Any(x => x.Result == WorkChecklistResult.Fail && string.IsNullOrWhiteSpace(x.Notes)))
             return Results.BadRequest(new { message = "برای هر مورد مردود، شرح نتیجه الزامی است." });
+        var signer = await ResolveChecklistAuditActorAsync(db, ctx, wo.TechnicianName);
+        var signaturePayload = $"workorder:{wo.Id};station:{wo.WorkStationId};technician:{wo.TechnicianName ?? ""};checklist:{wo.StationChecklistJson ?? "[]"}";
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signaturePayload))).ToLowerInvariant();
+        AddChecklistAuditEntry(db, wo.Id, signer, "امضای الکترونیکی چک‌لیست پایان کار",
+            $"کار #{wo.Id} در ایستگاه «{wo.WorkStation?.Name ?? "—"}» توسط حساب {signer.Username} تأیید و امضا شد؛ تکنسین مسئول: {wo.TechnicianName ?? "—"}؛ اثرانگشت SHA-256 چک‌لیست: {fingerprint}.", DateTime.UtcNow);
     }
 
     var now = DateTime.UtcNow;
@@ -733,7 +738,7 @@ app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStat
 });
 
 // ثبت نتیجهٔ چک‌لیست پایان کار، فقط برای کارِ در حال انجام همان ایستگاه
-app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderChecklistRequest req, WorkshopDbContext db) =>
+app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderChecklistRequest req, WorkshopDbContext db, HttpContext ctx) =>
 {
     var wo = await db.WorkOrders.Include(o => o.WorkStation).Include(o => o.Services)
         .Include(o => o.PartRequests).ThenInclude(pr => pr.Part!)
@@ -766,6 +771,7 @@ app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderC
 
     var byId = items.ToDictionary(x => x.Id);
     var now = DateTime.UtcNow;
+    var auditActor = await ResolveChecklistAuditActorAsync(db, ctx, wo.TechnicianName);
     foreach (var input in req.Items)
     {
         if (!byId.TryGetValue(input.Id, out var item))
@@ -776,18 +782,47 @@ app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderC
         if (note?.Length > 2000) return Results.BadRequest(new { message = "یادداشت هر مورد حداکثر ۲۰۰۰ نویسه است." });
         if (input.Result == WorkChecklistResult.Fail && string.IsNullOrWhiteSpace(note))
             return Results.BadRequest(new { message = $"برای مورد «{item.Title}» که مردود است، شرح نتیجه را وارد کنید." });
+        var previousResult = item.Result;
+        var previousNotes = item.Notes;
+        var previousTechnician = item.CheckedBy;
+        var nextTechnician = input.Result == WorkChecklistResult.NotChecked ? null : wo.TechnicianName;
+        var itemChanged = previousResult != input.Result || !string.Equals(previousNotes, note, StringComparison.Ordinal) ||
+            !string.Equals(previousTechnician, nextTechnician, StringComparison.Ordinal);
+        if (itemChanged)
+        {
+            var action = previousResult == WorkChecklistResult.NotChecked && input.Result != WorkChecklistResult.NotChecked
+                ? "ثبت نتیجهٔ چک‌لیست ایستگاه" : "اصلاح نتیجهٔ چک‌لیست ایستگاه";
+            var description = $"کار #{wo.Id}، بند #{item.Id} «{item.Title}»: {ChecklistResultLabel(previousResult)} ← {ChecklistResultLabel(input.Result)}؛ " +
+                $"توضیح قبلی: {previousNotes ?? "—"}؛ توضیح جدید: {note ?? "—"}؛ تکنسین: {previousTechnician ?? "—"} ← {nextTechnician ?? "—"}";
+            AddChecklistAuditEntry(db, wo.Id, auditActor, action, description, now);
+        }
         item.Result = input.Result;
         item.Notes = note;
-        item.CheckedBy = input.Result == WorkChecklistResult.NotChecked ? null : wo.TechnicianName;
-        item.CheckedAt = input.Result == WorkChecklistResult.NotChecked ? null : now;
+        item.CheckedBy = nextTechnician;
+        item.CheckedAt = input.Result == WorkChecklistResult.NotChecked ? null : itemChanged ? now : item.CheckedAt;
     }
     wo.StationChecklistJson = JsonSerializer.Serialize(items);
     await db.SaveChangesAsync();
     return Results.Ok(ToWorkOrder(wo));
 });
 
+// تاریخچهٔ تغییرات و امضای الکترونیکی چک‌لیست یک کار ایستگاه
+app.MapGet("/api/workorders/{id:int}/checklist/history", async (int id, WorkshopDbContext db) =>
+{
+    if (!await db.WorkOrders.AsNoTracking().AnyAsync(x => x.Id == id)) return Results.NotFound();
+    var rows = await db.AuditLogs.AsNoTracking()
+        .Where(x => x.EntityType == "WorkOrderChecklist" && x.EntityId == id.ToString())
+        .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(200).ToListAsync();
+    return Results.Ok(rows.Select(x => new AuditLogDto
+    {
+        Id = x.Id, Username = x.Username, FullName = x.FullName, Role = x.Role,
+        Action = x.Action, EntityType = x.EntityType, EntityId = x.EntityId,
+        Description = x.Description, Success = x.Success, CreatedAt = x.CreatedAt
+    }).ToList());
+});
+
 // پیوست عکسِ مدرک به مورد مردودِ چک‌لیست کار ایستگاه
-app.MapPost("/api/workorders/{id:int}/checklist/{itemId:int}/photos", async (int id, int itemId, HttpRequest request, WorkshopDbContext db) =>
+app.MapPost("/api/workorders/{id:int}/checklist/{itemId:int}/photos", async (int id, int itemId, HttpRequest request, WorkshopDbContext db, HttpContext ctx) =>
 {
     var wo = await db.WorkOrders.Include(o => o.WorkStation).Include(o => o.Services)
         .Include(o => o.PartRequests).ThenInclude(pr => pr.Part!)
@@ -833,6 +868,9 @@ app.MapPost("/api/workorders/{id:int}/checklist/{itemId:int}/photos", async (int
     await using (var stream = System.IO.File.Create(path)) await file.CopyToAsync(stream);
     item.Photos.Add($"/uploads/damages/{stored}");
     wo.StationChecklistJson = JsonSerializer.Serialize(items);
+    var photoActor = await ResolveChecklistAuditActorAsync(db, ctx, wo.TechnicianName);
+    AddChecklistAuditEntry(db, wo.Id, photoActor, "پیوست عکس مدرک چک‌لیست ایستگاه",
+        $"کار #{wo.Id}، بند #{item.Id} «{item.Title}»: عکس مدرک پیوست شد؛ نتیجهٔ بند: مردود.", DateTime.UtcNow);
     await db.SaveChangesAsync();
     return Results.Ok(ToWorkOrder(wo));
 });
@@ -2112,6 +2150,36 @@ app.MapCustomerPortalEndpoints();
 app.Run();
 
 // ---------- helpers ----------
+static async Task<(string Username, string? FullName, string? Role)> ResolveChecklistAuditActorAsync(
+    WorkshopDbContext db, HttpContext ctx, string? fallbackName)
+{
+    var actorName = ctx.Request.Headers["X-Acting-User"].ToString().Trim();
+    var role = ctx.Request.Headers["X-Acting-Role"].ToString().Trim();
+    if (string.IsNullOrWhiteSpace(actorName))
+        return ("مستقیم/API", string.IsNullOrWhiteSpace(fallbackName) ? "فراخوان مستقیم API" : fallbackName, null);
+    var user = await db.AppUsers.AsNoTracking().FirstOrDefaultAsync(x => x.Username == actorName);
+    return (actorName, user?.FullName ?? actorName, string.IsNullOrWhiteSpace(role) ? user?.Role.ToString() : role);
+}
+
+static void AddChecklistAuditEntry(WorkshopDbContext db, int workOrderId,
+    (string Username, string? FullName, string? Role) actor, string action, string description, DateTime? createdAt = null)
+{
+    db.AuditLogs.Add(new AuditLog
+    {
+        Username = actor.Username, FullName = actor.FullName, Role = actor.Role,
+        Action = action, EntityType = "WorkOrderChecklist", EntityId = workOrderId.ToString(),
+        Description = description, Success = true, CreatedAt = createdAt ?? DateTime.UtcNow
+    });
+}
+
+static string ChecklistResultLabel(WorkChecklistResult result) => result switch
+{
+    WorkChecklistResult.Pass => "قبول",
+    WorkChecklistResult.Fail => "مردود",
+    WorkChecklistResult.NotApplicable => "قابل‌اعمال نیست",
+    _ => "بررسی‌نشده"
+};
+
 static (string Action, string EntityType, string? EntityId) DescribeAudit(string method, string path)
 {
     var seg = path.Split('/', StringSplitOptions.RemoveEmptyEntries); // ["api", ...]
