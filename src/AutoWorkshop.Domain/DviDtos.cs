@@ -1,14 +1,42 @@
 namespace AutoWorkshop.Domain;
 
-public class DviStationChecklistItem
+public class WorkStationChecklistTemplateItem
 {
-    public string Section { get; set; } = "";
+    public string Section { get; set; } = "عمومی";
     public string Title { get; set; } = "";
+    public bool IsRequired { get; set; } = true;
 }
 
-public class DviStationChecklistRequest
+public class WorkStationChecklistTemplateRequest
 {
-    public List<DviStationChecklistItem> Items { get; set; } = new();
+    public List<WorkStationChecklistTemplateItem> Items { get; set; } = new();
+}
+
+public class WorkOrderChecklistItemDto
+{
+    public int Id { get; set; }
+    public string Section { get; set; } = "عمومی";
+    public string Title { get; set; } = "";
+    public bool IsRequired { get; set; } = true;
+    public int SortOrder { get; set; }
+    public WorkChecklistResult Result { get; set; } = WorkChecklistResult.NotChecked;
+    public string? Notes { get; set; }
+    public string? CheckedBy { get; set; }
+    public DateTime? CheckedAt { get; set; }
+}
+
+public class WorkOrderChecklistItemInput
+{
+    public int Id { get; set; }
+    public WorkChecklistResult Result { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class UpdateWorkOrderChecklistRequest
+{
+    public string? TechnicianName { get; set; }
+    public int? TechnicianId { get; set; }
+    public List<WorkOrderChecklistItemInput> Items { get; set; } = new();
 }
 
 public class DviInspectionDto

@@ -217,6 +217,7 @@ try
             await EnsureSmsSchemaAsync(db);
         }
     }
+    if (!isSqlite) await EnsureWorkOrderChecklistSqlServerAsync(db);
     await SeedAsync(db, seedDemoData: app.Environment.IsDevelopment(),
         initialAdminPassword: builder.Configuration["Auth:InitialAdminPassword"]);
 }
@@ -582,7 +583,7 @@ app.MapGet("/api/workorders", async (int? stationId, int? receptionId, HttpConte
         var myTech = await db.Technicians.AsNoTracking().FirstOrDefaultAsync(x => x.Username == actorName && x.IsActive);
         if (myTech is not null) stationId = myTech.WorkStationId;
     }
-    var q = db.WorkOrders.AsNoTracking()
+    var q = db.WorkOrders
         .Include(o => o.WorkStation).Include(o => o.Services).Include(o => o.PartRequests).ThenInclude(pr => pr.Part!)
         .Include(o => o.Reception!).ThenInclude(r => r.Vehicle)
         .Include(o => o.Reception!).ThenInclude(r => r.ReceivedByCustomer)
@@ -590,6 +591,10 @@ app.MapGet("/api/workorders", async (int? stationId, int? receptionId, HttpConte
     if (stationId is not null) q = q.Where(o => o.WorkStationId == stationId);
     if (receptionId is not null) q = q.Where(o => o.ReceptionId == receptionId);
     var list = await q.OrderByDescending(o => o.Id).Take(200).ToListAsync();
+    var initializedAny = false;
+    foreach (var order in list.Where(o => !o.StationChecklistInitialized))
+        initializedAny |= InitializeStationChecklistSnapshot(order, order.WorkStation?.WorkChecklistTemplateJson);
+    if (initializedAny) await db.SaveChangesAsync();
     return Results.Ok(list.Select(ToWorkOrder).ToList());
 });
 
@@ -605,12 +610,14 @@ app.MapGet("/api/my-station", async (HttpContext ctx, WorkshopDbContext db) =>
 
 app.MapGet("/api/workorders/{id:int}", async (int id, WorkshopDbContext db) =>
 {
-    var o = await db.WorkOrders.AsNoTracking()
+    var o = await db.WorkOrders
         .Include(x => x.WorkStation).Include(x => x.Services).Include(x => x.PartRequests).ThenInclude(pr => pr.Part!)
         .Include(x => x.Reception!).ThenInclude(r => r.Vehicle)
         .Include(x => x.Reception!).ThenInclude(r => r.ReceivedByCustomer)
         .FirstOrDefaultAsync(x => x.Id == id);
-    return o is null ? Results.NotFound() : Results.Ok(ToWorkOrder(o));
+    if (o is null) return Results.NotFound();
+    if (InitializeStationChecklistSnapshot(o, o.WorkStation?.WorkChecklistTemplateJson)) await db.SaveChangesAsync();
+    return Results.Ok(ToWorkOrder(o));
 });
 
 // ارجاع یک پذیرش به یک ایستگاه کاری
@@ -623,7 +630,8 @@ app.MapPost("/api/receptions/{id:int}/workorders", async (int id, AssignWorkOrde
     var estimate = await db.RepairEstimates.AsNoTracking().FirstOrDefaultAsync(e => e.ReceptionId == id && e.IsCurrent);
     if (estimate is not null && estimate.Status != EstimateStatus.Approved)
         return Results.BadRequest(new { message = "برای این پذیرش برآوردی ثبت شده؛ شروع تعمیر تا تأیید برآورد توسط مشتری و امضای او متوقف است." });
-    if (!await db.WorkStations.AnyAsync(s => s.Id == req.WorkStationId && s.IsActive))
+    var station = await db.WorkStations.FirstOrDefaultAsync(s => s.Id == req.WorkStationId && s.IsActive);
+    if (station is null)
         return Results.BadRequest(new { message = "ایستگاه کاری یافت نشد." });
     var duplicate = await db.WorkOrders.AnyAsync(o => o.ReceptionId == id && o.WorkStationId == req.WorkStationId
         && o.Status != WorkOrderStatus.Done && o.Status != WorkOrderStatus.Returned);
@@ -637,7 +645,12 @@ app.MapPost("/api/receptions/{id:int}/workorders", async (int id, AssignWorkOrde
         techName = tech.FullName;
     }
     var wo = new WorkOrder
-    { ReceptionId = id, WorkStationId = req.WorkStationId, TechnicianId = req.TechnicianId, TechnicianName = techName, Status = WorkOrderStatus.Waiting };
+    {
+        ReceptionId = id, WorkStationId = req.WorkStationId, TechnicianId = req.TechnicianId,
+        TechnicianName = techName, Status = WorkOrderStatus.Waiting,
+        StationChecklistJson = JsonSerializer.Serialize(BuildStationChecklistSnapshot(station.WorkChecklistTemplateJson)),
+        StationChecklistInitialized = true
+    };
     db.WorkOrders.Add(wo);
     await db.SaveChangesAsync();
     return Results.Created($"/api/workorders/{wo.Id}", new { wo.Id });
@@ -646,7 +659,7 @@ app.MapPost("/api/receptions/{id:int}/workorders", async (int id, AssignWorkOrde
 // چرخه کار ایستگاه: Waiting -> Received -> InProgress -> Done  (Done همه = رفتن پذیرش به QC)
 app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStatusRequest req, WorkshopDbContext db, ISmsSender sms) =>
 {
-    var wo = await db.WorkOrders.Include(o => o.Reception).FirstOrDefaultAsync(o => o.Id == id);
+    var wo = await db.WorkOrders.Include(o => o.Reception).Include(o => o.WorkStation).FirstOrDefaultAsync(o => o.Id == id);
     if (wo is null) return Results.NotFound();
     var allowed = new Dictionary<WorkOrderStatus, WorkOrderStatus[]>
     {
@@ -658,6 +671,17 @@ app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStat
     };
     if (!allowed[wo.Status].Contains(req.Status))
         return Results.BadRequest(new { message = $"انتقال وضعیت از {wo.Status} به {req.Status} مجاز نیست." });
+
+    if (req.Status == WorkOrderStatus.Done)
+    {
+        if (InitializeStationChecklistSnapshot(wo, wo.WorkStation?.WorkChecklistTemplateJson))
+            await db.SaveChangesAsync();
+        var checklist = ReadStationChecklist(wo.StationChecklistJson);
+        if (checklist.Any(x => x.IsRequired && x.Result == WorkChecklistResult.NotChecked))
+            return Results.BadRequest(new { message = "برای اتمام این ایستگاه، همهٔ موارد اجباری چک‌لیست پایان کار را بررسی و ذخیره کنید." });
+        if (checklist.Any(x => x.Result == WorkChecklistResult.Fail && string.IsNullOrWhiteSpace(x.Notes)))
+            return Results.BadRequest(new { message = "برای هر مورد مردود، شرح نتیجه الزامی است." });
+    }
 
     var now = DateTime.UtcNow;
     wo.Status = req.Status;
@@ -708,6 +732,60 @@ app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStat
     return Results.Ok(ToWorkOrder(full));
 });
 
+// ثبت نتیجهٔ چک‌لیست پایان کار، فقط برای کارِ در حال انجام همان ایستگاه
+app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderChecklistRequest req, WorkshopDbContext db) =>
+{
+    var wo = await db.WorkOrders.Include(o => o.WorkStation).Include(o => o.Services)
+        .Include(o => o.PartRequests).ThenInclude(pr => pr.Part!)
+        .Include(o => o.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(o => o.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstOrDefaultAsync(o => o.Id == id);
+    if (wo is null) return Results.NotFound();
+    if (wo.Status != WorkOrderStatus.InProgress)
+        return Results.BadRequest(new { message = "چک‌لیست پایان کار فقط پس از شروع کار ایستگاه قابل ثبت است." });
+    if (InitializeStationChecklistSnapshot(wo, wo.WorkStation?.WorkChecklistTemplateJson))
+        await db.SaveChangesAsync();
+
+    var items = ReadStationChecklist(wo.StationChecklistJson);
+    if (items.Count == 0) return Results.BadRequest(new { message = "برای این ایستگاه چک‌لیستی تعریف نشده است." });
+    if (req.Items is null || req.Items.Count != items.Count || req.Items.Select(x => x.Id).Distinct().Count() != items.Count)
+        return Results.BadRequest(new { message = "همهٔ موارد چک‌لیست باید یک‌بار ارسال شوند." });
+    if (req.TechnicianId is int techId)
+    {
+        var tech = await db.Technicians.FirstOrDefaultAsync(t => t.Id == techId && t.WorkStationId == wo.WorkStationId && t.IsActive);
+        if (tech is null) return Results.BadRequest(new { message = "تکنسین انتخاب‌شده متعلق به این ایستگاه نیست." });
+        wo.TechnicianId = tech.Id;
+        wo.TechnicianName = tech.FullName;
+    }
+    else if (!string.IsNullOrWhiteSpace(req.TechnicianName))
+    {
+        wo.TechnicianName = req.TechnicianName.Trim()[..Math.Min(120, req.TechnicianName.Trim().Length)];
+    }
+    if (string.IsNullOrWhiteSpace(wo.TechnicianName))
+        return Results.BadRequest(new { message = "پیش از تکمیل چک‌لیست، تکنسین این کار را انتخاب کنید." });
+
+    var byId = items.ToDictionary(x => x.Id);
+    var now = DateTime.UtcNow;
+    foreach (var input in req.Items)
+    {
+        if (!byId.TryGetValue(input.Id, out var item))
+            return Results.BadRequest(new { message = "چک‌لیست این کار تغییر کرده است؛ صفحه را تازه‌سازی کنید." });
+        if (!Enum.IsDefined(input.Result))
+            return Results.BadRequest(new { message = "نتیجهٔ یکی از موارد چک‌لیست معتبر نیست." });
+        var note = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
+        if (note?.Length > 2000) return Results.BadRequest(new { message = "یادداشت هر مورد حداکثر ۲۰۰۰ نویسه است." });
+        if (input.Result == WorkChecklistResult.Fail && string.IsNullOrWhiteSpace(note))
+            return Results.BadRequest(new { message = $"برای مورد «{item.Title}» که مردود است، شرح نتیجه را وارد کنید." });
+        item.Result = input.Result;
+        item.Notes = note;
+        item.CheckedBy = input.Result == WorkChecklistResult.NotChecked ? null : wo.TechnicianName;
+        item.CheckedAt = input.Result == WorkChecklistResult.NotChecked ? null : now;
+    }
+    wo.StationChecklistJson = JsonSerializer.Serialize(items);
+    await db.SaveChangesAsync();
+    return Results.Ok(ToWorkOrder(wo));
+});
+
 // ثبت خدمت انجام‌شده روی کار ایستگاه (فقط بعد از دریافت کار)
 app.MapPost("/api/workorders/{id:int}/services", async (int id, AddServiceRequest req, WorkshopDbContext db) =>
 {
@@ -727,43 +805,6 @@ app.MapPost("/api/workorders/{id:int}/services", async (int id, AddServiceReques
     db.ServiceRecords.Add(svc);
     if (wo.Status == WorkOrderStatus.Received) { wo.Status = WorkOrderStatus.InProgress; wo.StartedAt ??= DateTime.UtcNow; }
     await db.SaveChangesAsync();
-
-    // هر خدمتی که کارشناس در ایستگاه ثبت می‌کند، به انتهای چک‌لیست DVI همان پذیرش افزوده می‌شود.
-    var dvi = await db.DviInspections.Include(x => x.Items)
-        .Where(x => x.ReceptionId == wo.ReceptionId && x.CompletedAt == null)
-        .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync();
-    var stationName = wo.WorkStation?.Name ?? "ایستگاه";
-    if (dvi is null)
-    {
-        var initialItems = new List<DviInspectionItem>();
-        try
-        {
-            var template = JsonSerializer.Deserialize<List<DviStationChecklistItem>>(wo.WorkStation?.DviChecklistJson ?? "[]") ?? new();
-            initialItems = template.Take(99).Select((x, index) => new DviInspectionItem
-            {
-                Section = string.IsNullOrWhiteSpace(x.Section) ? stationName : x.Section.Trim()[..Math.Min(80, x.Section.Trim().Length)],
-                Title = x.Title.Trim()[..Math.Min(200, x.Title.Trim().Length)], SortOrder = index + 1,
-                Result = DviResult.NotChecked, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
-            }).Where(x => !string.IsNullOrWhiteSpace(x.Title)).ToList();
-        }
-        catch { }
-        dvi = new DviInspection { ReceptionId = wo.ReceptionId, InspectorName = "ثبت خودکار از ایستگاه", CreatedAt = DateTime.UtcNow, Items = initialItems };
-        db.DviInspections.Add(dvi);
-    }
-    var title = string.IsNullOrWhiteSpace(svc.ServiceTitle) ? "خدمت ثبت‌شده" : svc.ServiceTitle.Trim();
-    if (dvi.Items.Count < 100)
-    {
-        dvi.Items.Add(new DviInspectionItem
-        {
-            Section = stationName[..Math.Min(80, stationName.Length)],
-            Title = title[..Math.Min(200, title.Length)],
-            Notes = string.IsNullOrWhiteSpace(svc.Description) ? null : svc.Description.Trim()[..Math.Min(2000, svc.Description.Trim().Length)],
-            SortOrder = dvi.Items.Count == 0 ? 1 : dvi.Items.Max(x => x.SortOrder) + 1, Result = DviResult.NotChecked,
-            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
-        });
-        dvi.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync();
-    }
 
     return Results.Created($"/api/workorders/{id}/services/{svc.Id}",
         new ServiceDto { Id = svc.Id, ServiceTitle = svc.ServiceTitle, Description = svc.Description, LaborCost = svc.LaborCost, DurationMinutes = svc.DurationMinutes, PerformedAt = svc.PerformedAt });
@@ -2202,6 +2243,51 @@ static PartRequestDto ToPartRequest(PartRequest pr, WorkOrder? ctx = null)
     };
 }
 
+static async Task EnsureWorkOrderChecklistSqlServerAsync(WorkshopDbContext db)
+{
+    await db.Database.ExecuteSqlRawAsync(@"
+IF OBJECT_ID(N'dbo.WorkOrders', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.WorkOrders', N'StationChecklistJson') IS NULL
+BEGIN
+    ALTER TABLE dbo.WorkOrders ADD StationChecklistJson nvarchar(max) NOT NULL CONSTRAINT DF_WorkOrders_StationChecklistJson DEFAULT N'[]';
+END;
+IF OBJECT_ID(N'dbo.WorkOrders', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.WorkOrders', N'StationChecklistInitialized') IS NULL
+BEGIN
+    ALTER TABLE dbo.WorkOrders ADD StationChecklistInitialized bit NOT NULL CONSTRAINT DF_WorkOrders_StationChecklistInitialized DEFAULT 0;
+END;");
+}
+
+static List<WorkOrderChecklistItemDto> BuildStationChecklistSnapshot(string? templateJson)
+{
+    List<WorkStationChecklistTemplateItem> template;
+    try { template = JsonSerializer.Deserialize<List<WorkStationChecklistTemplateItem>>(templateJson ?? "[]") ?? new(); }
+    catch { template = new(); }
+    return template.Take(100).Select((item, index) => new WorkOrderChecklistItemDto
+    {
+        Id = index + 1,
+        Section = string.IsNullOrWhiteSpace(item.Section) ? "عمومی" : item.Section.Trim()[..Math.Min(80, item.Section.Trim().Length)],
+        Title = string.IsNullOrWhiteSpace(item.Title) ? "مورد چک‌لیست" : item.Title.Trim()[..Math.Min(200, item.Title.Trim().Length)],
+        IsRequired = item.IsRequired,
+        SortOrder = index + 1,
+        Result = WorkChecklistResult.NotChecked
+    }).ToList();
+}
+
+static bool InitializeStationChecklistSnapshot(WorkOrder order, string? templateJson)
+{
+    if (order.StationChecklistInitialized) return false;
+    order.StationChecklistJson = JsonSerializer.Serialize(BuildStationChecklistSnapshot(templateJson));
+    order.StationChecklistInitialized = true;
+    return true;
+}
+
+static List<WorkOrderChecklistItemDto> ReadStationChecklist(string? checklistJson)
+{
+    try { return JsonSerializer.Deserialize<List<WorkOrderChecklistItemDto>>(checklistJson ?? "[]") ?? new(); }
+    catch { return new(); }
+}
+
 static WorkOrderDto ToWorkOrder(WorkOrder o) => new()
 {
     Id = o.Id, ReceptionId = o.ReceptionId,
@@ -2214,6 +2300,7 @@ static WorkOrderDto ToWorkOrder(WorkOrder o) => new()
     TechnicianId = o.TechnicianId,
     Status = o.Status, ReceivedAt = o.ReceivedAt, StartedAt = o.StartedAt, CompletedAt = o.CompletedAt,
     TechnicianName = o.TechnicianName,
+    StationChecklist = ReadStationChecklist(o.StationChecklistJson),
     PartRequests = (o.PartRequests ?? new()).OrderByDescending(pr => pr.RequestedAt).Select(pr => ToPartRequest(pr, o)).ToList(),
     Services = (o.Services ?? new()).OrderBy(s => s.PerformedAt).Select(s => new ServiceDto
     {

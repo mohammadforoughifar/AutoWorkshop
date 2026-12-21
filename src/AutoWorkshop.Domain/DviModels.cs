@@ -7,6 +7,15 @@ public enum DviResult
     Fail = 2
 }
 
+/// <summary>نتیجهٔ چک‌لیست پایان کار ایستگاه؛ مستقل از بازرسی DVI پذیرش است.</summary>
+public enum WorkChecklistResult
+{
+    NotChecked = 0,
+    Pass = 1,
+    Fail = 2,
+    NotApplicable = 3
+}
+
 public enum DviDisposition
 {
     None = 0,

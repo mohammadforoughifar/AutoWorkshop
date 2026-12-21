@@ -9,22 +9,26 @@ public static class DviEndpoints
 {
     public static void MapDviEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/dvi/stations/{stationId:int}/checklist", async (int stationId, WorkshopDbContext db) =>
+        app.MapGet("/api/workstations/{stationId:int}/checklist-template", async (int stationId, WorkshopDbContext db) =>
         {
             var station = await db.WorkStations.AsNoTracking().FirstOrDefaultAsync(x => x.Id == stationId);
             if (station is null) return Results.Json((object?)null, statusCode: 404);
-            try { return Results.Json((object)(System.Text.Json.JsonSerializer.Deserialize<List<DviStationChecklistItem>>(station.DviChecklistJson) ?? new()), statusCode: 200); }
-            catch { return Results.Json((object)new List<DviStationChecklistItem>(), statusCode: 200); }
+            try { return Results.Json((object)(System.Text.Json.JsonSerializer.Deserialize<List<WorkStationChecklistTemplateItem>>(station.WorkChecklistTemplateJson) ?? new()), statusCode: 200); }
+            catch { return Results.Json((object)new List<WorkStationChecklistTemplateItem>(), statusCode: 200); }
         });
 
-        app.MapPut("/api/dvi/stations/{stationId:int}/checklist", async (int stationId, DviStationChecklistRequest req, WorkshopDbContext db)
+        app.MapPut("/api/workstations/{stationId:int}/checklist-template", async (int stationId, WorkStationChecklistTemplateRequest req, WorkshopDbContext db)
             => await MutationResult(async () =>
             {
                 var station = await db.WorkStations.FirstOrDefaultAsync(x => x.Id == stationId)
                     ?? throw new DviException(404, "ایستگاه یافت نشد.");
-                if (req.Items is null || req.Items.Count > 99 || req.Items.Any(x => string.IsNullOrWhiteSpace(x.Title) || x.Title.Trim().Length > 200 || (x.Section?.Length ?? 0) > 80))
+                if (req.Items is null || req.Items.Count > 100 || req.Items.Any(x => string.IsNullOrWhiteSpace(x.Title) || x.Title.Trim().Length > 200 || (x.Section?.Length ?? 0) > 80))
                     throw new DviException(400, "الگوی ایستگاه باید حداکثر ۱۰۰ بند معتبر داشته باشد.");
-                station.DviChecklistJson = System.Text.Json.JsonSerializer.Serialize(req.Items.Select(x => new DviStationChecklistItem { Section = (x.Section ?? "").Trim(), Title = x.Title.Trim() }).ToList());
+                station.WorkChecklistTemplateJson = System.Text.Json.JsonSerializer.Serialize(req.Items.Select(x => new WorkStationChecklistTemplateItem
+                {
+                    Section = string.IsNullOrWhiteSpace(x.Section) ? "عمومی" : x.Section.Trim(),
+                    Title = x.Title.Trim(), IsRequired = x.IsRequired
+                }).ToList());
                 await db.SaveChangesAsync();
                 return Results.Ok(req.Items);
             }));
@@ -544,6 +548,8 @@ CREATE INDEX IF NOT EXISTS IX_DviServices_InspectionItemId ON DviServices(Inspec
 CREATE INDEX IF NOT EXISTS IX_DviServices_EstimateLineId ON DviServices(EstimateLineId);
 CREATE INDEX IF NOT EXISTS IX_DviServices_WorkshopJobId ON DviServices(WorkshopJobId);");
         await AddMissingSqliteColumnAsync(db, "WorkStations", "DviChecklistJson", "TEXT NOT NULL DEFAULT '[]'");
+        await AddMissingSqliteColumnAsync(db, "WorkOrders", "StationChecklistJson", "TEXT NOT NULL DEFAULT '[]'");
+        await AddMissingSqliteColumnAsync(db, "WorkOrders", "StationChecklistInitialized", "INTEGER NOT NULL DEFAULT 0");
         await AddMissingSqliteColumnAsync(db, "RepairEstimateLines", "DviInspectionItemId", "INTEGER NULL");
         await AddMissingSqliteColumnAsync(db, "WorkshopJobLines", "SourceDviServiceId", "INTEGER NULL");
         await db.Database.ExecuteSqlRawAsync(@"

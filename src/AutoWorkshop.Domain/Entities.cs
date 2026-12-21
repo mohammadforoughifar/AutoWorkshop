@@ -124,8 +124,8 @@ public class WorkStation
     public string Name { get; set; } = "";            // مکانیکی، برق، جلوبندی، صافکاری...
     public string? Description { get; set; }
     public bool IsActive { get; set; } = true;
-    // DVI template, JSON array of section/title entries, edited per station.
-    public string DviChecklistJson { get; set; } = "[]";
+    // Station post-work checklist template (stored in the legacy DviChecklistJson column).
+    public string WorkChecklistTemplateJson { get; set; } = "[]";
     public List<WorkOrder> WorkOrders { get; set; } = new();
     public List<Technician> Technicians { get; set; } = new();
 }
@@ -169,6 +169,9 @@ public class WorkOrder
     public int? TechnicianId { get; set; }
     public Technician? Technician { get; set; }
     public string? TechnicianName { get; set; }
+    /// <summary>Immutable station-template snapshot plus technician's post-work results.</summary>
+    public string StationChecklistJson { get; set; } = "[]";
+    public bool StationChecklistInitialized { get; set; }
     public List<ServiceRecord> Services { get; set; } = new();
     public List<PartRequest> PartRequests { get; set; } = new();
 }

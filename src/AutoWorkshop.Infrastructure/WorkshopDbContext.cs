@@ -49,6 +49,10 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
         b.Entity<Reception>().HasOne(r => r.RelatedReception).WithMany(r => r.FollowUpReceptions)
             .HasForeignKey(r => r.RelatedReceptionId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<DamageMarker>().HasIndex(m => m.ReceptionId);
+        // Keep the old physical column name while exposing the station checklist semantics in code.
+        b.Entity<WorkStation>().Property(s => s.WorkChecklistTemplateJson).HasColumnName("DviChecklistJson");
+        b.Entity<WorkOrder>().Property(o => o.StationChecklistJson).HasDefaultValue("[]");
+        b.Entity<WorkOrder>().Property(o => o.StationChecklistInitialized).HasDefaultValue(false);
         b.Entity<Part>().HasIndex(p => p.Code).IsUnique();
         b.Entity<AppUser>().HasIndex(u => u.Username).IsUnique();
         b.Entity<AuditLog>().HasIndex(a => a.CreatedAt);

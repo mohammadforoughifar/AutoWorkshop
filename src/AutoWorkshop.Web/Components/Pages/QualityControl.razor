@@ -51,10 +51,29 @@
                 <span class="plate">@_selected.PlateNumber</span>
                 <a class="btn-ghost" style="padding:6px 12px" href="/receptions/@_selected.Id">جزئیات پذیرش ←</a>
             </div>
+            @if (_stationOrders.Any(x => x.StationChecklist.Count > 0))
+            {
+                <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0 14px">
+                    <b>نتایج چک‌لیست پایان کار ایستگاه‌ها</b>
+                    @foreach (var order in _stationOrders.Where(x => x.StationChecklist.Count > 0))
+                    {
+                        <div style="border-top:1px solid var(--line);margin-top:7px;padding-top:7px">
+                            <b>@order.WorkStationName</b> · @order.TechnicianName
+                            @foreach (var item in order.StationChecklist.OrderBy(x => x.SortOrder))
+                            {
+                                <div style="font-size:12px;margin-top:4px;color:@(item.Result == WorkChecklistResult.Fail ? "#b91c1c" : "var(--text)")">
+                                    @StationChecklistLabel(item.Result) · @item.Title@if (!string.IsNullOrWhiteSpace(item.Notes)) { <span> — @item.Notes</span> }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
             <div class="field"><label class="lbl">نام کارشناس QC *</label>
                 <input class="form-control" @bind="_inspector" placeholder="مثلا: مهندس کریمی" /></div>
 
-            <label class="lbl">چک‌لیست بازرسی (برای «قبول» همه باید تأیید شوند)</label>
+            <label class="lbl">چک‌لیست بازرسی نهایی QC (برای «قبول» همه باید تأیید شوند)</label>
             <div class="checks" style="margin-bottom:14px">
                 @foreach (var item in ChecklistItems)
                 {
@@ -82,6 +101,7 @@
     };
     private List<ReceptionSummaryDto> _queue = new();
     private List<QcDto> _history = new();
+    private List<WorkOrderDto> _stationOrders = new();
     private ReceptionSummaryDto? _selected;
     private readonly Dictionary<string, bool> _checklist = ChecklistItems.ToDictionary(x => x, _ => true);
     private string _inspector = "", _notes = "";
@@ -98,7 +118,11 @@
     private async Task SelectAsync(ReceptionSummaryDto r)
     {
         _selected = r; _msg = null;
-        try { _history = await Api.GetQcHistoryAsync(r.Id); }
+        try
+        {
+            _history = await Api.GetQcHistoryAsync(r.Id);
+            _stationOrders = await Api.GetWorkOrdersAsync(receptionId: r.Id);
+        }
         catch (Exception ex) { _error = ex.Message; }
     }
 
@@ -117,9 +141,17 @@
             ? "🎉 QC قبول شد؛ خودرو «آماده تحویل» است و از جزئیات پذیرش می‌توانید فاکتور بسازید."
             : "↩ QC رد شد؛ خودرو به چرخه تعمیر برگشت.";
         _history = await Api.GetQcHistoryAsync(_selected.Id);
-        _selected = null; _notes = "";
+        _selected = null; _notes = ""; _stationOrders = new();
         await LoadQueueAsync();
     }
+
+    private static string StationChecklistLabel(WorkChecklistResult result) => result switch
+    {
+        WorkChecklistResult.Pass => "✔ قبول",
+        WorkChecklistResult.Fail => "✖ مردود",
+        WorkChecklistResult.NotApplicable => "— قابل‌اعمال نیست",
+        _ => "○ بررسی‌نشده"
+    };
 
     private static string PrettyErr(string? err)
     {

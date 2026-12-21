@@ -163,6 +163,71 @@ public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactor
     }
 
     [Fact]
+    public async Task StationChecklist_IsSnapshottedAndRequiredBeforeStationCompletion()
+    {
+        var stationName = "ایستگاه چک‌لیست " + Guid.NewGuid().ToString("N")[..8];
+        var stationResponse = await _api.PostAsJsonAsync("/api/workstations", new WorkStationInput { Name = stationName });
+        Assert.Equal(HttpStatusCode.Created, stationResponse.StatusCode);
+        var stationId = (await stationResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var template = new WorkStationChecklistTemplateRequest
+        {
+            Items = new()
+            {
+                new() { Section = "ترمز", Title = "تست عملکرد ترمز پس از تعمیر", IsRequired = true },
+                new() { Section = "نشتی", Title = "بررسی نشتی بعد از تعمیر", IsRequired = true },
+                new() { Section = "نظافت", Title = "تمیزکاری موضع کار", IsRequired = false }
+            }
+        };
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workstations/{stationId}/checklist-template", template)).StatusCode);
+
+        var create = await _api.PostAsJsonAsync("/api/receptions", new CreateReceptionRequest
+        {
+            PlateNumber = $"{Random.Shared.Next(10, 99)} ب {Random.Shared.Next(100, 999)}-{Random.Shared.Next(10, 99)}",
+            Brand = "پژو", Model = "405", OwnerFullName = "تست چک‌لیست ایستگاه",
+            OwnerMobile = "09129998877", MileageKm = 50
+        });
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var receptionId = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var assigned = await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/workorders", new AssignWorkOrderRequest { WorkStationId = stationId });
+        Assert.Equal(HttpStatusCode.Created, assigned.StatusCode);
+        var workOrderId = (await assigned.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        // Editing the template after assignment does not mutate the in-progress job's snapshot.
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workstations/{stationId}/checklist-template",
+            new WorkStationChecklistTemplateRequest { Items = new() { new() { Section = "تغییر یافته", Title = "نسخهٔ بعدی" } } })).StatusCode);
+        var orderList = await _api.GetFromJsonAsync<List<WorkOrderDto>>($"/api/workorders?stationId={stationId}");
+        var order = orderList!.Single(x => x.Id == workOrderId);
+        Assert.Equal(3, order.StationChecklist.Count);
+        Assert.Equal("تست عملکرد ترمز پس از تعمیر", order.StationChecklist[0].Title);
+
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Received, TechnicianName = "کارشناس آزمون" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.InProgress, TechnicianName = "کارشناس آزمون" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Done })).StatusCode);
+
+        var saved = await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/checklist", new UpdateWorkOrderChecklistRequest
+        {
+            TechnicianName = "کارشناس آزمون",
+            Items = new()
+            {
+                new() { Id = 1, Result = WorkChecklistResult.Pass },
+                new() { Id = 2, Result = WorkChecklistResult.Fail, Notes = "نیازمند تنظیم دوباره" },
+                new() { Id = 3, Result = WorkChecklistResult.NotChecked }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var savedOrder = await saved.Content.ReadFromJsonAsync<WorkOrderDto>();
+        Assert.Equal("کارشناس آزمون", savedOrder!.StationChecklist[0].CheckedBy);
+        Assert.Equal(WorkChecklistResult.Fail, savedOrder.StationChecklist[1].Result);
+        Assert.NotNull(savedOrder.StationChecklist[1].CheckedAt);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Done })).StatusCode);
+    }
+
+    [Fact]
     public async Task LoginWrongThenRight_AndBothAudited()
     {
         Assert.Equal(HttpStatusCode.BadRequest, (await _api.PostAsJsonAsync("/api/auth/login",

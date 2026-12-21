@@ -95,6 +95,35 @@ else
                     { <div style="font-size:11.5px;color:var(--muted)">برای این ایستگاه تکنسینی تعریف نشده؛ از «تعاریف» اضافه کنید. نام آزاد: <input class="form-control" style="margin-top:5px" @bind="_technician" placeholder="نام تکنسین" /></div> }
                 </div>
 
+                @if (o.Status is WorkOrderStatus.InProgress or WorkOrderStatus.Done)
+                {
+                    <div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:14px;background:#fbfdff">
+                        <h3 style="margin:0 0 6px">✅ چک‌لیست پایان کار @o.WorkStationName</h3>
+                        <p style="font-size:12px;color:var(--muted);margin:0 0 10px">بعد از انجام تعمیر، نتیجهٔ بررسی هر مورد را ثبت کنید. موارد اجباری باید بررسی شوند تا کار ایستگاه تمام شود.</p>
+                        @if (_stationChecklist.Count == 0)
+                        { <div class="empty" style="padding:10px">برای این کار چک‌لیستی ثبت نشده است. مدیر می‌تواند الگوی ایستگاه را برای کارهای بعدی تعریف کند.</div> }
+                        else
+                        {
+                            @foreach (var check in _stationChecklist.OrderBy(x => x.SortOrder))
+                            {
+                                <div style="display:grid;grid-template-columns:minmax(170px,1fr) minmax(150px,.7fr) minmax(180px,1.2fr);gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0">
+                                    <div><b>@check.Title</b><div style="font-size:11px;color:var(--muted)">@check.Section · @(check.IsRequired ? "اجباری" : "اختیاری")</div>
+                                        @if (check.CheckedAt is not null) { <div style="font-size:10px;color:var(--muted)">ثبت @Labels.ToFa(check.CheckedAt.Value) · @check.CheckedBy</div> }</div>
+                                    <select class="form-select" value="@check.Result" disabled="@(o.Status == WorkOrderStatus.Done)" @onchange="e => SetStationChecklistResult(check, e)">
+                                        <option value="NotChecked">— بررسی‌نشده</option><option value="Pass">سالم / قبول</option><option value="Fail">مردود / نیازمند پیگیری</option><option value="NotApplicable">قابل‌اعمال نیست</option>
+                                    </select>
+                                    <input class="form-control" @bind="check.Notes" disabled="@(o.Status == WorkOrderStatus.Done)" placeholder="شرح؛ برای مورد مردود الزامی است" maxlength="2000" />
+                                </div>
+                            }
+                            @if (_stationChecklist.Any(x => x.Result == WorkChecklistResult.Fail))
+                            { <div class="alert-err" style="margin-top:8px">مورد مردود ثبت شده؛ شرح آن در گزارش ایستگاه و کنترل کیفیت دیده می‌شود.</div> }
+                            @if (o.Status == WorkOrderStatus.InProgress)
+                            { <button type="button" class="btn-ghost" style="margin-top:8px" disabled="@_savingStationChecklist" @onclick="SaveStationChecklistAsync">💾 ذخیرهٔ چک‌لیست پایان کار</button> }
+                            @if (_stationChecklistMsg is not null) { <div class="alert-ok" style="margin-top:8px">@_stationChecklistMsg</div> }
+                        }
+                    </div>
+                }
+
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
                     @if (o.Status == WorkOrderStatus.Waiting || o.Status == WorkOrderStatus.Returned)
                     { <button class="btn-main" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Received)">📥 دریافت کار</button> }
@@ -103,7 +132,7 @@ else
                     @if (o.Status is WorkOrderStatus.Received or WorkOrderStatus.InProgress)
                     { <button class="btn-ghost" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Returned)">↩ برگشت</button> }
                     @if (o.Status == WorkOrderStatus.InProgress)
-                    { <button class="btn-main" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Done)">✅ اتمام کار ایستگاه</button> }
+                    { <button class="btn-main" @onclick="() => CompleteStationAsync(o)">✅ اتمام کار ایستگاه</button> }
                 </div>
                 @if (o.Status == WorkOrderStatus.Done)
                 { <div class="alert-ok">این کار تمام شده است. اگر همه ایستگاه‌های این پذیرش تمام شده باشند، خودرو وارد صف QC شده است.</div> }
@@ -227,6 +256,9 @@ else
     private List<WorkStationDto>? _stations;
     private List<WorkOrderDto>? _orders;
     private WorkOrderDto? _selected;
+    private List<WorkOrderChecklistItemDto> _stationChecklist = new();
+    private bool _savingStationChecklist;
+    private string? _stationChecklistMsg;
     private int _selectedStation;
     private string _selectedStationName = "همه ایستگاه‌ها";
     private string? _error;
@@ -304,7 +336,73 @@ else
     {
         _selected = o; _technician = o.TechnicianName ?? "";
         _selectedTechId = o.TechnicianId ?? 0;
+        _stationChecklist = o.StationChecklist.Select(x => new WorkOrderChecklistItemDto
+        {
+            Id = x.Id, Section = x.Section, Title = x.Title, IsRequired = x.IsRequired, SortOrder = x.SortOrder,
+            Result = x.Result, Notes = x.Notes, CheckedBy = x.CheckedBy, CheckedAt = x.CheckedAt
+        }).ToList();
+        _stationChecklistMsg = null;
         foreach (var pr in o.PartRequests) { _consumeQty.TryAdd(pr.Id, 1); _returnQty.TryAdd(pr.Id, 1); }
+    }
+
+    private void SetStationChecklistResult(WorkOrderChecklistItemDto item, ChangeEventArgs e)
+    {
+        item.Result = Enum.TryParse<WorkChecklistResult>(e.Value?.ToString(), out var result)
+            ? result : WorkChecklistResult.NotChecked;
+        if (item.Result == WorkChecklistResult.NotChecked) { item.CheckedAt = null; item.CheckedBy = null; }
+        _stationChecklistMsg = null;
+    }
+
+    private async Task SaveStationChecklistAsync()
+    {
+        await SaveStationChecklistCoreAsync();
+    }
+
+    private async Task<bool> SaveStationChecklistCoreAsync()
+    {
+        if (_selected is null || _stationChecklist.Count == 0) return true;
+        if (_selected.Status != WorkOrderStatus.InProgress) { _error = "چک‌لیست پس از شروع کار ایستگاه قابل ثبت است."; return false; }
+        if (_stationChecklist.Any(x => x.Result == WorkChecklistResult.Fail && string.IsNullOrWhiteSpace(x.Notes)))
+        { _error = "برای هر مورد مردود، شرح نتیجه را بنویسید."; return false; }
+        var selectedTech = _technicians.FirstOrDefault(x => x.Id == _selectedTechId && x.WorkStationId == _selected.WorkStationId);
+        var technicianName = selectedTech?.FullName ?? _technician;
+        if (string.IsNullOrWhiteSpace(technicianName)) { _error = "ابتدا تکنسین این کار را انتخاب کنید."; return false; }
+
+        _savingStationChecklist = true; _error = null; _stationChecklistMsg = null;
+        try
+        {
+            var (ok, error, updated) = await Api.SaveWorkOrderChecklistAsync(_selected.Id, new UpdateWorkOrderChecklistRequest
+            {
+                TechnicianId = selectedTech?.Id,
+                TechnicianName = technicianName,
+                Items = _stationChecklist.Select(x => new WorkOrderChecklistItemInput
+                { Id = x.Id, Result = x.Result, Notes = x.Notes }).ToList()
+            });
+            if (!ok || updated is null) { _error = error ?? "ذخیرهٔ چک‌لیست ناموفق بود."; return false; }
+            _selected = updated;
+            _technician = updated.TechnicianName ?? technicianName;
+            _selectedTechId = updated.TechnicianId ?? _selectedTechId;
+            _stationChecklist = updated.StationChecklist;
+            if (_orders is not null)
+            {
+                var index = _orders.FindIndex(x => x.Id == updated.Id);
+                if (index >= 0) _orders[index] = updated;
+            }
+            _stationChecklistMsg = "چک‌لیست پایان کار ذخیره شد.";
+            return true;
+        }
+        catch (Exception ex) { _error = ex.Message; return false; }
+        finally { _savingStationChecklist = false; }
+    }
+
+    private async Task CompleteStationAsync(WorkOrderDto o)
+    {
+        if (_stationChecklist.Any(x => x.IsRequired && x.Result == WorkChecklistResult.NotChecked))
+        { _error = "همهٔ موارد اجباری را بررسی کنید؛ سپس ایستگاه را تمام کنید."; return; }
+        if (_stationChecklist.Any(x => x.Result == WorkChecklistResult.Fail && string.IsNullOrWhiteSpace(x.Notes)))
+        { _error = "برای هر مورد مردود، شرح نتیجه را بنویسید."; return; }
+        if (_stationChecklist.Count > 0 && !await SaveStationChecklistCoreAsync()) return;
+        await ChangeStatusAsync(o, WorkOrderStatus.Done);
     }
 
     private async Task RefreshAsync()

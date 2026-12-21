@@ -67,6 +67,39 @@
 </div>
 
 <div class="card" style="margin-top:16px">
+    <h3>✅ الگوی چک‌لیست پایان کار هر ایستگاه</h3>
+    <p style="font-size:12.5px;color:var(--muted)">تکنسین بعد از انجام تعمیر و پیش از اتمام کار ایستگاه، این موارد را بررسی می‌کند. الگو هنگام ارجاع کار روی همان سفارش کپی می‌شود؛ ویرایش بعدی فقط روی سفارش‌های جدید اثر دارد.</p>
+    <div class="grid grid-2" style="align-items:end">
+        <div class="field"><label class="lbl">ایستگاه</label>
+            <select class="form-select" value="@_checklistStationId" @onchange="ChangeChecklistStationAsync">
+                <option value="0">— انتخاب ایستگاه —</option>
+                @foreach (var station in _stations) { <option value="@station.Id">@station.Name</option> }
+            </select>
+        </div>
+        <button class="btn-main" disabled="@(_savingChecklist || _checklistStationId == 0)" @onclick="SaveChecklistTemplateAsync">💾 ذخیره الگوی ایستگاه</button>
+    </div>
+    @if (_checklistStationId > 0)
+    {
+        @if (_stationChecklistTemplate.Count == 0)
+        { <div class="empty" style="padding:12px">برای این ایستگاه هنوز چک‌لیستی تعریف نشده؛ تا زمان تعریف الگو، اتمام کار به چک‌لیست وابسته نیست.</div> }
+        @foreach (var row in _stationChecklistTemplate)
+        {
+            <div class="grid" style="grid-template-columns:1fr 2fr auto auto;align-items:center;margin-top:8px">
+                <input class="form-control" @bind="row.Section" placeholder="بخش؛ مثلاً ترمز" />
+                <input class="form-control" @bind="row.Title" placeholder="موردی که تکنسین بعد از تعمیر بررسی می‌کند" />
+                <label style="display:flex;align-items:center;gap:5px;white-space:nowrap"><input type="checkbox" @bind="row.IsRequired" /> اجباری</label>
+                <button class="btn-danger-soft" @onclick="() => _stationChecklistTemplate.Remove(row)">حذف</button>
+            </div>
+        }
+        <div class="grid grid-2" style="margin-top:10px">
+            <input class="form-control" @bind="_newChecklistSection" placeholder="بخش؛ مثلاً تست نهایی" />
+            <input class="form-control" @bind="_newChecklistTitle" placeholder="مورد جدید؛ مثلاً نبود نشتی پس از تعمیر" />
+        </div>
+        <button class="btn-ghost" style="margin-top:8px" disabled="@(_stationChecklistTemplate.Count >= 100)" @onclick="AddChecklistTemplateItem">＋ افزودن مورد به الگو</button>
+    }
+</div>
+
+<div class="card" style="margin-top:16px">
     <h3>👥 فهرست تکنسین‌ها بر اساس ایستگاه</h3>
     @foreach (var group in _technicians.GroupBy(x => x.WorkStationName))
     {
@@ -101,6 +134,10 @@
     private WorkStationDto? _editingStation;
     private TechnicianInput _techForm = new();
     private TechnicianDto? _editingTech;
+    private List<WorkStationChecklistTemplateItem> _stationChecklistTemplate = new();
+    private int _checklistStationId;
+    private string _newChecklistSection = "عمومی", _newChecklistTitle = "";
+    private bool _savingChecklist;
     private string? _error, _msg;
 
     protected override async Task OnInitializedAsync() => await LoadAllAsync();
@@ -113,6 +150,9 @@
             _items = await Api.GetAccompanyingItemsAsync();
             _stations = await Api.GetWorkStationsAsync();
             _technicians = await Api.GetTechniciansAsync();
+            if (_checklistStationId == 0 && _stations.Count > 0) _checklistStationId = _stations[0].Id;
+            _stationChecklistTemplate = _stations.Any(s => s.Id == _checklistStationId)
+                ? await Api.GetWorkStationChecklistTemplateAsync(_checklistStationId) : new();
         }
         catch (Exception ex) { _error = ex.Message; }
     }
@@ -128,6 +168,45 @@
     private async Task ToggleItemAsync(NamedDefDto i) { await Api.ToggleAccompanyingItemAsync(i.Id); await LoadAllAsync(); }
 
     private async Task ToggleStationAsync(WorkStationDto s) { await Api.ToggleWorkStationAsync(s.Id); await LoadAllAsync(); }
+
+    private async Task ChangeChecklistStationAsync(ChangeEventArgs e)
+    {
+        _checklistStationId = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        _stationChecklistTemplate = _checklistStationId > 0
+            ? await Api.GetWorkStationChecklistTemplateAsync(_checklistStationId) : new();
+        _error = null;
+    }
+
+    private void AddChecklistTemplateItem()
+    {
+        if (_checklistStationId <= 0) { _error = "ابتدا ایستگاه را انتخاب کنید."; return; }
+        if (string.IsNullOrWhiteSpace(_newChecklistTitle)) { _error = "عنوان مورد چک‌لیست را بنویسید."; return; }
+        if (_stationChecklistTemplate.Count >= 100) { _error = "حداکثر ۱۰۰ مورد برای هر ایستگاه مجاز است."; return; }
+        _stationChecklistTemplate.Add(new WorkStationChecklistTemplateItem
+        {
+            Section = string.IsNullOrWhiteSpace(_newChecklistSection) ? "عمومی" : _newChecklistSection.Trim(),
+            Title = _newChecklistTitle.Trim(), IsRequired = true
+        });
+        _newChecklistTitle = "";
+    }
+
+    private async Task SaveChecklistTemplateAsync()
+    {
+        if (_checklistStationId <= 0) return;
+        if (_stationChecklistTemplate.Count > 100) { _error = "حداکثر ۱۰۰ مورد برای هر ایستگاه مجاز است."; return; }
+        if (_stationChecklistTemplate.Any(x => string.IsNullOrWhiteSpace(x.Title))) { _error = "عنوان هیچ موردی نباید خالی باشد."; return; }
+        _savingChecklist = true; _error = _msg = null;
+        try
+        {
+            var (ok, error) = await Api.SaveWorkStationChecklistTemplateAsync(_checklistStationId,
+                new WorkStationChecklistTemplateRequest { Items = _stationChecklistTemplate });
+            if (!ok) { _error = error; return; }
+            _msg = "الگوی چک‌لیست ذخیره شد؛ فقط کارهای ارجاع‌شدهٔ بعدی از نسخهٔ تازه استفاده می‌کنند.";
+            _stationChecklistTemplate = await Api.GetWorkStationChecklistTemplateAsync(_checklistStationId);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _savingChecklist = false; }
+    }
 
     private void EditStation(WorkStationDto s)
     {

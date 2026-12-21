@@ -414,12 +414,12 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<List<WorkStationDto>> GetWorkStationsAsync()
         => await http.GetFromJsonAsync<List<WorkStationDto>>("api/workstations") ?? new();
 
-    public async Task<List<DviStationChecklistItem>> GetDviStationChecklistAsync(int stationId)
-        => await http.GetFromJsonAsync<List<DviStationChecklistItem>>($"api/dvi/stations/{stationId}/checklist") ?? new();
+    public async Task<List<WorkStationChecklistTemplateItem>> GetWorkStationChecklistTemplateAsync(int stationId)
+        => await http.GetFromJsonAsync<List<WorkStationChecklistTemplateItem>>($"api/workstations/{stationId}/checklist-template") ?? new();
 
-    public async Task<(bool Ok, string? Error)> SaveDviStationChecklistAsync(int stationId, DviStationChecklistRequest request)
+    public async Task<(bool Ok, string? Error)> SaveWorkStationChecklistTemplateAsync(int stationId, WorkStationChecklistTemplateRequest request)
     {
-        var response = await http.PutAsJsonAsync($"api/dvi/stations/{stationId}/checklist", request);
+        var response = await http.PutAsJsonAsync($"api/workstations/{stationId}/checklist-template", request);
         return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
     }
 
@@ -441,6 +441,14 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> ChangeWorkOrderStatusAsync(int workOrderId, ChangeWorkOrderStatusRequest req)
     {
         var res = await http.PutAsJsonAsync($"api/workorders/{workOrderId}/status", req);
+        if (res.IsSuccessStatusCode)
+            return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> SaveWorkOrderChecklistAsync(int workOrderId, UpdateWorkOrderChecklistRequest req)
+    {
+        var res = await http.PutAsJsonAsync($"api/workorders/{workOrderId}/checklist", req);
         if (res.IsSuccessStatusCode)
             return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
         return (false, await res.Content.ReadAsStringAsync(), null);
