@@ -454,6 +454,23 @@ public class WorkshopApiClient(HttpClient http)
         return (false, await res.Content.ReadAsStringAsync(), null);
     }
 
+    public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> UploadWorkOrderChecklistPhotoAsync(int workOrderId, int itemId, IBrowserFile file)
+    {
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            var fileContent = new StreamContent(stream);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(file.ContentType) ? "image/jpeg" : file.ContentType);
+            content.Add(fileContent, "file", file.Name);
+            var res = await http.PostAsync($"api/workorders/{workOrderId}/checklist/{itemId}/photos", content);
+            if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+            return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
+        }
+        catch (Exception ex) { return (false, ex.Message, null); }
+    }
+
     public async Task<(bool Ok, string? Error)> AddServiceAsync(int workOrderId, AddServiceRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/workorders/{workOrderId}/services", req);

@@ -223,6 +223,23 @@ public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactor
         Assert.Equal("کارشناس آزمون", savedOrder!.StationChecklist[0].CheckedBy);
         Assert.Equal(WorkChecklistResult.Fail, savedOrder.StationChecklist[1].Result);
         Assert.NotNull(savedOrder.StationChecklist[1].CheckedAt);
+
+        using var photoForPassItem = new MultipartFormDataContent();
+        var rejectedPhotoContent = new ByteArrayContent(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4 });
+        rejectedPhotoContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        photoForPassItem.Add(rejectedPhotoContent, "file", "evidence.png");
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.PostAsync($"/api/workorders/{workOrderId}/checklist/1/photos", photoForPassItem)).StatusCode);
+
+        using var photoForFailItem = new MultipartFormDataContent();
+        var photoContent = new ByteArrayContent(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4 });
+        photoContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        photoForFailItem.Add(photoContent, "file", "brake-test.png");
+        var photoResponse = await _api.PostAsync($"/api/workorders/{workOrderId}/checklist/2/photos", photoForFailItem);
+        Assert.Equal(HttpStatusCode.OK, photoResponse.StatusCode);
+        var orderWithPhoto = await photoResponse.Content.ReadFromJsonAsync<WorkOrderDto>();
+        var failItem = orderWithPhoto!.StationChecklist.Single(x => x.Id == 2);
+        Assert.StartsWith("/uploads/damages/checklist-", Assert.Single(failItem.Photos));
+
         Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
             new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Done })).StatusCode);
     }

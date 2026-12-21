@@ -114,6 +114,30 @@ else
                                     </select>
                                     <input class="form-control" @bind="check.Notes" disabled="@(o.Status == WorkOrderStatus.Done)" placeholder="شرح؛ برای مورد مردود الزامی است" maxlength="2000" />
                                 </div>
+                                @if (check.Photos.Count > 0)
+                                {
+                                    <div style="display:flex;gap:7px;flex-wrap:wrap;padding:4px 0 8px">
+                                        @foreach (var photo in check.Photos)
+                                        {
+                                            <a href="@WorkshopApiClient.PhotoSrc(photo)" target="_blank" rel="noopener" title="دیدن عکس مدرک">
+                                                <img src="@WorkshopApiClient.PhotoSrc(photo)" alt="عکس مدرک برای @check.Title" style="width:76px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)" />
+                                            </a>
+                                        }
+                                    </div>
+                                }
+                                @if (o.Status == WorkOrderStatus.InProgress && check.Result == WorkChecklistResult.Fail)
+                                {
+                                    <div style="display:flex;align-items:center;gap:8px;margin:0 0 8px">
+                                        <label class="btn-ghost" style="padding:6px 10px;cursor:pointer" for="check-photo-@o.Id-@check.Id">
+                                            @(_uploadingChecklistPhotoId == check.Id ? "در حال بارگذاری…" : "📷 افزودن عکس مدرک")
+                                        </label>
+                                        <InputFile id="check-photo-@o.Id-@check.Id" class="file-hidden" accept="image/jpeg,image/png,image/webp" capture="environment"
+                                                   disabled="@(_uploadingChecklistPhotoId == check.Id)" OnChange="e => UploadChecklistPhotoAsync(check, e)" />
+                                        <span style="font-size:11px;color:var(--muted)">@check.Photos.Count از ۵ عکس</span>
+                                    </div>
+                                }
+                                @if (_checkPhotoErrorItemId == check.Id && _checkPhotoError is not null)
+                                { <div class="alert-err" style="margin-bottom:8px">@_checkPhotoError</div> }
                             }
                             @if (_stationChecklist.Any(x => x.Result == WorkChecklistResult.Fail))
                             { <div class="alert-err" style="margin-top:8px">مورد مردود ثبت شده؛ شرح آن در گزارش ایستگاه و کنترل کیفیت دیده می‌شود.</div> }
@@ -259,6 +283,8 @@ else
     private List<WorkOrderChecklistItemDto> _stationChecklist = new();
     private bool _savingStationChecklist;
     private string? _stationChecklistMsg;
+    private int? _uploadingChecklistPhotoId, _checkPhotoErrorItemId;
+    private string? _checkPhotoError;
     private int _selectedStation;
     private string _selectedStationName = "همه ایستگاه‌ها";
     private string? _error;
@@ -339,7 +365,8 @@ else
         _stationChecklist = o.StationChecklist.Select(x => new WorkOrderChecklistItemDto
         {
             Id = x.Id, Section = x.Section, Title = x.Title, IsRequired = x.IsRequired, SortOrder = x.SortOrder,
-            Result = x.Result, Notes = x.Notes, CheckedBy = x.CheckedBy, CheckedAt = x.CheckedAt
+            Result = x.Result, Notes = x.Notes, CheckedBy = x.CheckedBy, CheckedAt = x.CheckedAt,
+            Photos = x.Photos?.ToList() ?? new()
         }).ToList();
         _stationChecklistMsg = null;
         foreach (var pr in o.PartRequests) { _consumeQty.TryAdd(pr.Id, 1); _returnQty.TryAdd(pr.Id, 1); }
@@ -351,6 +378,45 @@ else
             ? result : WorkChecklistResult.NotChecked;
         if (item.Result == WorkChecklistResult.NotChecked) { item.CheckedAt = null; item.CheckedBy = null; }
         _stationChecklistMsg = null;
+        _checkPhotoError = null;
+    }
+
+    private async Task UploadChecklistPhotoAsync(WorkOrderChecklistItemDto checklistItem, InputFileChangeEventArgs e)
+    {
+        _checkPhotoError = null;
+        _checkPhotoErrorItemId = checklistItem.Id;
+        if (_selected is null || _selected.Status != WorkOrderStatus.InProgress)
+        { _checkPhotoError = "عکس فقط برای کار در حال انجام قابل ثبت است."; return; }
+        if (checklistItem.Result != WorkChecklistResult.Fail)
+        { _checkPhotoError = "ابتدا نتیجهٔ مورد را «مردود» انتخاب کنید."; return; }
+        if (checklistItem.Photos.Count >= 5)
+        { _checkPhotoError = "برای هر مورد حداکثر ۵ عکس می‌توان ثبت کرد."; return; }
+        if (e.File.Size > 10 * 1024 * 1024)
+        { _checkPhotoError = "حجم عکس باید کمتر از ۱۰ مگابایت باشد."; return; }
+
+        _uploadingChecklistPhotoId = checklistItem.Id;
+        try
+        {
+            // اول نتیجه و شرح مردودی را ذخیره می‌کنیم تا API عکس را فقط به مورد مردودِ ثبت‌شده پیوست کند.
+            if (!await SaveStationChecklistCoreAsync()) return;
+            var currentItem = _stationChecklist.FirstOrDefault(x => x.Id == checklistItem.Id);
+            if (currentItem is null || currentItem.Result != WorkChecklistResult.Fail)
+            { _checkPhotoError = "مورد مردود برای پیوست عکس پیدا نشد."; return; }
+
+            var (ok, error, updated) = await Api.UploadWorkOrderChecklistPhotoAsync(_selected.Id, currentItem.Id, e.File);
+            if (!ok || updated is null)
+            { _checkPhotoError = error ?? "بارگذاری عکس ناموفق بود."; return; }
+            _selected = updated;
+            _stationChecklist = updated.StationChecklist;
+            if (_orders is not null)
+            {
+                var index = _orders.FindIndex(x => x.Id == updated.Id);
+                if (index >= 0) _orders[index] = updated;
+            }
+            _stationChecklistMsg = "عکس مدرک به مورد مردود پیوست شد.";
+        }
+        catch (Exception ex) { _checkPhotoError = ex.Message; }
+        finally { _uploadingChecklistPhotoId = null; }
     }
 
     private async Task SaveStationChecklistAsync()

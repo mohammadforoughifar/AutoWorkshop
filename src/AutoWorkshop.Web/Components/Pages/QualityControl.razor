@@ -64,6 +64,17 @@
                                 <div style="font-size:12px;margin-top:4px;color:@(item.Result == WorkChecklistResult.Fail ? "#b91c1c" : "var(--text)")">
                                     @StationChecklistLabel(item.Result) · @item.Title@if (!string.IsNullOrWhiteSpace(item.Notes)) { <span> — @item.Notes</span> }
                                 </div>
+                                @if (item.Photos.Count > 0)
+                                {
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:5px 0 8px">
+                                        @foreach (var photo in item.Photos)
+                                        {
+                                            <a href="@WorkshopApiClient.PhotoSrc(photo)" target="_blank" rel="noopener" title="دیدن عکس مدرک">
+                                                <img src="@WorkshopApiClient.PhotoSrc(photo)" alt="عکس مدرک برای @item.Title" style="width:68px;height:56px;object-fit:cover;border-radius:7px;border:1px solid var(--line)" />
+                                            </a>
+                                        }
+                                    </div>
+                                }
                             }
                         </div>
                     }

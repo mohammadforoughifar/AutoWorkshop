@@ -23,6 +23,7 @@ public class WorkOrderChecklistItemDto
     public string? Notes { get; set; }
     public string? CheckedBy { get; set; }
     public DateTime? CheckedAt { get; set; }
+    public List<string> Photos { get; set; } = new();
 }
 
 public class WorkOrderChecklistItemInput

@@ -786,6 +786,57 @@ app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderC
     return Results.Ok(ToWorkOrder(wo));
 });
 
+// پیوست عکسِ مدرک به مورد مردودِ چک‌لیست کار ایستگاه
+app.MapPost("/api/workorders/{id:int}/checklist/{itemId:int}/photos", async (int id, int itemId, HttpRequest request, WorkshopDbContext db) =>
+{
+    var wo = await db.WorkOrders.Include(o => o.WorkStation).Include(o => o.Services)
+        .Include(o => o.PartRequests).ThenInclude(pr => pr.Part!)
+        .Include(o => o.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(o => o.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstOrDefaultAsync(o => o.Id == id);
+    if (wo is null) return Results.NotFound();
+    if (wo.Status != WorkOrderStatus.InProgress)
+        return Results.BadRequest(new { message = "افزودن عکس فقط هنگام انجام کار ایستگاه ممکن است." });
+
+    var items = ReadStationChecklist(wo.StationChecklistJson);
+    var item = items.FirstOrDefault(x => x.Id == itemId);
+    if (item is null) return Results.NotFound(new { message = "بند چک‌لیست پیدا نشد." });
+    item.Photos ??= new();
+    if (item.Result != WorkChecklistResult.Fail)
+        return Results.BadRequest(new { message = "عکس مدرک فقط برای مورد مردود قابل ثبت است." });
+    if (item.Photos.Count >= 5)
+        return Results.BadRequest(new { message = "برای هر مورد حداکثر ۵ عکس می‌توان ثبت کرد." });
+    if (!request.HasFormContentType) return Results.BadRequest(new { message = "فایل تصویری ارسال نشده است." });
+
+    var form = await request.ReadFormAsync();
+    var file = form.Files.FirstOrDefault();
+    if (file is null || file.Length == 0) return Results.BadRequest(new { message = "فایل خالی است." });
+    if (file.Length > 10 * 1024 * 1024) return Results.BadRequest(new { message = "حجم عکس باید کمتر از ۱۰ مگابایت باشد." });
+    var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+    if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp") ||
+        !file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        return Results.BadRequest(new { message = "فقط فایل تصویری jpg/png/webp مجاز است." });
+
+    await using (var signatureStream = file.OpenReadStream())
+    {
+        var header = new byte[12];
+        var read = await signatureStream.ReadAsync(header);
+        var jpeg = read >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
+        var png = read >= 8 && header.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+        var webp = read >= 12 && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+            && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P';
+        if (!(jpeg || png || webp)) return Results.BadRequest(new { message = "محتوای فایل، عکس معتبر نیست." });
+    }
+
+    var stored = $"checklist-{id}-{itemId}-{Guid.NewGuid():N}{ext}";
+    var path = Path.Combine(uploadsRoot, stored);
+    await using (var stream = System.IO.File.Create(path)) await file.CopyToAsync(stream);
+    item.Photos.Add($"/uploads/damages/{stored}");
+    wo.StationChecklistJson = JsonSerializer.Serialize(items);
+    await db.SaveChangesAsync();
+    return Results.Ok(ToWorkOrder(wo));
+});
+
 // ثبت خدمت انجام‌شده روی کار ایستگاه (فقط بعد از دریافت کار)
 app.MapPost("/api/workorders/{id:int}/services", async (int id, AddServiceRequest req, WorkshopDbContext db) =>
 {
