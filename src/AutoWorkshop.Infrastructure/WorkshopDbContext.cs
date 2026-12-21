@@ -45,6 +45,9 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
         b.Entity<Vehicle>().HasIndex(v => v.PlateNumber);
         b.Entity<Vehicle>().HasIndex(v => v.Vin);
         b.Entity<Reception>().HasIndex(r => r.ReceptionNumber).IsUnique();
+        b.Entity<Reception>().HasIndex(r => r.RelatedReceptionId);
+        b.Entity<Reception>().HasOne(r => r.RelatedReception).WithMany(r => r.FollowUpReceptions)
+            .HasForeignKey(r => r.RelatedReceptionId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<DamageMarker>().HasIndex(m => m.ReceptionId);
         b.Entity<Part>().HasIndex(p => p.Code).IsUnique();
         b.Entity<AppUser>().HasIndex(u => u.Username).IsUnique();

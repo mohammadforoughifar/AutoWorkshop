@@ -28,6 +28,50 @@
 }
 
 <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+<section class="card" style="margin:14px 0;padding:16px;border:1px solid var(--line,#dce5ed)">
+    <h3 style="margin:0 0 10px">نوع پذیرش</h3>
+    <div class="grid grid-2">
+        <div class="field"><label class="lbl">نوع مراجعه</label>
+            <select class="form-select" value="@_typeSelection" @onchange="OnReceptionTypeChanged">
+                <option value="Standard">پذیرش عادی / ایراد جدید</option>
+                <option value="Comeback">مراجعهٔ مجدد برای ایراد یا تعمیر قبلی</option>
+            </select>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:5px">برای هر مراجعه پرونده و شمارهٔ پذیرش تازه ساخته می‌شود؛ پذیرش قبلی دست‌نخورده می‌ماند.</div>
+        </div>
+        @if (_model.Type == ReceptionType.Comeback)
+        {
+            <div class="field"><label class="lbl">پذیرش قبلی مرتبط *</label>
+                <select class="form-select" value="@_relatedReceptionSelection" @onchange="OnRelatedReceptionChanged">
+                    <option value="">— ابتدا پلاک را بررسی کنید —</option>
+                    @foreach (var previous in _vehicleHistory)
+                    {
+                        <option value="@previous.Id">@previous.ReceptionNumber · @Labels.ToFa(previous.EntryAt) · @previous.MileageKm.ToString("N0") km</option>
+                    }
+                </select>
+                @if (_vehicleHistory.Count == 0)
+                { <div class="alert-err" style="margin-top:7px">برای این خودرو سابقه‌ای پیدا نشد. پلاک را بررسی کنید؛ مراجعهٔ مجدد باید به پذیرش قبلی همین خودرو وصل باشد.</div> }
+            </div>
+        }
+    </div>
+    @if (_model.Type == ReceptionType.Comeback)
+    {
+        <div class="grid grid-2">
+            <div class="field"><label class="lbl">دلیل بازگشت *</label>
+                <select class="form-select" value="@_comebackReasonSelection" @onchange="OnComebackReasonChanged">
+                    <option value="">— انتخاب کنید —</option>
+                    <option value="SameIssue">همان ایراد دوباره ایجاد شده</option>
+                    <option value="NotResolved">ایراد قبلی کامل برطرف نشده</option>
+                    <option value="RelatedIssue">ایراد مرتبط با تعمیر قبلی</option>
+                    <option value="Other">سایر</option>
+                </select>
+            </div>
+            <div class="field"><label class="lbl">شرح بازگشت *</label>
+                <InputTextArea class="form-control" rows="2" @bind-Value="_model.ComebackDescription" placeholder="شرح دقیق مشکل فعلی و ارتباطش با تعمیر قبلی" />
+            </div>
+        </div>
+    }
+</section>
+
     <div class="intake-layout">
         <div class="intake-main">
             <section class="card intake-card">
@@ -147,6 +191,10 @@
 @code {
     private readonly CreateReceptionRequest _model = new() { FuelLevelPercent = 50, Color = "سفید" };
     private VehicleSummaryDto? _foundVehicle;
+    private List<ReceptionSummaryDto> _vehicleHistory = new();
+    private string _typeSelection = nameof(ReceptionType.Standard);
+    private string _comebackReasonSelection = "";
+    private string _relatedReceptionSelection = "";
     private string? _error;
     private bool _busy;
     private string _customerIssue = "", _diagnosedIssue = "";
@@ -199,16 +247,53 @@
     private Task OnEditorModelChangedAsync(string key) { ApplyProfile(key); return Task.CompletedTask; }
     private void SyncCarFromForm() => _carKey = CarModels.FindKey(_model.Brand, _model.Model);
 
+    private Task OnReceptionTypeChanged(ChangeEventArgs e)
+    {
+        var selected = e.Value?.ToString();
+        _model.Type = Enum.TryParse<ReceptionType>(selected, out var parsed)
+            ? parsed : ReceptionType.Standard;
+        _typeSelection = _model.Type.ToString();
+        if (_model.Type == ReceptionType.Standard)
+        {
+            _model.RelatedReceptionId = null;
+            _relatedReceptionSelection = "";
+            _model.ComebackReason = null;
+            _comebackReasonSelection = "";
+            _model.ComebackDescription = null;
+        }
+        return Task.CompletedTask;
+    }
+
+    private void OnComebackReasonChanged(ChangeEventArgs e)
+    {
+        _comebackReasonSelection = e.Value?.ToString() ?? "";
+        _model.ComebackReason = Enum.TryParse<ComebackReason>(_comebackReasonSelection, out var parsed)
+            ? parsed : null;
+    }
+
+    private void OnRelatedReceptionChanged(ChangeEventArgs e)
+    {
+        _relatedReceptionSelection = e.Value?.ToString() ?? "";
+        _model.RelatedReceptionId = int.TryParse(_relatedReceptionSelection, out var id) ? id : null;
+    }
+
     private async Task LookupPlateAsync()
     {
         _error = null;
+        _foundVehicle = null;
+        _vehicleHistory.Clear();
+        _model.RelatedReceptionId = null;
+        _relatedReceptionSelection = "";
         if (string.IsNullOrWhiteSpace(_model.PlateNumber)) return;
         try
         {
             var list = await Api.SearchVehiclesAsync(_model.PlateNumber);
-            _foundVehicle = list.FirstOrDefault(v => v.PlateNumber == _model.PlateNumber.Trim());
+            var canonicalPlate = IranianPlate.TryCanonicalize(_model.PlateNumber);
+            _foundVehicle = list.FirstOrDefault(v => canonicalPlate is not null && v.PlateNumber == canonicalPlate);
             if (_foundVehicle is not null)
             {
+                var vehicleDetail = await Api.GetVehicleAsync(_foundVehicle.Id);
+                _vehicleHistory = vehicleDetail?.Receptions ?? new();
                 _model.Brand = _foundVehicle.Brand; _model.Model = _foundVehicle.Model;
                 _model.Color = _foundVehicle.Color; _model.Vin = _foundVehicle.Vin;
                 _model.ProductionYear = _foundVehicle.ProductionYear;
@@ -231,6 +316,9 @@
         if (string.IsNullOrWhiteSpace(_model.PlateNumber) || string.IsNullOrWhiteSpace(_model.OwnerFullName)
             || string.IsNullOrWhiteSpace(_model.OwnerMobile) || string.IsNullOrWhiteSpace(_model.Brand))
         { _error = "پلاک، برند، نام مالک و موبایل الزامی است."; return; }
+        if (_model.Type == ReceptionType.Comeback && (_model.RelatedReceptionId is null
+            || _model.ComebackReason is null || string.IsNullOrWhiteSpace(_model.ComebackDescription)))
+        { _error = "برای مراجعهٔ مجدد، پذیرش قبلی، دلیل بازگشت و شرح آن را کامل کنید."; return; }
 
         _model.Issues = _customerIssues.Select(t => new IssueInput { Source = IssueSource.CustomerReported, Title = t })
             .Concat(_diagnosedIssues.Select(t => new IssueInput { Source = IssueSource.WorkshopDiagnosed, Title = t })).ToList();

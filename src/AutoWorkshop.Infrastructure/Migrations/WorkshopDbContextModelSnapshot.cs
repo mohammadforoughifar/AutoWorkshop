@@ -13,6 +13,8 @@ namespace AutoWorkshop.Infrastructure.Migrations
     [DbContext(typeof(WorkshopDbContext))]
     partial class WorkshopDbContextModelSnapshot : ModelSnapshot
     {
+        internal void BuildSnapshotModel(ModelBuilder modelBuilder) => BuildModel(modelBuilder);
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
@@ -902,6 +904,18 @@ namespace AutoWorkshop.Infrastructure.Migrations
                     b.Property<int>("ReceivedByCustomerId")
                         .HasColumnType("int");
 
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RelatedReceptionId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ComebackReason")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ComebackDescription")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("ReceptionNumber")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
@@ -918,6 +932,8 @@ namespace AutoWorkshop.Infrastructure.Migrations
 
                     b.HasIndex("ReceptionNumber")
                         .IsUnique();
+
+                    b.HasIndex("RelatedReceptionId");
 
                     b.HasIndex("VehicleId");
 
@@ -1829,7 +1845,14 @@ namespace AutoWorkshop.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AutoWorkshop.Domain.Reception", "RelatedReception")
+                        .WithMany("FollowUpReceptions")
+                        .HasForeignKey("RelatedReceptionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.Navigation("ReceivedByCustomer");
+
+                    b.Navigation("RelatedReception");
 
                     b.Navigation("Vehicle");
                 });
@@ -2034,6 +2057,8 @@ namespace AutoWorkshop.Infrastructure.Migrations
             modelBuilder.Entity("AutoWorkshop.Domain.Reception", b =>
                 {
                     b.Navigation("DamageMarkers");
+
+                    b.Navigation("FollowUpReceptions");
 
                     b.Navigation("Invoice");
 

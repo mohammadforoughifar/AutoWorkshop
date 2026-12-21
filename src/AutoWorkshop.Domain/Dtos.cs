@@ -50,6 +50,10 @@ public class CreateReceptionRequest
     public string? OwnerNationalCode { get; set; }
     // پذیرش
     public int MileageKm { get; set; }
+    public ReceptionType Type { get; set; } = ReceptionType.Standard;
+    public int? RelatedReceptionId { get; set; }
+    public ComebackReason? ComebackReason { get; set; }
+    public string? ComebackDescription { get; set; }
     public int FuelLevelPercent { get; set; } = 50;
     public string CustomerDescription { get; set; } = "";
     public List<string> AccompanyingItems { get; set; } = new();
@@ -115,6 +119,11 @@ public class ReceptionSummaryDto
     public ReceptionStatus Status { get; set; }
     public int MileageKm { get; set; }
     public int MarkerCount { get; set; }
+    public ReceptionType Type { get; set; }
+    public int? RelatedReceptionId { get; set; }
+    public string? RelatedReceptionNumber { get; set; }
+    public ComebackReason? ComebackReason { get; set; }
+    public string? ComebackDescription { get; set; }
 }
 
 public class ReceptionDetailDto : ReceptionSummaryDto

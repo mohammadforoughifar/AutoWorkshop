@@ -10,13 +10,13 @@
             @foreach (var p in CarModels.All)
             { <option value="@p.Key">@(string.IsNullOrEmpty(p.Brand) ? "" : p.Brand + " ")@p.Model — @p.BodyType</option> }
         </select>
-        @if (CarModelKey == "samand")
+        @if (HasRealModel)
         {
             <label class="lbl" style="margin:0">منبع نما:</label>
             <select class="form-select car3d-source-select" style="max-width:340px" value="@_source"
                     @onchange="OnSourcePickedAsync" data-testid="car-source" aria-label="منبع نمای سه‌بعدی" disabled="@(!_viewerReady)">
                 <option value="procedural">نمای procedural — برای ثبت آسیب</option>
-                <option value="real">مدل واقعی Samand X7 — مرجع بصری</option>
+                <option value="real">@("مدل واقعی " + RealModelTitle + " — نمایش و ثبت آسیب")</option>
             </select>
         }
         <span class="badge badge-sky">@CarModels.ByKey(CarModelKey).BodyType</span>
@@ -24,7 +24,7 @@
     </div>
 
     <div>
-    @if (!ReadOnly && !IsRealSource)
+    @if (!ReadOnly)
     {
         <div class="grid grid-3" style="margin-bottom:12px">
             <div>
@@ -49,7 +49,7 @@
     }
 
     <div class="car3d-toolbar">
-        <span class="car3d-toolbar-label">@(IsRealSource ? "📷 مدل واقعی Samand X7 — فقط مرجع بصری" : "🎥 نمای کامل خودرو — با موس یا لمس بچرخانید:")</span>
+        <span class="car3d-toolbar-label">@(IsRealSource ? ("📷 مدل واقعی " + RealModelTitle + " — کلیک روی بدنه برای ثبت آسیب") : "🎥 نمای کامل خودرو — با موس یا لمس بچرخانید:")</span>
         <button type="button" class="btn-view" @onclick='() => SetViewAsync("iso")'>🔄 سه‌بعدی</button>
         <button type="button" class="btn-view" @onclick='() => SetViewAsync("front")'>جلو</button>
         <button type="button" class="btn-view" @onclick='() => SetViewAsync("rear")'>عقب</button>
@@ -65,7 +65,7 @@
             <span>🖱️ درگ = چرخش</span><span>👆 لمس و حرکت = چرخش</span><span>🔍 اسکرول/پینچ دو انگشت = زوم</span>
             @if (IsRealSource)
             {
-                <span>📷 مدل واقعی X7 — فقط برای مقایسهٔ بصری</span><span>⛔ ثبت نقطهٔ آسیب در این نما غیرفعال است</span>
+                <span>@("📷 مدل واقعی " + RealModelTitle)</span><span>📍 کلیک/تپ روی بدنه = ثبت آسیب</span>
             }
             else
             {
@@ -74,35 +74,6 @@
             }
         </div>
     </div>
-    @if (IsRealSource)
-    {
-        <div class="car3d-real-info" data-testid="real-model-info">
-            <div class="car3d-real-title"><b>📷 مدل واقعی IKCO Samand X7</b><span class="badge badge-amber">X7 — نه سمند پایه</span></div>
-            <p>این گزینه یک مدل سه‌بعدی واقعی برای مقایسهٔ بصری است؛ شکل و تیپ آن ممکن است با سمند ثبت‌شده در پرونده تفاوت داشته باشد و مدرک شکل خودروی شما نیست.</p>
-            <div class="car3d-attribution">
-                سازنده: <a href="https://sketchfab.com/mpgs.studio" target="_blank" rel="noopener noreferrer">Mpgs.studio3DModels (MPGS.STUDIOS)</a> ·
-                منبع: <a href="https://sketchfab.com/3d-models/ikco-samand-x7-free-iranian-car-ab580f4bc3c9404d8634bed918d40831" target="_blank" rel="noopener noreferrer">Sketchfab</a> ·
-                مجوز: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> ·
-                <a href="/models/cars/samand-x7-THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener noreferrer">اطلاعیهٔ سازنده</a>
-            </div>
-            <div class="car3d-changes">تغییرات در این برنامه: چرخش برای هم‌راستایی نماها، مقیاس‌بندی و مرکز‌بندی برای نمایش؛ فایل GLB اصلی تغییر داده نشده است.</div>
-        </div>
-        <details class="car3d-reference-photos" open>
-            <summary>📷 عکس‌های واقعی مرجع سمند — برای شناسایی بصری</summary>
-            <p>این عکس‌ها مرجع بصری‌اند و با مدل Samand X7 یکسان فرض نمی‌شوند. فایل‌های اصلی بدون تغییر کپی شده‌اند؛ برای استفاده مجدد، شرایط مجوز هر عکس را رعایت کنید.</p>
-            <div class="car3d-photo-grid">
-                <figure>
-                    <img src="/images/cars/samand-reference-front.jpg" alt="عکس واقعی سمند LX از نمای جلو و کنار" />
-                    <figcaption><b>سمند LX، نمای جلو و کنار</b><br />عکس: <a href="https://commons.wikimedia.org/wiki/File:Samand_LX_31.jpg" target="_blank" rel="noopener noreferrer">Meysam / Wikimedia Commons</a><br /><a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a></figcaption>
-                </figure>
-                <figure>
-                    <img src="/images/cars/samand-reference-rear.jpg" alt="عکس واقعی سمند سفید از نمای عقب و کنار" />
-                    <figcaption><b>سمند سفید، نمای عقب و کنار</b><br />عکس: <a href="https://commons.wikimedia.org/wiki/File:White_IKCO_Samand.jpg" target="_blank" rel="noopener noreferrer">Kamyar Adl / Wikimedia Commons</a><br /><a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener noreferrer">CC BY 2.0</a></figcaption>
-                </figure>
-            </div>
-        </details>
-    }
-    @if (_viewerStatus is not null) { <div class="car3d-status" data-testid="car-viewer-status">@_viewerStatus</div> }
     @if (_loadError is not null) { <div class="alert-err" style="margin-top:10px">@_loadError</div> }
     </div>
 
@@ -204,11 +175,13 @@
     private string _pendingDesc = "";
     private string? _loadError;
     private string _source = "procedural";
-    private string? _viewerStatus;
     private int _sourceRequest;
     private bool _viewerReady;
     private bool IsSamand => CarModelKey == "samand";
-    private bool IsRealSource => IsSamand && _source == "real";
+    private bool IsPeugeot206 => CarModelKey == "peugeot-206";
+    private string? RealModelTitle => CarModelKey switch { "samand" => "Samand X7", "peugeot-206" => "پژو ۲۰۶", "haval-h6" => "GWM Haval H6 HEV 2024", _ => null };
+    private bool HasRealModel => RealModelTitle is not null;
+    private bool IsRealSource => HasRealModel && _source == "real";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -216,7 +189,7 @@
         {
             try
             {
-                _module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/car3d.js?v=8");
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/car3d.js?v=11");
                 _self = DotNetObjectReference.Create(this);
                 await _module.InvokeVoidAsync("initCar3D", _canvasId, _self, ReadOnly, CarModelKey, PaintColor);
                 _appliedModel = CarModelKey; _appliedColor = PaintColor;
@@ -237,10 +210,9 @@
             {
                 if (modelChanged)
                 {
-                    // مدل واقعی X7 فقط با سمند و انتخاب صریح کاربر قابل نمایش است.
+                    // مدل واقعی فقط با سمند یا پژو ۲۰۶ و با انتخاب صریح کاربر نمایش داده می‌شود.
                     _sourceRequest++;
                     _source = "procedural";
-                    _viewerStatus = null;
                     _loadError = null;
                     await _module.InvokeVoidAsync("setCarModel", _canvasId, CarModelKey, PaintColor);
                 }
@@ -259,7 +231,6 @@
         CarModelKey = e.Value?.ToString() ?? "default";
         _sourceRequest++;
         _source = "procedural";
-        _viewerStatus = null;
         await CarModelKeyChanged.InvokeAsync(CarModelKey);
         StateHasChanged();
     }
@@ -267,11 +238,10 @@
     private async Task OnSourcePickedAsync(ChangeEventArgs e)
     {
         var source = e.Value?.ToString() == "real" ? "real" : "procedural";
-        if (source == "real" && !IsSamand) return;
+        if (source == "real" && !HasRealModel) return;
         if (_module is null || !_viewerReady)
         {
             _source = "procedural";
-            _viewerStatus = null;
             _loadError = "نمای سه‌بعدی هنوز آماده نیست؛ چند لحظه صبر کنید و دوباره تلاش کنید.";
             StateHasChanged();
             return;
@@ -280,28 +250,18 @@
         var request = ++_sourceRequest;
         _source = source;
         _loadError = null;
-        _viewerStatus = source == "real"
-            ? "در حال بارگذاری مدل واقعی Samand X7 (حدود ۳۲ مگابایت)…"
-            : null;
         StateHasChanged();
 
         try
         {
             await _module.InvokeVoidAsync("setCarSource", _canvasId, source, CarModelKey);
-            if (request == _sourceRequest)
-            {
-                _viewerStatus = source == "real"
-                    ? "مدل واقعی Samand X7 آماده است؛ برای مقایسه بچرخانید. ثبت آسیب روی این نما غیرفعال است."
-                    : null;
-            }
         }
         catch (Exception ex)
         {
             if (request != _sourceRequest) return;
             _source = "procedural";
-            _viewerStatus = null;
             _loadError = source == "real"
-                ? "بارگذاری مدل واقعی Samand X7 ناموفق بود؛ نمای procedural فعال ماند. " + ex.Message
+                ? "بارگذاری مدل واقعی " + RealModelTitle + " ناموفق بود؛ نمای procedural فعال ماند. " + ex.Message
                 : "تغییر نمای سه‌بعدی ناموفق بود: " + ex.Message;
         }
         await PushMarkersAsync();
@@ -311,7 +271,6 @@
     [JSInvokable]
     public async Task OnPointPicked(string json)
     {
-        if (IsRealSource) return;
         var p = System.Text.Json.JsonSerializer.Deserialize<Picked>(json,
             new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         if (p is null) return;

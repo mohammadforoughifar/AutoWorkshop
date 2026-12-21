@@ -1,5 +1,5 @@
 // ویرایشگر سه‌بعدی بدنه خودرو — Three.js (لوکال، بدون CDN)
-// برای هر تیپ خودروی کاتالوگ ایران (ریسپکت، دیگنیتی، ۴۰۵، ۲۰۶، ۲۰۷، سمند، دنا، تارا، پراید، پراید وانت)
+// پروفایل‌های خودروهای موجود در کاتالوگ AutoWorkshop، شامل مدل‌های ایرانی و چینی.
 // پروفایل بدنه جدا ساخته می‌شود تا هنگام پذیرش، شکل سه‌بعدی با مدل انتخابی کاربر عوض شود.
 // جهت خودرو: جلو = +X ، سمت راست خودرو = +Z
 const instances = new Map();
@@ -8,13 +8,21 @@ const instances = new Map();
 const PROFILES = {
     'respect':      { kind: 'sedan',  L: 4.67, W: 1.84, bodyH: 0.52, cabinH: 0.46, wheel: 0.34 },
     'dignity':      { kind: 'suv',    L: 4.68, W: 1.90, bodyH: 0.74, cabinH: 0.58, wheel: 0.42 },
+    'haval-h6':     { kind: 'suv',    L: 4.70, W: 1.89, bodyH: 0.72, cabinH: 0.59, wheel: 0.40 },
+    'chery-tiggo-8-pro': { kind: 'suv', L: 4.72, W: 1.86, bodyH: 0.73, cabinH: 0.60, wheel: 0.40 },
+    'chery-tiggo-7-pro': { kind: 'suv', L: 4.50, W: 1.84, bodyH: 0.70, cabinH: 0.57, wheel: 0.39 },
+    'byd-song-plus': { kind: 'suv', L: 4.78, W: 1.89, bodyH: 0.73, cabinH: 0.60, wheel: 0.40 },
+    'geely-coolray': { kind: 'suv', L: 4.33, W: 1.80, bodyH: 0.70, cabinH: 0.57, wheel: 0.38 },
     'peugeot-405':  { kind: 'sedan',  L: 4.41, W: 1.72, bodyH: 0.55, cabinH: 0.52, wheel: 0.33 },
+    'peugeot-405-glx': { kind: 'sedan', L: 4.41, W: 1.72, bodyH: 0.55, cabinH: 0.52, wheel: 0.33 },
     'peugeot-206':  { kind: 'hatch',  L: 3.84, W: 1.67, bodyH: 0.54, cabinH: 0.50, wheel: 0.32 },
     'peugeot-207':  { kind: 'hatch',  L: 3.90, W: 1.68, bodyH: 0.54, cabinH: 0.50, wheel: 0.32 },
     'samand':       { kind: 'sedan',  L: 4.50, W: 1.77, bodyH: 0.56, cabinH: 0.52, wheel: 0.34 },
     'dena':         { kind: 'sedan',  L: 4.56, W: 1.79, bodyH: 0.54, cabinH: 0.49, wheel: 0.34 },
     'tara':         { kind: 'sedan',  L: 4.52, W: 1.77, bodyH: 0.55, cabinH: 0.50, wheel: 0.34 },
     'pride':        { kind: 'sedan',  L: 3.95, W: 1.62, bodyH: 0.56, cabinH: 0.55, wheel: 0.30 },
+    'pride-131':    { kind: 'sedan',  L: 3.93, W: 1.61, bodyH: 0.56, cabinH: 0.55, wheel: 0.30 },
+    'shahin':       { kind: 'sedan',  L: 4.45, W: 1.77, bodyH: 0.55, cabinH: 0.51, wheel: 0.34 },
     'pride-pickup': { kind: 'pickup', L: 4.10, W: 1.62, bodyH: 0.58, cabinH: 0.56, wheel: 0.31 },
     'default':      { kind: 'sedan',  L: 4.30, W: 1.76, bodyH: 0.54, cabinH: 0.50, wheel: 0.33 }
 };
@@ -176,12 +184,23 @@ function buildCar(THREE, key, colorHex) {
     return { group: car, paints: [paint, darkPaint] };
 }
 
-const SAMAND_X7_GLB = '/models/cars/samand-x7.glb';
+const REAL_MODEL_ASSETS = {
+    'haval-h6': { url: '/models/cars/haval-h6.glb', title: 'GWM Haval H6 HEV 2024' },
+    samand: { url: '/models/cars/samand-x7.glb', title: 'Samand X7' },
+    'peugeot-206': { url: '/models/cars/peugeot-206.glb', title: 'Peugeot 206' }
+};
 
 // بارگذاری مدل واقعی فقط زمانی انجام می‌شود که کاربر صریحاً آن را انتخاب کند.
 // فایل GLB اصلی تغییر داده نمی‌شود؛ چرخش/مقیاس/مرکز‌بندی صرفاً برای نمایش است.
-async function loadGlbModel(THREE, GLTFLoader, url) {
+async function loadGlbModel(THREE, GLTFLoader, url, modelKey) {
     const loader = new GLTFLoader();
+    // Haval H6 uses the standard KHR_draco_mesh_compression extension.
+    if (modelKey === 'haval-h6') {
+        const { DRACOLoader } = await import('/lib/three/addons/loaders/DRACOLoader.js');
+        const draco = new DRACOLoader();
+        draco.setDecoderPath('/lib/three/draco/');
+        loader.setDRACOLoader(draco);
+    }
     const gltf = await loader.loadAsync(url);
     const model = gltf.scene;
 
@@ -206,11 +225,11 @@ async function loadGlbModel(THREE, GLTFLoader, url) {
         if (o.isMesh) {
             o.castShadow = true;
             o.receiveShadow = true;
-            if (!o.name) o.name = 'Samand X7 — مدل واقعی';
+            if (!o.name) o.name = `${REAL_MODEL_ASSETS[modelKey]?.title || 'خودرو'} — مدل واقعی`;
         }
     });
     const wrap = new THREE.Group();
-    wrap.name = 'Samand X7 — مرجع بصری';
+    wrap.name = REAL_MODEL_ASSETS[modelKey]?.title || 'Real car model';
     wrap.add(model);
     return { group: wrap, paints: [] };
 }
@@ -274,7 +293,8 @@ export async function initCar3D(canvasId, dotNetRef, readOnly, carKey, colorHex)
     const inst = {
         THREE, renderer, scene, camera, controls, markerGroup, dotNetRef, readOnly, raf: 0,
         car: initial.group, paints: initial.paints, carKey, colorHex,
-        source: 'procedural', sourceRequest: 0, real: null, realPromise: null, loader: GLTFLoader
+        source: 'procedural', sourceRequest: 0, real: null,
+        realModels: new Map(), realPromises: new Map(), loader: GLTFLoader
     };
     instances.set(canvasId, inst);
 
@@ -294,13 +314,15 @@ export async function initCar3D(canvasId, dotNetRef, readOnly, carKey, colorHex)
     let downX = 0, downY = 0;
     canvas.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
     canvas.addEventListener('pointerup', e => {
-        // در نمای مرجع واقعی، مختصات آسیب با مدل procedural یکسان نیست؛ ثبت نقطه انجام نمی‌شود.
-        if (readOnly || inst.source !== 'procedural' || Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+        if (readOnly || !['procedural', 'real'].includes(inst.source)
+            || Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+        // هنگام دانلود GLB، مدل procedural هنوز روی صحنه است؛ کلیک را نادیده می‌گیریم تا مختصات اشتباه ثبت نشود.
+        if (inst.source === 'real' && (!inst.real || inst.car !== inst.real.group)) return;
         const rect = canvas.getBoundingClientRect();
         const mouse = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1,
             -((e.clientY - rect.top) / rect.height) * 2 + 1);
         const ray = new THREE.Raycaster(); ray.setFromCamera(mouse, camera);
-        const hits = ray.intersectObjects(inst.car.children, false);
+        const hits = ray.intersectObjects(inst.car.children, inst.source === 'real');
         if (!hits.length) return;
         const hit = hits[0];
         const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
@@ -309,7 +331,7 @@ export async function initCar3D(canvasId, dotNetRef, readOnly, carKey, colorHex)
         dotNetRef.invokeMethodAsync('OnPointPicked', JSON.stringify({
             x: hit.point.x, y: hit.point.y, z: hit.point.z,
             normalX: n.x, normalY: n.y, normalZ: n.z,
-            bodyPart: hit.object.name, viewName: view
+            bodyPart: hit.object.name || (inst.source === 'real' ? 'بدنهٔ سمند X7' : 'بدنه'), viewName: view
         }));
     });
 
@@ -339,13 +361,12 @@ export function setPaintColor(canvasId, colorHex) {
     inst.paints?.forEach((mat, i) => mat.color.set(new THREE.Color(colorHex).multiplyScalar(i === 0 ? 1 : 0.78)));
 }
 
-// source: procedural برای ویرایش آسیب؛ real فقط برای مشاهدهٔ مرجع Samand X7.
+// هر دو منبع امکان ثبت آسیب دارند؛ GLB واقعی برای سمند، پژو ۲۰۶ و Haval H6 در دسترس است.
 export async function setCarSource(canvasId, source, carKey) {
     const inst = instances.get(canvasId); if (!inst) return;
-    // کلید مدل را از Blazor می‌گیریم تا انتخاب سریع سمند و مدل واقعی race condition نداشته باشد.
+    // کلید مدل را از Blazor می‌گیریم تا انتخاب سریع مدل/منبع race condition نداشته باشد.
     if (carKey && carKey !== inst.carKey) inst.rebuild(carKey, inst.colorHex);
     if (source !== 'procedural' && source !== 'real') throw new Error('منبع نمای سه‌بعدی نامعتبر است.');
-    if (source === 'real' && inst.carKey !== 'samand') throw new Error('مدل واقعی فقط برای سمند در دسترس است.');
 
     const request = ++inst.sourceRequest;
     if (source === 'procedural') {
@@ -354,28 +375,38 @@ export async function setCarSource(canvasId, source, carKey) {
         return;
     }
 
-    // در هنگام دانلود هم کلیک روی مدل به‌عنوان نقطهٔ آسیب ثبت نمی‌شود.
+    const modelKey = inst.carKey;
+    const asset = REAL_MODEL_ASSETS[modelKey];
+    if (!asset) throw new Error('برای این خودرو مدل واقعی در دسترس نیست.');
+
+    // کلیک هنگام دانلود نادیده گرفته می‌شود؛ بعد از آماده‌شدن، نقاط روی GLB واقعی نمایش داده می‌شوند.
     inst.source = 'real';
     inst.markerGroup.visible = false;
     try {
-        if (!inst.real) {
-            if (!inst.realPromise) {
-                inst.realPromise = loadGlbModel(inst.THREE, inst.loader, SAMAND_X7_GLB)
-                    .then(real => { inst.real = real; inst.realPromise = null; return real; })
-                    .catch(error => { inst.realPromise = null; throw error; });
+        let real = inst.realModels.get(modelKey);
+        if (!real) {
+            let promise = inst.realPromises.get(modelKey);
+            if (!promise) {
+                promise = loadGlbModel(inst.THREE, inst.loader, asset.url, modelKey)
+                    .then(loaded => { inst.realModels.set(modelKey, loaded); return loaded; });
+                inst.realPromises.set(modelKey, promise);
             }
-            await inst.realPromise;
+            try { real = await promise; }
+            finally {
+                if (inst.realPromises.get(modelKey) === promise) inst.realPromises.delete(modelKey);
+            }
         }
-        // اگر کاربر در حین دانلود نمای دیگر را انتخاب کرده باشد، نتیجه را اعمال نمی‌کنیم.
-        if (request !== inst.sourceRequest || !inst.real) return;
-        if (inst.car !== inst.real.group) {
+        // اگر کاربر حین دانلود خودرو یا منبع دیگری را انتخاب کند، مدل دیررس اعمال نمی‌شود.
+        if (request !== inst.sourceRequest || !real) return;
+        if (inst.car !== real.group) {
             inst.scene.remove(inst.car);
-            inst.car = inst.real.group;
+            inst.car = real.group;
             inst.paints = [];
             inst.scene.add(inst.car);
         }
+        inst.real = real;
         inst.source = 'real';
-        inst.markerGroup.visible = false;
+        inst.markerGroup.visible = true;
     } catch (error) {
         if (request === inst.sourceRequest) showProcedural(inst, inst.carKey, inst.colorHex);
         throw error;

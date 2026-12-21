@@ -1,6 +1,20 @@
 namespace AutoWorkshop.Domain;
 
 /// <summary>چرخه حیات خودرو در تعمیرگاه — QC دروازه‌ی «آماده تحویل» است.</summary>
+public enum ReceptionType
+{
+    Standard = 0, // پذیرش عادی یا ایراد جدید
+    Comeback = 1  // بازگشت مرتبط با پذیرش قبلی
+}
+
+public enum ComebackReason
+{
+    SameIssue = 0,       // تکرار همان ایراد بعد از تعمیر
+    NotResolved = 1,     // ایراد قبلی کامل برطرف نشده
+    RelatedIssue = 2,    // ایراد مرتبط با تعمیر قبلی
+    Other = 3
+}
+
 public enum ReceptionStatus
 {
     Received = 0,        // پذیرش شده

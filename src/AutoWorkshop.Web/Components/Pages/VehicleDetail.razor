@@ -48,10 +48,12 @@ else
         <div class="card">
             <h3>🧾 سوابق پذیرش (@_v.Receptions.Count)</h3>
             @if (_v.Receptions.Count == 0) { <div class="empty">هنوز پذیرشی ثبت نشده است.</div> }
-            <table class="table-w"><thead><tr><th>شماره</th><th>ورود</th><th>کیلومتر</th><th>وضعیت</th><th></th></tr></thead>
+            <table class="table-w"><thead><tr><th>شماره</th><th>نوع پذیرش</th><th>ورود</th><th>کیلومتر</th><th>وضعیت</th><th></th></tr></thead>
             <tbody>@foreach (var r in _v.Receptions)
             {
-                <tr><td>@r.ReceptionNumber</td><td>@Labels.ToFa(r.EntryAt)</td><td>@r.MileageKm.ToString("N0")</td>
+                <tr><td>@r.ReceptionNumber</td><td><span class="badge @(r.Type == ReceptionType.Comeback ? "badge-amber" : "badge-sky")">@(r.Type == ReceptionType.Comeback ? "↩ مراجعه مجدد" : "عادی")</span>
+                    @if (r.Type == ReceptionType.Comeback && r.RelatedReceptionId is not null) { <div style="font-size:11px">مرتبط با <a href="/receptions/@r.RelatedReceptionId">@r.RelatedReceptionNumber</a></div> }</td>
+                <td>@Labels.ToFa(r.EntryAt)</td><td>@r.MileageKm.ToString("N0")</td>
                 <td><span class="badge @Labels.StatusCss(r.Status)">@Labels.Status(r.Status)</span></td>
                 <td><a href="/receptions/@r.Id">جزئیات ←</a></td></tr>
             }</tbody></table>

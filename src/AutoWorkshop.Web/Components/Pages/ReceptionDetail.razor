@@ -24,6 +24,16 @@ else
         </div>
     </div>
 
+    @if (_r.Type == ReceptionType.Comeback)
+    {
+        <div class="alert-err" style="margin-bottom:16px;background:#fff7ed;border-color:#fed7aa;color:#9a3412">
+            <b>↩ مراجعهٔ مجدد</b> · دلیل: @ComebackReasonLabel(_r.ComebackReason)
+            @if (_r.RelatedReceptionId is not null)
+            { <span> · مرتبط با پذیرش <a href="/receptions/@_r.RelatedReceptionId">@(_r.RelatedReceptionNumber ?? $"#{_r.RelatedReceptionId}")</a></span> }
+            @if (!string.IsNullOrWhiteSpace(_r.ComebackDescription)) { <div style="margin-top:5px">@_r.ComebackDescription</div> }
+        </div>
+    }
+
     <div class="grid grid-4" style="margin-bottom:16px">
         <div class="card stat"><div class="icon">🕐</div><div><div style="font-weight:800">@Labels.ToFa(_r.EntryAt)</div><div class="lbl">زمان ورود</div></div></div>
         <div class="card stat"><div class="icon">🛣️</div><div><div class="num">@_r.MileageKm.ToString("N0")</div><div class="lbl">کیلومتر ورود</div></div></div>
@@ -325,6 +335,15 @@ else
         }
         catch (Exception ex) { _error = ex.Message; }
     }
+
+    private static string ComebackReasonLabel(ComebackReason? reason) => reason switch
+    {
+        ComebackReason.SameIssue => "همان ایراد دوباره ایجاد شده",
+        ComebackReason.NotResolved => "ایراد قبلی کامل برطرف نشده",
+        ComebackReason.RelatedIssue => "ایراد مرتبط با تعمیر قبلی",
+        ComebackReason.Other => "سایر",
+        _ => "ثبت نشده"
+    };
 
     private static string EstimateStatusLabel(EstimateStatus status) => status switch
     {

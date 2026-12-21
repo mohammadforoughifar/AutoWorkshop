@@ -55,6 +55,12 @@ public class Reception
     public string CustomerDescription { get; set; } = ""; // شرح مشتری
     public string AccompanyingItems { get; set; } = "";   // اقلام همراه (JSON یا جداشده با کاما)
     public ReceptionStatus Status { get; set; } = ReceptionStatus.Received;
+    public ReceptionType Type { get; set; } = ReceptionType.Standard;
+    public int? RelatedReceptionId { get; set; }
+    public Reception? RelatedReception { get; set; }
+    public List<Reception> FollowUpReceptions { get; set; } = new();
+    public ComebackReason? ComebackReason { get; set; }
+    public string? ComebackDescription { get; set; }
     public List<DamageMarker> DamageMarkers { get; set; } = new();
     public List<VehicleIssue> Issues { get; set; } = new();
     public List<WorkOrder> WorkOrders { get; set; } = new();

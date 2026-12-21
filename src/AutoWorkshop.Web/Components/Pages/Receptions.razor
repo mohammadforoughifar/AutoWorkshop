@@ -22,10 +22,10 @@ else if (_list.Count == 0) { <div class="card empty">پذیرشی یافت نش�
 else
 {
     <div class="card"><table class="table-w">
-        <thead><tr><th>شماره پذیرش</th><th>پلاک</th><th>خودرو</th><th>مالک</th><th>ورود</th><th>کیلومتر</th><th>آسیب بدنه</th><th>وضعیت</th><th></th></tr></thead>
+        <thead><tr><th>شماره پذیرش</th><th>نوع</th><th>پلاک</th><th>خودرو</th><th>مالک</th><th>ورود</th><th>کیلومتر</th><th>آسیب بدنه</th><th>وضعیت</th><th></th></tr></thead>
         <tbody>@foreach (var r in _list)
         {
-            <tr><td>@r.ReceptionNumber</td><td><span class="plate">@r.PlateNumber</span></td><td>@r.VehicleTitle</td>
+            <tr><td>@r.ReceptionNumber</td><td><span class="badge @(r.Type == ReceptionType.Comeback ? "badge-amber" : "badge-sky")">@(r.Type == ReceptionType.Comeback ? "↩ مراجعه مجدد" : "عادی")</span></td><td><span class="plate">@r.PlateNumber</span></td><td>@r.VehicleTitle</td>
             <td>@r.OwnerName</td><td>@Labels.ToFa(r.EntryAt)</td><td>@r.MileageKm.ToString("N0")</td>
             <td><span class="badge badge-red">📍 @r.MarkerCount نقطه</span></td>
             <td><span class="badge @Labels.StatusCss(r.Status)">@Labels.Status(r.Status)</span></td>

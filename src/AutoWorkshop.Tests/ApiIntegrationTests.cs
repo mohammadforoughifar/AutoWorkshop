@@ -47,6 +47,52 @@ public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactor
     }
 
     [Fact]
+    public async Task ComebackReceptionIsLinkedToPreviousReceptionOfSameVehicle()
+    {
+        var firstResponse = await _api.PostAsJsonAsync("/api/receptions", new CreateReceptionRequest
+        {
+            PlateNumber = "34 ب 567-89", Brand = "پژو", Model = "207",
+            OwnerFullName = "مشتری پیگیری", OwnerMobile = "09125550001", MileageKm = 1000
+        });
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        var firstId = (await firstResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var comebackResponse = await _api.PostAsJsonAsync("/api/receptions", new CreateReceptionRequest
+        {
+            PlateNumber = "34 ب 567-89", Brand = "پژو", Model = "207",
+            OwnerFullName = "مشتری پیگیری", OwnerMobile = "09125550001", MileageKm = 1200,
+            Type = ReceptionType.Comeback, RelatedReceptionId = firstId,
+            ComebackReason = ComebackReason.SameIssue,
+            ComebackDescription = "صدای قبلی بعد از تعمیر دوباره شنیده می‌شود"
+        });
+        Assert.Equal(HttpStatusCode.Created, comebackResponse.StatusCode);
+        var comebackId = (await comebackResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var details = await _api.GetFromJsonAsync<ReceptionDetailDto>($"/api/receptions/{comebackId}");
+        Assert.NotNull(details);
+        Assert.Equal(ReceptionType.Comeback, details!.Type);
+        Assert.Equal(firstId, details.RelatedReceptionId);
+        Assert.Equal(ComebackReason.SameIssue, details.ComebackReason);
+        Assert.Equal("صدای قبلی بعد از تعمیر دوباره شنیده می‌شود", details.ComebackDescription);
+        Assert.False(string.IsNullOrWhiteSpace(details.RelatedReceptionNumber));
+
+        var otherCar = await _api.PostAsJsonAsync("/api/receptions", new CreateReceptionRequest
+        {
+            PlateNumber = "56 ج 123-45", Brand = "سایپا", Model = "تیبا",
+            OwnerFullName = "مشتری دیگر", OwnerMobile = "09125550002", MileageKm = 20
+        });
+        Assert.Equal(HttpStatusCode.Created, otherCar.StatusCode);
+        var mismatched = await _api.PostAsJsonAsync("/api/receptions", new CreateReceptionRequest
+        {
+            PlateNumber = "56 ج 123-45", Brand = "سایپا", Model = "تیبا",
+            OwnerFullName = "مشتری دیگر", OwnerMobile = "09125550002", MileageKm = 30,
+            Type = ReceptionType.Comeback, RelatedReceptionId = firstId,
+            ComebackReason = ComebackReason.Other, ComebackDescription = "تست پیوند نامعتبر"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, mismatched.StatusCode);
+    }
+
+    [Fact]
     public async Task FullFlow_StationWarehouseQcInvoice_AndAudit()
     {
         // پذیرش تازه

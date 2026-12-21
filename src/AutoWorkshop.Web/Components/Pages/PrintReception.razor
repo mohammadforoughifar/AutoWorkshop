@@ -13,7 +13,7 @@ else
     <div class="print-page">
         <div class="print-head">
             <div><div class="print-logo">🚗 اتوپرو</div><div class="print-sub">برگ پذیرش خودرو — تعمیرگاه تخصصی</div></div>
-            <div class="print-meta">شماره پذیرش: <b>@_r.ReceptionNumber</b><br />تاریخ ورود: @_faEntry<br />وضعیت: @Labels.Status(_r.Status)</div>
+            <div class="print-meta">شماره پذیرش: <b>@_r.ReceptionNumber</b><br />تاریخ ورود: @_faEntry<br />نوع پذیرش: @(_r.Type == ReceptionType.Comeback ? "مراجعهٔ مجدد" : "عادی")<br />وضعیت: @Labels.Status(_r.Status)</div>
         </div>
 
         <table class="print-table">
@@ -21,6 +21,12 @@ else
             <tr><th>شماره شاسی</th><td class="mono">@_r.Vin</td><th>مالک</th><td>@_r.OwnerName</td><th>تماس</th><td class="mono">@_r.OwnerMobile</td></tr>
             <tr><th>کیلومتر ورود</th><td>@_r.MileageKm.ToString("N0")</td><th>میزان سوخت</th><td>@Labels.FaDigits(_r.FuelLevelPercent.ToString())٪</td><th>اقلام همراه</th><td>@string.Join("، ", _r.AccompanyingItems)</td></tr>
         </table>
+
+        @if (_r.Type == ReceptionType.Comeback)
+        {
+            <h4>اطلاعات مراجعهٔ مجدد</h4>
+            <p class="print-box">پذیرش مرتبط: @_r.RelatedReceptionNumber · دلیل: @ComebackReasonLabel(_r.ComebackReason)<br />شرح: @_r.ComebackDescription</p>
+        }
 
         <h4>شرح مشتری</h4>
         <p class="print-box">@(string.IsNullOrWhiteSpace(_r.CustomerDescription) ? "—" : _r.CustomerDescription)</p>
@@ -69,5 +75,13 @@ else
         _r = await Api.GetReceptionAsync(Id);
         if (_r is not null) _faEntry = Labels.ToFa(_r.EntryAt);
     }
+    private static string ComebackReasonLabel(ComebackReason? reason) => reason switch
+    {
+        ComebackReason.SameIssue => "همان ایراد دوباره ایجاد شده",
+        ComebackReason.NotResolved => "ایراد قبلی کامل برطرف نشده",
+        ComebackReason.RelatedIssue => "ایراد مرتبط با تعمیر قبلی",
+        ComebackReason.Other => "سایر",
+        _ => "ثبت نشده"
+    };
     private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
 }

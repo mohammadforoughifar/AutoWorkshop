@@ -208,6 +208,7 @@ try
     {
         await EnsureEstimateSchemaAsync(db, isSqlite);
             await EnsureWorkshopJobSchemaAsync(db, isSqlite);
+            await EnsureReceptionFollowUpSchemaAsync(db, isSqlite);
             await EnsureCustomerPortalSchemaAsync(db, isSqlite);
             await DviEndpoints.EnsureSchemaAsync(db, isSqlite);
             if (isSqlite)
@@ -290,7 +291,10 @@ app.MapGet("/api/vehicles/{id:int}", async (int id, WorkshopDbContext db) =>
                 Id = r.Id, ReceptionNumber = r.ReceptionNumber, VehicleId = r.VehicleId,
                 PlateNumber = r.Vehicle!.PlateNumber, VehicleTitle = r.Vehicle.Brand + " " + r.Vehicle.Model,
                 OwnerName = r.ReceivedByCustomer!.FullName, EntryAt = r.EntryAt, Status = r.Status,
-                MileageKm = r.MileageKm, MarkerCount = r.DamageMarkers.Count
+                MileageKm = r.MileageKm, MarkerCount = r.DamageMarkers.Count,
+                Type = r.Type, RelatedReceptionId = r.RelatedReceptionId,
+                RelatedReceptionNumber = r.RelatedReception != null ? r.RelatedReception.ReceptionNumber : null,
+                ComebackReason = r.ComebackReason, ComebackDescription = r.ComebackDescription
             }).ToListAsync(),
         Shortages = await db.PartShortages.AsNoTracking().Include(c => c.Part).Include(c => c.Reception)
             .Where(c => c.Reception!.VehicleId == id).OrderByDescending(c => c.CreatedAt)
@@ -325,7 +329,8 @@ app.MapPost("/api/vehicles/{id:int}/transfer-ownership", async (int id, Transfer
 app.MapGet("/api/receptions", async (string? q, ReceptionStatus? status, WorkshopDbContext db) =>
 {
     if (!string.IsNullOrWhiteSpace(q)) q = IranianPlate.NormalizeDigits(q);
-    var query = db.Receptions.AsNoTracking().Include(r => r.Vehicle).Include(r => r.ReceivedByCustomer).Include(r => r.DamageMarkers).AsQueryable();
+    var query = db.Receptions.AsNoTracking().Include(r => r.Vehicle).Include(r => r.ReceivedByCustomer)
+        .Include(r => r.DamageMarkers).Include(r => r.RelatedReception).AsQueryable();
     if (status is not null) query = query.Where(r => r.Status == status);
     if (!string.IsNullOrWhiteSpace(q))
         query = query.Where(r => r.Vehicle!.PlateNumber.Contains(q) || (r.Vehicle.Vin != null && r.Vehicle.Vin.Contains(q))
@@ -337,7 +342,7 @@ app.MapGet("/api/receptions", async (string? q, ReceptionStatus? status, Worksho
 app.MapGet("/api/receptions/{id:int}", async (int id, WorkshopDbContext db) =>
 {
     var r = await db.Receptions.AsNoTracking().Include(x => x.Vehicle).Include(x => x.ReceivedByCustomer)
-        .Include(x => x.DamageMarkers).ThenInclude(m => m.Photos).Include(x => x.Issues)
+        .Include(x => x.RelatedReception).Include(x => x.DamageMarkers).ThenInclude(m => m.Photos).Include(x => x.Issues)
         .FirstOrDefaultAsync(x => x.Id == id);
     if (r is null) return Results.NotFound();
     var s = ToSummary(r);
@@ -345,7 +350,9 @@ app.MapGet("/api/receptions/{id:int}", async (int id, WorkshopDbContext db) =>
     {
         Id = s.Id, ReceptionNumber = s.ReceptionNumber, VehicleId = s.VehicleId, PlateNumber = s.PlateNumber,
         VehicleTitle = s.VehicleTitle, OwnerName = s.OwnerName, EntryAt = s.EntryAt, Status = s.Status,
-        MileageKm = s.MileageKm, MarkerCount = s.MarkerCount,
+        MileageKm = s.MileageKm, MarkerCount = s.MarkerCount, Type = s.Type,
+        RelatedReceptionId = s.RelatedReceptionId, RelatedReceptionNumber = r.RelatedReception?.ReceptionNumber,
+        ComebackReason = s.ComebackReason, ComebackDescription = s.ComebackDescription,
         Vin = r.Vehicle?.Vin, Color = r.Vehicle?.Color, OwnerMobile = r.ReceivedByCustomer?.Mobile ?? "",
         FuelLevelPercent = r.FuelLevelPercent, CustomerDescription = r.CustomerDescription,
         AccompanyingItems = string.IsNullOrWhiteSpace(r.AccompanyingItems)
@@ -375,6 +382,12 @@ app.MapPost("/api/receptions", async (CreateReceptionRequest req, WorkshopDbCont
     if (canonicalPlate is null)
         return Results.BadRequest(new { message = "قالب پلاک معتبر نیست. قالب درست: ۱۲ ب ۳۴۵ - ۶۷ (دو رقم، حرف، سه رقم، خط تیره، دو رقم)." });
     req.PlateNumber = canonicalPlate;
+    if (!Enum.IsDefined(req.Type))
+        return Results.BadRequest(new { message = "نوع پذیرش معتبر نیست." });
+    if (req.Type == ReceptionType.Comeback &&
+        (req.RelatedReceptionId is null || req.ComebackReason is null || !Enum.IsDefined(req.ComebackReason.Value)
+         || string.IsNullOrWhiteSpace(req.ComebackDescription)))
+        return Results.BadRequest(new { message = "برای مراجعهٔ مجدد، پذیرش قبلی، دلیل بازگشت و توضیح آن را مشخص کنید." });
     if (!string.IsNullOrWhiteSpace(req.Vin)) req.Vin = req.Vin.Trim().ToUpperInvariant();
     if (req.FuelLevelPercent is < 0 or > 100)
         return Results.BadRequest(new { message = "میزان سوخت باید بین ۰ تا ۱۰۰ باشد." });
@@ -393,6 +406,15 @@ app.MapPost("/api/receptions", async (CreateReceptionRequest req, WorkshopDbCont
     {   // به‌روزرسانی مشخصات پایه در صورت تغییر
         vehicle.Vin = req.Vin ?? vehicle.Vin; vehicle.Brand = req.Brand; vehicle.Model = req.Model;
         vehicle.ProductionYear = req.ProductionYear ?? vehicle.ProductionYear; vehicle.Color = req.Color ?? vehicle.Color;
+    }
+
+    if (req.Type == ReceptionType.Comeback)
+    {
+        var related = await db.Receptions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == req.RelatedReceptionId);
+        if (related is null)
+            return Results.BadRequest(new { message = "پذیرش قبلی انتخاب‌شده پیدا نشد." });
+        if (related.VehicleId != vehicle.Id)
+            return Results.BadRequest(new { message = "پذیرش قبلی باید متعلق به همین خودرو باشد." });
     }
 
     var customer = await db.Customers.FirstOrDefaultAsync(c => c.Mobile == req.OwnerMobile);
@@ -424,6 +446,10 @@ app.MapPost("/api/receptions", async (CreateReceptionRequest req, WorkshopDbCont
         ReceptionNumber = $"{yearPrefix}{nextSeq:D4}",
         VehicleId = vehicle.Id, ReceivedByCustomerId = customer.Id,
         MileageKm = req.MileageKm, FuelLevelPercent = req.FuelLevelPercent,
+        Type = req.Type,
+        RelatedReceptionId = req.Type == ReceptionType.Comeback ? req.RelatedReceptionId : null,
+        ComebackReason = req.Type == ReceptionType.Comeback ? req.ComebackReason : null,
+        ComebackDescription = req.Type == ReceptionType.Comeback ? req.ComebackDescription?.Trim() : null,
         CustomerDescription = req.CustomerDescription,
         AccompanyingItems = JsonSerializer.Serialize(req.AccompanyingItems),
         Status = ReceptionStatus.Received,
@@ -2203,7 +2229,9 @@ static ReceptionSummaryDto ToSummary(Reception r) => new()
     VehicleTitle = r.Vehicle is null ? "" : $"{r.Vehicle.Brand} {r.Vehicle.Model}".Trim(),
     OwnerName = r.ReceivedByCustomer?.FullName ?? "",
     EntryAt = r.EntryAt, Status = r.Status, MileageKm = r.MileageKm,
-    MarkerCount = r.DamageMarkers?.Count ?? 0
+    MarkerCount = r.DamageMarkers?.Count ?? 0, Type = r.Type,
+    RelatedReceptionId = r.RelatedReceptionId, RelatedReceptionNumber = r.RelatedReception?.ReceptionNumber,
+    ComebackReason = r.ComebackReason, ComebackDescription = r.ComebackDescription
 };
 
 static async Task<VehicleSummaryDto> ToSummaryAsync(WorkshopDbContext db, Vehicle v)
@@ -2444,6 +2472,58 @@ CREATE INDEX IF NOT EXISTS IX_WorkshopJobs_SourceJobId ON WorkshopJobs(SourceJob
 CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_JobId ON WorkshopJobLines(JobId);
 CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_SourcePartRequestId ON WorkshopJobLines(SourcePartRequestId);
 CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_SourceServiceId ON WorkshopJobLines(SourceServiceId);");
+}
+
+static async Task EnsureReceptionFollowUpSchemaAsync(WorkshopDbContext db, bool sqlite)
+{
+    if (sqlite)
+    {
+        var conn = db.Database.GetDbConnection();
+        var wasOpen = conn.State == System.Data.ConnectionState.Open;
+        if (!wasOpen) await conn.OpenAsync();
+        try
+        {
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var read = conn.CreateCommand())
+            {
+                read.CommandText = "PRAGMA table_info('Receptions')";
+                await using var reader = await read.ExecuteReaderAsync();
+                while (await reader.ReadAsync()) existing.Add(reader.GetString(1));
+            }
+            var columns = new Dictionary<string, string>
+            {
+                ["Type"] = "INTEGER NOT NULL DEFAULT 0",
+                ["RelatedReceptionId"] = "INTEGER NULL",
+                ["ComebackReason"] = "INTEGER NULL",
+                ["ComebackDescription"] = "TEXT NULL"
+            };
+            foreach (var column in columns.Where(x => !existing.Contains(x.Key)))
+            {
+                await using var alter = conn.CreateCommand();
+                alter.CommandText = $"ALTER TABLE Receptions ADD COLUMN {column.Key} {column.Value}";
+                await alter.ExecuteNonQueryAsync();
+            }
+        }
+        finally { if (!wasOpen) await conn.CloseAsync(); }
+        await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS IX_Receptions_RelatedReceptionId ON Receptions(RelatedReceptionId);");
+        return;
+    }
+
+    // Idempotent fallback for existing SQL Server databases; the same change is also recorded as an EF migration.
+    await db.Database.ExecuteSqlRawAsync(@"
+IF COL_LENGTH('dbo.Receptions', 'Type') IS NULL
+    ALTER TABLE dbo.Receptions ADD [Type] int NOT NULL CONSTRAINT DF_Receptions_Type DEFAULT (0);
+IF COL_LENGTH('dbo.Receptions', 'RelatedReceptionId') IS NULL
+    ALTER TABLE dbo.Receptions ADD RelatedReceptionId int NULL;
+IF COL_LENGTH('dbo.Receptions', 'ComebackReason') IS NULL
+    ALTER TABLE dbo.Receptions ADD ComebackReason int NULL;
+IF COL_LENGTH('dbo.Receptions', 'ComebackDescription') IS NULL
+    ALTER TABLE dbo.Receptions ADD ComebackDescription nvarchar(max) NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Receptions_RelatedReceptionId' AND object_id = OBJECT_ID('dbo.Receptions'))
+    CREATE INDEX IX_Receptions_RelatedReceptionId ON dbo.Receptions(RelatedReceptionId);
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Receptions_Receptions_RelatedReceptionId')
+    ALTER TABLE dbo.Receptions ADD CONSTRAINT FK_Receptions_Receptions_RelatedReceptionId
+        FOREIGN KEY (RelatedReceptionId) REFERENCES dbo.Receptions(Id) ON DELETE NO ACTION;");
 }
 
 static async Task EnsureCustomerPortalSchemaAsync(WorkshopDbContext db, bool sqlite)
