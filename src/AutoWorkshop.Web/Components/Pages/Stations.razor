@@ -106,6 +106,7 @@ else
                         {
                             @foreach (var check in _stationChecklist.OrderBy(x => x.SortOrder))
                             {
+                                var photoInputId = $"check-photo-{o.Id}-{check.Id}";
                                 <div style="display:grid;grid-template-columns:minmax(170px,1fr) minmax(150px,.7fr) minmax(180px,1.2fr);gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0">
                                     <div><b>@check.Title</b><div style="font-size:11px;color:var(--muted)">@check.Section · @(check.IsRequired ? "اجباری" : "اختیاری")</div>
                                         @if (check.CheckedAt is not null) { <div style="font-size:10px;color:var(--muted)">ثبت @Labels.ToFa(check.CheckedAt.Value) · @check.CheckedBy</div> }</div>
@@ -128,10 +129,10 @@ else
                                 @if (o.Status == WorkOrderStatus.InProgress && check.Result == WorkChecklistResult.Fail)
                                 {
                                     <div style="display:flex;align-items:center;gap:8px;margin:0 0 8px">
-                                        <label class="btn-ghost" style="padding:6px 10px;cursor:pointer" for="check-photo-@o.Id-@check.Id">
+                                        <label class="btn-ghost" style="padding:6px 10px;cursor:pointer" for="@photoInputId">
                                             @(_uploadingChecklistPhotoId == check.Id ? "در حال بارگذاری…" : "📷 افزودن عکس مدرک")
                                         </label>
-                                        <InputFile id="check-photo-@o.Id-@check.Id" class="file-hidden" accept="image/jpeg,image/png,image/webp" capture="environment"
+                                        <InputFile id="@photoInputId" class="file-hidden" accept="image/jpeg,image/png,image/webp" capture="environment"
                                                    disabled="@(_uploadingChecklistPhotoId == check.Id)" OnChange="e => UploadChecklistPhotoAsync(check, e)" />
                                         <span style="font-size:11px;color:var(--muted)">@check.Photos.Count از ۵ عکس</span>
                                     </div>
