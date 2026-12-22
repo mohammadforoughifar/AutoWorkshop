@@ -242,9 +242,54 @@ public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactor
 
         Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
             new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Done })).StatusCode);
+
+        var blockedQc = await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/qc", new SubmitQcRequest
+        { InspectorName = "کارشناس QC", Approved = true });
+        Assert.Equal(HttpStatusCode.BadRequest, blockedQc.StatusCode); // station checklist must first be reviewed
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.PutAsJsonAsync($"/api/receptions/{receptionId}/status",
+            new { Status = ReceptionStatus.ReadyForDelivery })).StatusCode);
+        var blockedStationApproval = await _api.PostAsJsonAsync($"/api/workorders/{workOrderId}/checklist/qc-review",
+            new ReviewWorkOrderChecklistRequest { InspectorName = "کارشناس QC", Approved = true });
+        Assert.Equal(HttpStatusCode.BadRequest, blockedStationApproval.StatusCode); // a failed station item cannot pass QC
+
+        var returned = await _api.PostAsJsonAsync($"/api/workorders/{workOrderId}/checklist/qc-review",
+            new ReviewWorkOrderChecklistRequest { InspectorName = "کارشناس QC", Approved = false, Notes = "تنظیم ترمز و تکرار آزمایش" });
+        Assert.Equal(HttpStatusCode.OK, returned.StatusCode);
+        var returnedOrder = await returned.Content.ReadFromJsonAsync<WorkOrderDto>();
+        Assert.Equal(WorkOrderStatus.Returned, returnedOrder!.Status);
+        Assert.Equal(WorkOrderChecklistQcStatus.Rejected, returnedOrder.ChecklistQcStatus);
+        Assert.Equal("تنظیم ترمز و تکرار آزمایش", returnedOrder.ChecklistQcReviewNote);
+
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Received, TechnicianName = "کارشناس آزمون" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.InProgress, TechnicianName = "کارشناس آزمون" })).StatusCode);
+        var reworked = await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/checklist", new UpdateWorkOrderChecklistRequest
+        {
+            TechnicianName = "کارشناس آزمون",
+            Items = new()
+            {
+                new() { Id = 1, Result = WorkChecklistResult.Pass, Notes = "تست مجدد انجام شد" },
+                new() { Id = 2, Result = WorkChecklistResult.Pass, Notes = "تنظیم و آزمایش شد" },
+                new() { Id = 3, Result = WorkChecklistResult.Pass, Notes = "انجام شد" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, reworked.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
+            new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Done })).StatusCode);
+        var stationApproval = await _api.PostAsJsonAsync($"/api/workorders/{workOrderId}/checklist/qc-review",
+            new ReviewWorkOrderChecklistRequest { InspectorName = "کارشناس QC", Approved = true, Notes = "همه موارد پس از اصلاح پاس شد" });
+        Assert.Equal(HttpStatusCode.OK, stationApproval.StatusCode);
+        var approvedOrder = await stationApproval.Content.ReadFromJsonAsync<WorkOrderDto>();
+        Assert.Equal(WorkOrderChecklistQcStatus.Approved, approvedOrder!.ChecklistQcStatus);
+
+        Assert.Equal(HttpStatusCode.Created, (await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/qc",
+            new SubmitQcRequest { InspectorName = "کارشناس QC", Approved = true })).StatusCode);
         var audit = await _api.GetFromJsonAsync<List<AuditLogDto>>($"/api/workorders/{workOrderId}/checklist/history");
         Assert.Contains(audit!, x => x.Action == "ثبت نتیجهٔ چک‌لیست ایستگاه" && x.Description.Contains("تست عملکرد ترمز پس از تعمیر"));
         Assert.Contains(audit!, x => x.Action == "امضای الکترونیکی چک‌لیست پایان کار" && x.Description.Contains("SHA-256"));
+        Assert.Contains(audit!, x => x.Action == "رد چک‌لیست و بازگشت کار به ایستگاه");
+        Assert.Contains(audit!, x => x.Action == "تأیید چک‌لیست کار ایستگاه توسط QC");
     }
 
     [Fact]

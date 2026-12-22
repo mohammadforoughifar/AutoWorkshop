@@ -51,6 +51,7 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
         b.Entity<DamageMarker>().HasIndex(m => m.ReceptionId);
         // Keep the old physical column name while exposing the station checklist semantics in code.
         b.Entity<WorkStation>().Property(s => s.WorkChecklistTemplateJson).HasColumnName("DviChecklistJson");
+        b.Entity<WorkOrder>().Property(o => o.ChecklistQcStatus).HasDefaultValue(WorkOrderChecklistQcStatus.Pending);
         b.Entity<WorkOrder>().Property(o => o.StationChecklistJson).HasDefaultValue("[]");
         b.Entity<WorkOrder>().Property(o => o.StationChecklistInitialized).HasDefaultValue(false);
         b.Entity<Part>().HasIndex(p => p.Code).IsUnique();

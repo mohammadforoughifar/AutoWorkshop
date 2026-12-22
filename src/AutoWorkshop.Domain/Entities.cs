@@ -172,6 +172,10 @@ public class WorkOrder
     /// <summary>Immutable station-template snapshot plus technician's post-work results.</summary>
     public string StationChecklistJson { get; set; } = "[]";
     public bool StationChecklistInitialized { get; set; }
+    public WorkOrderChecklistQcStatus ChecklistQcStatus { get; set; } = WorkOrderChecklistQcStatus.Pending;
+    public string? ChecklistQcReviewedBy { get; set; }
+    public DateTime? ChecklistQcReviewedAt { get; set; }
+    public string? ChecklistQcReviewNote { get; set; }
     public List<ServiceRecord> Services { get; set; } = new();
     public List<PartRequest> PartRequests { get; set; } = new();
 }

@@ -1454,6 +1454,19 @@ namespace AutoWorkshop.Infrastructure.Migrations
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ChecklistQcReviewNote")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ChecklistQcReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ChecklistQcReviewedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ChecklistQcStatus")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime?>("ReceivedAt")
                         .HasColumnType("datetime2");
 

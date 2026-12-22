@@ -34,6 +34,7 @@ public enum DamageType { Scratch = 0, Dent = 1, PaintDamage = 2, Crack = 3, Brok
 public enum DamageSeverity { Low = 0, Medium = 1, High = 2, Critical = 3 }
 
 public enum WorkOrderStatus { Waiting = 0, Received = 1, InProgress = 2, Done = 3, Returned = 4 }
+public enum WorkOrderChecklistQcStatus { Pending = 0, Approved = 1, Rejected = 2 }
 
 public enum PartRequestStatus { Pending = 0, Approved = 1, Rejected = 2, Delivered = 3, Cancelled = 4 }
 public enum PartRequestPriority { Normal = 0, Urgent = 1, Critical = 2 }

@@ -454,6 +454,13 @@ public class WorkshopApiClient(HttpClient http)
         return (false, await res.Content.ReadAsStringAsync(), null);
     }
 
+    public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> ReviewWorkOrderChecklistAsync(int workOrderId, ReviewWorkOrderChecklistRequest request)
+    {
+        var res = await http.PostAsJsonAsync($"api/workorders/{workOrderId}/checklist/qc-review", request);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
+        return (false, await res.Content.ReadAsStringAsync(), null);
+    }
+
     public async Task<List<AuditLogDto>> GetWorkOrderChecklistHistoryAsync(int workOrderId)
         => await http.GetFromJsonAsync<List<AuditLogDto>>($"api/workorders/{workOrderId}/checklist/history") ?? new();
 

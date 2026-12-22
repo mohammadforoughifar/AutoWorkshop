@@ -549,10 +549,16 @@ app.MapPut("/api/receptions/{id:int}/status", async (int id, StatusChangeRequest
     if (r is null) return Results.NotFound();
     if (req.Status == ReceptionStatus.ReadyForDelivery)
     {
+        if (await HasPendingStationChecklistQcAsync(db, id))
+            return Results.BadRequest(new { message = "تا تأیید QC چک‌لیست همهٔ ایستگاه‌ها، خودرو آمادهٔ تحویل نمی‌شود." });
         var lastQc = await db.QualityControls.Where(q => q.ReceptionId == id)
             .OrderByDescending(q => q.InspectedAt).FirstOrDefaultAsync();
         if (lastQc?.Result != QcResult.Approved)
             return Results.BadRequest(new { message = "بدون تأیید کنترل کیفیت، وضعیت «آماده تحویل» ممکن نیست." });
+        var latestStationChecklistReview = await db.WorkOrders.Where(x => x.ReceptionId == id && x.StationChecklistJson != "[]")
+            .MaxAsync(x => (DateTime?)x.ChecklistQcReviewedAt);
+        if (latestStationChecklistReview is not null && lastQc!.InspectedAt < latestStationChecklistReview)
+            return Results.BadRequest(new { message = "پس از آخرین تأیید چک‌لیست ایستگاه‌ها، بازرسی نهایی QC باید دوباره انجام شود." });
     }
     r.Status = req.Status;
     if (req.Status == ReceptionStatus.Delivered) r.ExitAt = DateTime.UtcNow;
@@ -568,7 +574,7 @@ app.MapGet("/api/workstations", async (WorkshopDbContext db) =>
     return Results.Ok(stations.Select(s => new WorkStationDto
     {
         Id = s.Id, Name = s.Name, Description = s.Description, IsActive = s.IsActive,
-        WaitingCount = orders.Count(o => o.WorkStationId == s.Id && o.Status is WorkOrderStatus.Waiting or WorkOrderStatus.Received),
+        WaitingCount = orders.Count(o => o.WorkStationId == s.Id && o.Status is WorkOrderStatus.Waiting or WorkOrderStatus.Received or WorkOrderStatus.Returned),
         InProgressCount = orders.Count(o => o.WorkStationId == s.Id && o.Status == WorkOrderStatus.InProgress),
         DoneCount = orders.Count(o => o.WorkStationId == s.Id && o.Status == WorkOrderStatus.Done)
     }).ToList());
@@ -705,6 +711,12 @@ app.MapPut("/api/workorders/{id:int}/status", async (int id, ChangeWorkOrderStat
     if (req.Status == WorkOrderStatus.InProgress) wo.StartedAt ??= now;
     if (req.Status == WorkOrderStatus.Done)
     {
+        // Every rework completion must return to QC as pending, even if this work order
+        // had a previous reviewer decision; its prior decisions remain in AuditLogs.
+        wo.ChecklistQcStatus = WorkOrderChecklistQcStatus.Pending;
+        wo.ChecklistQcReviewedBy = null;
+        wo.ChecklistQcReviewedAt = null;
+        wo.ChecklistQcReviewNote = null;
         wo.CompletedAt = now;
         await db.SaveChangesAsync();
         var siblings = await db.WorkOrders.Where(o => o.ReceptionId == wo.ReceptionId).ToListAsync();
@@ -804,6 +816,56 @@ app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderC
     wo.StationChecklistJson = JsonSerializer.Serialize(items);
     await db.SaveChangesAsync();
     return Results.Ok(ToWorkOrder(wo));
+});
+
+// بازبینی چک‌لیست پایان کار توسط QC؛ رد هر کار به همان ایستگاه برای اصلاح برمی‌گردد
+app.MapPost("/api/workorders/{id:int}/checklist/qc-review", async (int id, ReviewWorkOrderChecklistRequest req, WorkshopDbContext db, HttpContext ctx) =>
+{
+    var wo = await db.WorkOrders.Include(o => o.WorkStation).Include(o => o.Reception)
+        .FirstOrDefaultAsync(o => o.Id == id);
+    if (wo is null) return Results.NotFound();
+    if (wo.Status != WorkOrderStatus.Done || wo.Reception?.Status != ReceptionStatus.QualityControl)
+        return Results.BadRequest(new { message = "فقط کار تکمیل‌شدهٔ پذیرشی که در صف QC است قابل بازبینی است." });
+    if (wo.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved)
+        return Results.BadRequest(new { message = "چک‌لیست این کار قبلاً توسط QC تأیید شده است." });
+    if (string.IsNullOrWhiteSpace(req.InspectorName) || req.InspectorName.Trim().Length > 120)
+        return Results.BadRequest(new { message = "نام کارشناس QC الزامی است و حداکثر ۱۲۰ نویسه باشد." });
+    var note = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim();
+    if (note?.Length > 2000) return Results.BadRequest(new { message = "یادداشت QC حداکثر ۲۰۰۰ نویسه است." });
+    if (!req.Approved && string.IsNullOrWhiteSpace(note))
+        return Results.BadRequest(new { message = "برای رد چک‌لیست و برگشت به ایستگاه، دلیل اصلاح را بنویسید." });
+
+    var checklist = ReadStationChecklist(wo.StationChecklistJson);
+    if (checklist.Count == 0)
+        return Results.BadRequest(new { message = "این کار چک‌لیست ایستگاه ندارد و بازبینی جداگانهٔ QC لازم نیست." });
+    if (req.Approved && checklist.Any(x => x.Result == WorkChecklistResult.Fail || (x.IsRequired && x.Result == WorkChecklistResult.NotChecked)))
+        return Results.BadRequest(new { message = "تا وقتی همهٔ موارد اجباری بررسی نشده‌اند و هیچ موردی مردود است، تأیید QC ممکن نیست." });
+
+    var now = DateTime.UtcNow;
+    var inspector = req.InspectorName.Trim();
+    var action = req.Approved ? "تأیید چک‌لیست کار ایستگاه توسط QC" : "رد چک‌لیست و بازگشت کار به ایستگاه";
+    var actor = await ResolveChecklistAuditActorAsync(db, ctx, inspector);
+    wo.ChecklistQcStatus = req.Approved ? WorkOrderChecklistQcStatus.Approved : WorkOrderChecklistQcStatus.Rejected;
+    wo.ChecklistQcReviewedBy = inspector;
+    wo.ChecklistQcReviewedAt = now;
+    wo.ChecklistQcReviewNote = note;
+    if (!req.Approved)
+    {
+        wo.Status = WorkOrderStatus.Returned;
+        wo.CompletedAt = null;
+        if (wo.Reception is not null) wo.Reception.Status = ReceptionStatus.InProgress;
+    }
+    var decision = req.Approved ? "تأیید شد" : "رد شد و به همان ایستگاه برگشت";
+    AddChecklistAuditEntry(db, wo.Id, actor, action,
+        $"کار #{wo.Id}، ایستگاه «{wo.WorkStation?.Name ?? "—"}»: چک‌لیست {decision}؛ کارشناس QC: {inspector}؛ توضیح: {note ?? "—"}.", now);
+    await db.SaveChangesAsync();
+
+    var full = await db.WorkOrders.AsNoTracking().Include(x => x.WorkStation).Include(x => x.Services)
+        .Include(x => x.PartRequests).ThenInclude(pr => pr.Part!)
+        .Include(x => x.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(x => x.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstAsync(x => x.Id == id);
+    return Results.Ok(ToWorkOrder(full));
 });
 
 // تاریخچهٔ تغییرات و امضای الکترونیکی چک‌لیست یک کار ایستگاه
@@ -1156,6 +1218,8 @@ app.MapPost("/api/receptions/{id:int}/qc", async (int id, SubmitQcRequest req, W
         return Results.BadRequest(new { message = "نام کارشناس QC الزامی است." });
     if (req.Approved && req.Checklist.Count > 0 && req.Checklist.Values.Any(v => !v))
         return Results.BadRequest(new { message = "با وجود مورد تأییدنشده در چک‌لیست، قبول QC ممکن نیست؛ یا موارد را رفع کنید یا QC را رد کنید." });
+    if (req.Approved && await HasPendingStationChecklistQcAsync(db, id))
+        return Results.BadRequest(new { message = "ابتدا کارشناس QC باید چک‌لیست همهٔ ایستگاه‌ها را جداگانه تأیید کند." });
 
     var qc = new QualityControl
     {
@@ -1602,6 +1666,8 @@ app.MapPost("/api/receptions/{id:int}/invoice", async (int id, CreateInvoiceRequ
     if (reception is null) return Results.NotFound();
     if (reception.Status != ReceptionStatus.ReadyForDelivery)
         return Results.BadRequest(new { message = "فاکتور فقط برای خودروی «آماده تحویل» (بعد از تأیید QC) صادر می‌شود." });
+    if (await HasPendingStationChecklistQcAsync(db, id))
+        return Results.BadRequest(new { message = "تا تأیید QC چک‌لیست همهٔ ایستگاه‌ها، فاکتور صادر نمی‌شود." });
     if (reception.Invoice is not null)
         return Results.BadRequest(new { message = "برای این پذیرش قبلا فاکتور صادر شده است." });
     if (req.Discount < 0 || req.TaxPercent < 0)
@@ -1677,6 +1743,8 @@ app.MapPost("/api/receptions/{id:int}/deliver", async (int id, WorkshopDbContext
     if (reception is null) return Results.NotFound();
     if (reception.Status != ReceptionStatus.ReadyForDelivery)
         return Results.BadRequest(new { message = "خودرو هنوز «آماده تحویل» نیست." });
+    if (await HasPendingStationChecklistQcAsync(db, id))
+        return Results.BadRequest(new { message = "تا تأیید QC چک‌لیست همهٔ ایستگاه‌ها، تحویل خودرو ممکن نیست." });
     if (!await db.Invoices.AnyAsync(i => i.ReceptionId == id))
         return Results.BadRequest(new { message = "قبل از تحویل باید فاکتور صادر شود." });
     reception.Status = ReceptionStatus.Delivered;
@@ -2150,6 +2218,16 @@ app.MapCustomerPortalEndpoints();
 app.Run();
 
 // ---------- helpers ----------
+static async Task<bool> HasPendingStationChecklistQcAsync(WorkshopDbContext db, int receptionId)
+{
+    var orders = await db.WorkOrders.AsNoTracking()
+        .Where(x => x.ReceptionId == receptionId)
+        .Select(x => new { x.Status, x.ChecklistQcStatus, x.StationChecklistJson })
+        .ToListAsync();
+    return orders.Any(x => ReadStationChecklist(x.StationChecklistJson).Count > 0
+        && (x.Status != WorkOrderStatus.Done || x.ChecklistQcStatus != WorkOrderChecklistQcStatus.Approved));
+}
+
 static async Task<(string Username, string? FullName, string? Role)> ResolveChecklistAuditActorAsync(
     WorkshopDbContext db, HttpContext ctx, string? fallbackName)
 {
@@ -2374,6 +2452,26 @@ IF OBJECT_ID(N'dbo.WorkOrders', N'U') IS NOT NULL
    AND COL_LENGTH(N'dbo.WorkOrders', N'StationChecklistInitialized') IS NULL
 BEGIN
     ALTER TABLE dbo.WorkOrders ADD StationChecklistInitialized bit NOT NULL CONSTRAINT DF_WorkOrders_StationChecklistInitialized DEFAULT 0;
+END;
+IF OBJECT_ID(N'dbo.WorkOrders', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.WorkOrders', N'ChecklistQcStatus') IS NULL
+BEGIN
+    ALTER TABLE dbo.WorkOrders ADD ChecklistQcStatus int NOT NULL CONSTRAINT DF_WorkOrders_ChecklistQcStatus DEFAULT 0;
+END;
+IF OBJECT_ID(N'dbo.WorkOrders', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.WorkOrders', N'ChecklistQcReviewedBy') IS NULL
+BEGIN
+    ALTER TABLE dbo.WorkOrders ADD ChecklistQcReviewedBy nvarchar(max) NULL;
+END;
+IF OBJECT_ID(N'dbo.WorkOrders', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.WorkOrders', N'ChecklistQcReviewedAt') IS NULL
+BEGIN
+    ALTER TABLE dbo.WorkOrders ADD ChecklistQcReviewedAt datetime2 NULL;
+END;
+IF OBJECT_ID(N'dbo.WorkOrders', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.WorkOrders', N'ChecklistQcReviewNote') IS NULL
+BEGIN
+    ALTER TABLE dbo.WorkOrders ADD ChecklistQcReviewNote nvarchar(max) NULL;
 END;");
 }
 
@@ -2419,6 +2517,8 @@ static WorkOrderDto ToWorkOrder(WorkOrder o) => new()
     TechnicianId = o.TechnicianId,
     Status = o.Status, ReceivedAt = o.ReceivedAt, StartedAt = o.StartedAt, CompletedAt = o.CompletedAt,
     TechnicianName = o.TechnicianName,
+    ChecklistQcStatus = o.ChecklistQcStatus, ChecklistQcReviewedBy = o.ChecklistQcReviewedBy,
+    ChecklistQcReviewedAt = o.ChecklistQcReviewedAt, ChecklistQcReviewNote = o.ChecklistQcReviewNote,
     StationChecklist = ReadStationChecklist(o.StationChecklistJson),
     PartRequests = (o.PartRequests ?? new()).OrderByDescending(pr => pr.RequestedAt).Select(pr => ToPartRequest(pr, o)).ToList(),
     Services = (o.Services ?? new()).OrderBy(s => s.PerformedAt).Select(s => new ServiceDto

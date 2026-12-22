@@ -22,7 +22,7 @@ else
             <div class="card" style="cursor:pointer;@(_selectedStation == s.Id ? "border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,148,136,.18)" : "")" @onclick="() => SelectStationAsync(s.Id)">
                 <div style="font-size:17px;font-weight:800">🔧 @s.Name</div>
                 <div style="color:var(--muted);font-size:12.5px;margin:6px 0 10px">@s.Description</div>
-                <span class="badge badge-amber">⏳ @s.WaitingCount منتظر/دریافت</span>
+                <span class="badge badge-amber">⏳ @s.WaitingCount منتظر/دریافت/برگشتی</span>
                 <span class="badge badge-violet">⚙️ @s.InProgressCount در حال انجام</span>
                 <span class="badge badge-green">✅ @s.DoneCount تمام‌شده</span>
             </div>
@@ -79,6 +79,10 @@ else
                     🧾 پذیرش: <a href="/receptions/@o.ReceptionId">@o.ReceptionNumber</a> — وضعیت خودرو: @Labels.Status(o.ReceptionStatus)<br />
                     👨‍🔧 تکنسین: @(string.IsNullOrWhiteSpace(o.TechnicianName) ? "—" : o.TechnicianName)
                 </div>
+                @if (o.Status == WorkOrderStatus.Returned && o.ChecklistQcStatus == WorkOrderChecklistQcStatus.Rejected)
+                { <div class="alert-err" style="margin-top:8px">QC این کار را برای اصلاح به همین ایستگاه برگرداند: @o.ChecklistQcReviewNote</div> }
+                @if (o.Status == WorkOrderStatus.Done && o.StationChecklist.Count > 0)
+                { <div class="alert-ok" style="margin-top:8px">وضعیت بازبینی QC: @(o.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved ? "تأیید شده" : "در انتظار تأیید")</div> }
                 <div class="field" style="margin-top:10px"><label class="lbl">تکنسین این کار (از تکنسین‌های همین ایستگاه)</label>
                     <div style="display:flex;gap:9px;align-items:center">
                         @{ var selTech = _technicians.FirstOrDefault(x => x.Id == _selectedTechId); }

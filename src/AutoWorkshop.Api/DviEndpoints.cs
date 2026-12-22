@@ -550,6 +550,10 @@ CREATE INDEX IF NOT EXISTS IX_DviServices_WorkshopJobId ON DviServices(WorkshopJ
         await AddMissingSqliteColumnAsync(db, "WorkStations", "DviChecklistJson", "TEXT NOT NULL DEFAULT '[]'");
         await AddMissingSqliteColumnAsync(db, "WorkOrders", "StationChecklistJson", "TEXT NOT NULL DEFAULT '[]'");
         await AddMissingSqliteColumnAsync(db, "WorkOrders", "StationChecklistInitialized", "INTEGER NOT NULL DEFAULT 0");
+        await AddMissingSqliteColumnAsync(db, "WorkOrders", "ChecklistQcStatus", "INTEGER NOT NULL DEFAULT 0");
+        await AddMissingSqliteColumnAsync(db, "WorkOrders", "ChecklistQcReviewedBy", "TEXT NULL");
+        await AddMissingSqliteColumnAsync(db, "WorkOrders", "ChecklistQcReviewedAt", "TEXT NULL");
+        await AddMissingSqliteColumnAsync(db, "WorkOrders", "ChecklistQcReviewNote", "TEXT NULL");
         await AddMissingSqliteColumnAsync(db, "RepairEstimateLines", "DviInspectionItemId", "INTEGER NULL");
         await AddMissingSqliteColumnAsync(db, "WorkshopJobLines", "SourceDviServiceId", "INTEGER NULL");
         await db.Database.ExecuteSqlRawAsync(@"

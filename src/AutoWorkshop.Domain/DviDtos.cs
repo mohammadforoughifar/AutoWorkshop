@@ -40,6 +40,13 @@ public class UpdateWorkOrderChecklistRequest
     public List<WorkOrderChecklistItemInput> Items { get; set; } = new();
 }
 
+public class ReviewWorkOrderChecklistRequest
+{
+    public bool Approved { get; set; }
+    public string InspectorName { get; set; } = "";
+    public string? Notes { get; set; }
+}
+
 public class DviInspectionDto
 {
     public int Id { get; set; }

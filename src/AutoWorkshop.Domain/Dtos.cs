@@ -177,6 +177,10 @@ public class WorkOrderDto
     public DateTime? StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public string? TechnicianName { get; set; }
+    public WorkOrderChecklistQcStatus ChecklistQcStatus { get; set; }
+    public string? ChecklistQcReviewedBy { get; set; }
+    public DateTime? ChecklistQcReviewedAt { get; set; }
+    public string? ChecklistQcReviewNote { get; set; }
     public List<WorkOrderChecklistItemDto> StationChecklist { get; set; } = new();
     public List<ServiceDto> Services { get; set; } = new();
     public List<PartRequestDto> PartRequests { get; set; } = new();

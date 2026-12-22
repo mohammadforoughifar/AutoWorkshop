@@ -51,14 +51,21 @@
                 <span class="plate">@_selected.PlateNumber</span>
                 <a class="btn-ghost" style="padding:6px 12px" href="/receptions/@_selected.Id">جزئیات پذیرش ←</a>
             </div>
+            <div class="field"><label class="lbl">نام کارشناس QC *</label>
+                <input class="form-control" @bind="_inspector" placeholder="نام کارشناس تأییدکننده" /></div>
+
             @if (_stationOrders.Any(x => x.StationChecklist.Count > 0))
             {
                 <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0 14px">
-                    <b>نتایج چک‌لیست پایان کار ایستگاه‌ها</b>
+                    <b>چک‌لیست‌های مدیر برای تأیید جداگانهٔ هر ایستگاه</b>
+                    <p style="font-size:12px;color:var(--muted)">هر چک‌لیست ایستگاه باید تأیید شود. با رد هرکدام، همان کار به کارتابل همان ایستگاه برمی‌گردد؛ تا تأیید همه، پذیرش قابل تأیید نهایی و تحویل نیست.</p>
                     @foreach (var order in _stationOrders.Where(x => x.StationChecklist.Count > 0))
                     {
                         <div style="border-top:1px solid var(--line);margin-top:7px;padding-top:7px">
                             <b>@order.WorkStationName</b> · @order.TechnicianName
+                            <span class="badge @ChecklistQcCss(order.ChecklistQcStatus)">@ChecklistQcLabel(order.ChecklistQcStatus)</span>
+                            @if (order.ChecklistQcReviewedAt is not null)
+                            { <div style="font-size:11px;color:var(--muted)">بازبین: @order.ChecklistQcReviewedBy · @Labels.ToFa(order.ChecklistQcReviewedAt.Value) · @order.ChecklistQcReviewNote</div> }
                             @foreach (var item in order.StationChecklist.OrderBy(x => x.SortOrder))
                             {
                                 <div style="font-size:12px;margin-top:4px;color:@(item.Result == WorkChecklistResult.Fail ? "#b91c1c" : "var(--text)")">
@@ -75,6 +82,21 @@
                                         }
                                     </div>
                                 }
+                            }
+                            @if (order.Status == WorkOrderStatus.Done && order.ChecklistQcStatus != WorkOrderChecklistQcStatus.Approved)
+                            {
+                                <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:9px">
+                                    <div style="flex:1;min-width:220px">
+                                        <label class="lbl">یادداشت بازبینی / دلیل برگشت</label>
+                                        <input class="form-control" @bind="_stationReviewNotes[order.Id]" placeholder="برای رد، دلیل اصلاح را بنویسید" maxlength="2000" />
+                                    </div>
+                                    <button class="btn-main" disabled="@(string.IsNullOrWhiteSpace(_inspector) || !CanApproveStationChecklist(order) || _reviewingWorkOrderId == order.Id)"
+                                            @onclick="() => ReviewStationChecklistAsync(order, true)">✔ تأیید این ایستگاه</button>
+                                    <button class="btn-danger-soft" disabled="@(string.IsNullOrWhiteSpace(_inspector) || string.IsNullOrWhiteSpace(_stationReviewNotes[order.Id]) || _reviewingWorkOrderId == order.Id)"
+                                            @onclick="() => ReviewStationChecklistAsync(order, false)">↩ رد و بازگشت به همین ایستگاه</button>
+                                </div>
+                                @if (!CanApproveStationChecklist(order))
+                                { <div class="alert-err" style="margin-top:7px">برای تأیید، هیچ بند مردودی نباشد و همهٔ موارد اجباری توسط تکنسین بررسی شده باشند. در غیر این صورت کار را برای اصلاح برگردانید.</div> }
                             }
                             @if (_stationChecklistAudit.TryGetValue(order.Id, out var auditEvents) && auditEvents.Count > 0)
                             {
@@ -94,9 +116,8 @@
                 </div>
             }
 
-            <div class="field"><label class="lbl">نام کارشناس QC *</label>
-                <input class="form-control" @bind="_inspector" placeholder="مثلا: مهندس کریمی" /></div>
-
+            @if (!StationChecklistReviewsPassed)
+            { <div class="alert-err">ابتدا باید کارشناس QC تمام چک‌لیست‌های ایستگاه‌ها را تأیید کند؛ در غیر این صورت پذیرش نهایی یا تحویل مجاز نیست.</div> }
             <label class="lbl">چک‌لیست بازرسی نهایی QC (برای «قبول» همه باید تأیید شوند)</label>
             <div class="checks" style="margin-bottom:14px">
                 @foreach (var item in ChecklistItems)
@@ -109,7 +130,7 @@
                 <textarea class="form-control" rows="3" @bind="_notes" placeholder="نتیجه تست رانندگی، ایرادهای باقی‌مانده و…"></textarea></div>
 
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button class="btn-main" @onclick="() => SubmitAsync(true)">✅ قبول QC → آماده تحویل</button>
+                <button class="btn-main" disabled="@(!StationChecklistReviewsPassed)" @onclick="() => SubmitAsync(true)">✅ قبول QC → آماده تحویل</button>
                 <button class="btn-danger-soft" style="padding:11px 18px" @onclick="() => SubmitAsync(false)">✖ رد QC → برگشت به تعمیر</button>
             </div>
             <p style="color:var(--muted);font-size:12.5px;margin-top:10px">در صورت رد، وضعیت خودرو به «در حال تعمیر» برمی‌گردد و از صفحه جزئیات پذیرش می‌توانید آن را دوباره به ایستگاه ارجاع دهید.</p>
@@ -127,7 +148,11 @@
     private List<QcDto> _history = new();
     private List<WorkOrderDto> _stationOrders = new();
     private Dictionary<int, List<AuditLogDto>> _stationChecklistAudit = new();
+    private Dictionary<int, string> _stationReviewNotes = new();
+    private int? _reviewingWorkOrderId;
     private ReceptionSummaryDto? _selected;
+    private bool StationChecklistReviewsPassed => _stationOrders.Where(x => x.StationChecklist.Count > 0)
+        .All(x => x.Status == WorkOrderStatus.Done && x.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved);
     private readonly Dictionary<string, bool> _checklist = ChecklistItems.ToDictionary(x => x, _ => true);
     private string _inspector = "", _notes = "";
     private string? _error, _msg;
@@ -147,11 +172,48 @@
         {
             _history = await Api.GetQcHistoryAsync(r.Id);
             _stationOrders = await Api.GetWorkOrdersAsync(receptionId: r.Id);
+            _stationReviewNotes = _stationOrders.ToDictionary(x => x.Id, _ => "");
             var auditResults = await Task.WhenAll(_stationOrders.Select(async order =>
                 (order.Id, Events: await Api.GetWorkOrderChecklistHistoryAsync(order.Id))));
             _stationChecklistAudit = auditResults.ToDictionary(x => x.Id, x => x.Events);
         }
         catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static bool CanApproveStationChecklist(WorkOrderDto order)
+        => !order.StationChecklist.Any(x => x.Result == WorkChecklistResult.Fail ||
+            (x.IsRequired && x.Result == WorkChecklistResult.NotChecked));
+
+    private async Task ReviewStationChecklistAsync(WorkOrderDto order, bool approved)
+    {
+        if (string.IsNullOrWhiteSpace(_inspector)) { _error = "نام کارشناس QC را وارد کنید."; return; }
+        if (!approved && string.IsNullOrWhiteSpace(_stationReviewNotes.GetValueOrDefault(order.Id)))
+        { _error = "برای برگشت کار به ایستگاه، دلیل اصلاح الزامی است."; return; }
+        if (approved && !CanApproveStationChecklist(order))
+        { _error = "چک‌لیست مردود یا ناقص است و قابل تأیید نیست."; return; }
+        _reviewingWorkOrderId = order.Id; _error = null; _msg = null;
+        try
+        {
+            var (ok, err, updated) = await Api.ReviewWorkOrderChecklistAsync(order.Id, new ReviewWorkOrderChecklistRequest
+            {
+                Approved = approved, InspectorName = _inspector.Trim(), Notes = _stationReviewNotes.GetValueOrDefault(order.Id)
+            });
+            if (!ok || updated is null) { _error = PrettyErr(err); return; }
+            if (!approved)
+            {
+                _msg = $"کار «{updated.WorkStationName}» برای اصلاح به کارتابل همان ایستگاه برگشت.";
+                _selected = null; _stationOrders = new(); _stationChecklistAudit = new(); _stationReviewNotes = new();
+                await LoadQueueAsync();
+                return;
+            }
+
+            var index = _stationOrders.FindIndex(x => x.Id == updated.Id);
+            if (index >= 0) _stationOrders[index] = updated;
+            _stationChecklistAudit[updated.Id] = await Api.GetWorkOrderChecklistHistoryAsync(updated.Id);
+            _msg = $"چک‌لیست ایستگاه «{updated.WorkStationName}» توسط QC تأیید شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _reviewingWorkOrderId = null; }
     }
 
     private async Task SubmitAsync(bool approved)
@@ -172,6 +234,20 @@
         _selected = null; _notes = ""; _stationOrders = new(); _stationChecklistAudit = new();
         await LoadQueueAsync();
     }
+
+    private static string ChecklistQcLabel(WorkOrderChecklistQcStatus status) => status switch
+    {
+        WorkOrderChecklistQcStatus.Approved => "تأیید QC",
+        WorkOrderChecklistQcStatus.Rejected => "مردود / برگشت",
+        _ => "منتظر تأیید QC"
+    };
+
+    private static string ChecklistQcCss(WorkOrderChecklistQcStatus status) => status switch
+    {
+        WorkOrderChecklistQcStatus.Approved => "badge-green",
+        WorkOrderChecklistQcStatus.Rejected => "badge-red",
+        _ => "badge-amber"
+    };
 
     private static string StationChecklistLabel(WorkChecklistResult result) => result switch
     {
