@@ -1,17 +1,108 @@
 @page "/qc"
-@attribute [Authorize(Roles = "Admin,QcInspector")]
+@attribute [Authorize(Roles = "Admin,Technician,QcInspector")]
 @rendermode InteractiveServer
 @inject WorkshopApiClient Api
+@inject AuthenticationStateProvider AuthenticationStateProvider
 
 <PageTitle>کنترل کیفیت | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>✅ کنترل کیفیت (QC)</h1><p>تا کارشناس QC قبول نکند، خودرو «آماده تحویل» نمی‌شود و فاکتور صادر نمی‌شود. رد QC یعنی برگشت خودرو به چرخه تعمیر.</p></div>
+    <div><h1>✅ کنترل کیفیت (QC)</h1><p>ثبت چک‌لیست پایان کار ایستگاه‌ها و بازرسی نهایی QC در این بخش انجام می‌شود. تا تأییدهای لازم کامل نشوند، خودرو آماده تحویل نمی‌شود.</p></div>
 </div>
 
 @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
 @if (_msg is not null) { <div class="alert-ok">@_msg</div> }
 
+<AuthorizeView Roles="Admin,Technician">
+    <Authorized>
+        <div class="card" style="margin-bottom:16px">
+            <h3>🧰 چک‌لیست پایان کار ایستگاه‌ها</h3>
+            <p style="font-size:12.5px;color:var(--muted)">چک‌لیست‌های تعریف‌شده توسط مدیر فقط در این بخش ثبت می‌شوند. تکنسین نتیجه و شرح موارد را پس از انجام کار ذخیره می‌کند؛ سپس از بخش ایستگاه کاری می‌تواند اتمام کار را تأیید کند.</p>
+            @if (_checklistQueue.Count == 0)
+            { <div class="empty">کار در حال انجامی با چک‌لیست ثبت‌شده برای ایستگاه شما پیدا نشد.</div> }
+            else
+            {
+                <div style="display:grid;grid-template-columns:minmax(240px,.75fr) minmax(0,1.25fr);gap:14px;align-items:start">
+                    <div>
+                        @foreach (var order in _checklistQueue)
+                        {
+                            <button type="button" class="marker-row" style="width:100%;text-align:right;cursor:pointer;@(_editingChecklistOrder?.Id == order.Id ? "border-color:var(--teal);background:#f0fdfa" : "")" @onclick="() => SelectChecklistOrderAsync(order)">
+                                <span style="flex:1"><span class="plate">@order.PlateNumber</span> <b>@order.WorkStationName</b>
+                                    <span style="display:block;color:var(--muted);font-size:12px">@order.ReceptionNumber · @order.VehicleTitle · @(order.TechnicianName ?? "بدون تکنسین")</span></span>
+                                <span class="badge badge-violet">در حال انجام</span>
+                            </button>
+                        }
+                    </div>
+                    @if (_editingChecklistOrder is null)
+                    { <div class="empty">برای ثبت چک‌لیست، یک کار را از فهرست انتخاب کنید.</div> }
+                    else
+                    {
+                        <div>
+                            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+                                <b>@_editingChecklistOrder.WorkStationName · @_editingChecklistOrder.ReceptionNumber</b>
+                                <span class="badge badge-amber">پیش‌نیاز اتمام کار ایستگاه</span>
+                            </div>
+                            <div class="field" style="margin:8px 0"><label class="lbl">نام تکنسین ثبت‌کننده *</label>
+                                <input class="form-control" @bind="_checklistTechnicianName" placeholder="نام تکنسین مسئول این کار" /></div>
+                            @foreach (var item in _qcChecklistItems.OrderBy(x => x.SortOrder))
+                            {
+                                var photoInputId = $"qc-check-photo-{_editingChecklistOrder.Id}-{item.Id}";
+                                <div style="border-top:1px solid var(--line);padding:9px 0">
+                                    <div style="display:grid;grid-template-columns:minmax(170px,1fr) minmax(150px,.7fr);gap:8px;align-items:center">
+                                        <div><b>@item.Title</b><div style="font-size:11px;color:var(--muted)">@item.Section · @(item.IsRequired ? "اجباری" : "اختیاری")</div>
+                                            @if (item.CheckedAt is not null) { <div style="font-size:10px;color:var(--muted)">ثبت @Labels.ToFa(item.CheckedAt.Value) · @item.CheckedBy</div> }</div>
+                                        <select class="form-select" value="@item.Result" @onchange="e => SetQcChecklistResult(item, e)">
+                                            <option value="NotChecked">— بررسی‌نشده</option><option value="Pass">سالم / قبول</option><option value="Fail">مردود / نیازمند پیگیری</option><option value="NotApplicable">قابل‌اعمال نیست</option>
+                                        </select>
+                                    </div>
+                                    <input class="form-control" style="margin-top:7px" @bind="item.Notes" placeholder="شرح؛ برای مورد مردود الزامی است" maxlength="2000" />
+                                    @if (item.Photos.Count > 0)
+                                    {
+                                        <div style="display:flex;gap:7px;flex-wrap:wrap;padding:6px 0">
+                                            @foreach (var photo in item.Photos)
+                                            {
+                                                <a href="@WorkshopApiClient.PhotoSrc(photo)" target="_blank" rel="noopener" title="دیدن عکس مدرک"><img src="@WorkshopApiClient.PhotoSrc(photo)" alt="عکس مدرک برای @item.Title" style="width:72px;height:60px;object-fit:cover;border-radius:8px;border:1px solid var(--line)" /></a>
+                                            }
+                                        </div>
+                                    }
+                                    @if (item.Result == WorkChecklistResult.Fail)
+                                    {
+                                        <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+                                            <label class="btn-ghost" style="padding:6px 10px;cursor:pointer" for="@photoInputId">📷 افزودن عکس مدرک</label>
+                                            <InputFile id="@photoInputId" class="file-hidden" accept="image/jpeg,image/png,image/webp" capture="environment" disabled="@(_uploadingQcChecklistPhotoId == item.Id)" OnChange="e => UploadQcChecklistPhotoAsync(item, e)" />
+                                            <span style="font-size:11px;color:var(--muted)">@item.Photos.Count از ۵ عکس</span>
+                                        </div>
+                                    }
+                                    @if (_qcChecklistPhotoErrorItemId == item.Id && _qcChecklistPhotoError is not null)
+                                    { <div class="alert-err" style="margin-top:6px">@_qcChecklistPhotoError</div> }
+                                </div>
+                            }
+                            @if (_qcChecklistItems.Any(x => x.IsRequired && x.Result == WorkChecklistResult.NotChecked))
+                            { <div class="alert-err">برای اتمام ایستگاه، همهٔ موارد اجباری را بررسی کنید.</div> }
+                            @if (_qcChecklistItems.Any(x => x.Result == WorkChecklistResult.Fail))
+                            { <div class="alert-err">مورد مردود نیازمند شرح اصلاح است و باید پیش از اتمام کار پیگیری شود.</div> }
+                            <button type="button" class="btn-main" disabled="@_savingQcChecklist" @onclick="SaveQcChecklistAsync">💾 ذخیرهٔ چک‌لیست</button>
+                            <a class="btn-ghost" style="margin-inline-start:8px" href="/stations">بازگشت به ایستگاه کاری</a>
+                            @if (_qcChecklistMessage is not null) { <div class="alert-ok" style="margin-top:8px">@_qcChecklistMessage</div> }
+                            @if (_qcChecklistHistory.Count > 0)
+                            {
+                                <details style="margin-top:10px;font-size:11.5px"><summary style="cursor:pointer;color:var(--teal);font-weight:700">🕘 امضا و تاریخچهٔ تغییرات</summary>
+                                    @foreach (var entry in _qcChecklistHistory)
+                                    {
+                                        <div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>@entry.Action</b> · @(entry.FullName ?? entry.Username) · @Labels.ToFa(entry.CreatedAt)<div style="overflow-wrap:anywhere;color:var(--muted)">@entry.Description</div></div>
+                                    }
+                                </details>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </Authorized>
+</AuthorizeView>
+
+<AuthorizeView Roles="Admin,QcInspector">
+    <Authorized>
 <div class="grid" style="grid-template-columns:.9fr 1.1fr;align-items:start">
     <div class="card">
         <h3>🚗 صف کنترل کیفیت (@_queue.Count)</h3>
@@ -137,6 +228,8 @@
         }
     </div>
 </div>
+    </Authorized>
+</AuthorizeView>
 
 @code {
     private static readonly string[] ChecklistItems =
@@ -145,6 +238,14 @@
         "عملکرد چراغ‌ها و تجهیزات ایمنی", "تمیزی داخل و بدنه", "تطابق خدمات با درخواست‌های مشتری"
     };
     private List<ReceptionSummaryDto> _queue = new();
+    private List<WorkOrderDto> _checklistQueue = new();
+    private WorkOrderDto? _editingChecklistOrder;
+    private List<WorkOrderChecklistItemDto> _qcChecklistItems = new();
+    private List<AuditLogDto> _qcChecklistHistory = new();
+    private string _checklistTechnicianName = "";
+    private string? _qcChecklistMessage, _qcChecklistPhotoError;
+    private int? _uploadingQcChecklistPhotoId, _qcChecklistPhotoErrorItemId;
+    private bool _savingQcChecklist;
     private List<QcDto> _history = new();
     private List<WorkOrderDto> _stationOrders = new();
     private Dictionary<int, List<AuditLogDto>> _stationChecklistAudit = new();
@@ -157,7 +258,114 @@
     private string _inspector = "", _notes = "";
     private string? _error, _msg;
 
-    protected override async Task OnInitializedAsync() => await LoadQueueAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        if (user.IsInRole("Admin") || user.IsInRole("QcInspector"))
+            await LoadQueueAsync();
+        if (user.IsInRole("Admin") || user.IsInRole("Technician"))
+            await LoadChecklistQueueAsync();
+    }
+
+    private async Task LoadChecklistQueueAsync()
+    {
+        try
+        {
+            var all = await Api.GetWorkOrdersAsync();
+            _checklistQueue = all.Where(x => x.Status == WorkOrderStatus.InProgress && x.StationChecklist.Count > 0)
+                .OrderBy(x => x.WorkStationName).ThenBy(x => x.ReceptionNumber).ToList();
+            if (_editingChecklistOrder is not null)
+            {
+                var refreshed = _checklistQueue.FirstOrDefault(x => x.Id == _editingChecklistOrder.Id);
+                if (refreshed is null) { _editingChecklistOrder = null; _qcChecklistItems = new(); }
+                else _editingChecklistOrder = refreshed;
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task SelectChecklistOrderAsync(WorkOrderDto order)
+    {
+        _editingChecklistOrder = order;
+        _qcChecklistItems = order.StationChecklist.Select(x => new WorkOrderChecklistItemDto
+        {
+            Id = x.Id, Section = x.Section, Title = x.Title, IsRequired = x.IsRequired, SortOrder = x.SortOrder,
+            Result = x.Result, Notes = x.Notes, CheckedBy = x.CheckedBy, CheckedAt = x.CheckedAt,
+            Photos = x.Photos?.ToList() ?? new()
+        }).ToList();
+        _checklistTechnicianName = order.TechnicianName ?? "";
+        _qcChecklistMessage = null; _qcChecklistPhotoError = null;
+        try { _qcChecklistHistory = await Api.GetWorkOrderChecklistHistoryAsync(order.Id); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void SetQcChecklistResult(WorkOrderChecklistItemDto item, ChangeEventArgs e)
+    {
+        item.Result = Enum.TryParse<WorkChecklistResult>(e.Value?.ToString(), out var result)
+            ? result : WorkChecklistResult.NotChecked;
+        _qcChecklistMessage = null; _qcChecklistPhotoError = null;
+    }
+
+    private async Task SaveQcChecklistAsync() => await SaveQcChecklistCoreAsync();
+
+    private async Task<bool> SaveQcChecklistCoreAsync()
+    {
+        if (_editingChecklistOrder is null) return false;
+        if (string.IsNullOrWhiteSpace(_checklistTechnicianName))
+        { _error = "نام تکنسین مسئول این کار را وارد کنید."; return false; }
+        if (_qcChecklistItems.Any(x => x.Result == WorkChecklistResult.Fail && string.IsNullOrWhiteSpace(x.Notes)))
+        { _error = "برای هر مورد مردود، شرح نتیجه را بنویسید."; return false; }
+
+        _savingQcChecklist = true; _error = null; _qcChecklistMessage = null;
+        try
+        {
+            var (ok, error, updated) = await Api.SaveWorkOrderChecklistAsync(_editingChecklistOrder.Id, new UpdateWorkOrderChecklistRequest
+            {
+                TechnicianId = _editingChecklistOrder.TechnicianId,
+                TechnicianName = _checklistTechnicianName.Trim(),
+                Items = _qcChecklistItems.Select(x => new WorkOrderChecklistItemInput
+                { Id = x.Id, Result = x.Result, Notes = x.Notes }).ToList()
+            });
+            if (!ok || updated is null) { _error = PrettyErr(error); return false; }
+            _editingChecklistOrder = updated;
+            _qcChecklistItems = updated.StationChecklist;
+            _checklistTechnicianName = updated.TechnicianName ?? _checklistTechnicianName;
+            var index = _checklistQueue.FindIndex(x => x.Id == updated.Id);
+            if (index >= 0) _checklistQueue[index] = updated;
+            _qcChecklistHistory = await Api.GetWorkOrderChecklistHistoryAsync(updated.Id);
+            _qcChecklistMessage = "چک‌لیست در بخش QC ذخیره شد. پس از تکمیل موارد اجباری، از ایستگاه کاری اتمام کار را ثبت کنید.";
+            return true;
+        }
+        catch (Exception ex) { _error = ex.Message; return false; }
+        finally { _savingQcChecklist = false; }
+    }
+
+    private async Task UploadQcChecklistPhotoAsync(WorkOrderChecklistItemDto item, InputFileChangeEventArgs e)
+    {
+        _qcChecklistPhotoError = null; _qcChecklistPhotoErrorItemId = item.Id;
+        if (_editingChecklistOrder is null || item.Result != WorkChecklistResult.Fail)
+        { _qcChecklistPhotoError = "ابتدا نتیجهٔ مورد را «مردود» انتخاب کنید."; return; }
+        var workOrderId = _editingChecklistOrder.Id;
+        if (item.Photos.Count >= 5) { _qcChecklistPhotoError = "برای هر مورد حداکثر ۵ عکس می‌توان ثبت کرد."; return; }
+        if (e.File.Size > 10 * 1024 * 1024) { _qcChecklistPhotoError = "حجم عکس باید کمتر از ۱۰ مگابایت باشد."; return; }
+        _uploadingQcChecklistPhotoId = item.Id;
+        try
+        {
+            if (!await SaveQcChecklistCoreAsync()) return;
+            var currentItem = _qcChecklistItems.FirstOrDefault(x => x.Id == item.Id);
+            if (currentItem is null || currentItem.Result != WorkChecklistResult.Fail)
+            { _qcChecklistPhotoError = "مورد مردود برای پیوست عکس پیدا نشد."; return; }
+            var (ok, error, updated) = await Api.UploadWorkOrderChecklistPhotoAsync(workOrderId, currentItem.Id, e.File);
+            if (!ok || updated is null) { _qcChecklistPhotoError = error ?? "بارگذاری عکس ناموفق بود."; return; }
+            _editingChecklistOrder = updated;
+            _qcChecklistItems = updated.StationChecklist;
+            var index = _checklistQueue.FindIndex(x => x.Id == updated.Id);
+            if (index >= 0) _checklistQueue[index] = updated;
+            _qcChecklistMessage = "عکس مدرک به چک‌لیست پیوست شد.";
+        }
+        catch (Exception ex) { _qcChecklistPhotoError = ex.Message; }
+        finally { _uploadingQcChecklistPhotoId = null; }
+    }
 
     private async Task LoadQueueAsync()
     {

@@ -44,11 +44,12 @@
     <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician">
         <NavLink class="navitem" href="shortages"><span>🧾</span> کسری قطعه و خرید</NavLink>
     </AuthorizeView>
-    <AuthorizeView Roles="Admin,QcInspector">
+    <AuthorizeView Roles="Admin,Technician,QcInspector">
         <NavLink class="navitem" href="qc"><span>✅</span> کنترل کیفیت QC</NavLink>
     </AuthorizeView>
     <AuthorizeView Roles="Admin,Receptionist">
-        <NavLink class="navitem" href="invoices"><span>💳</span> فاکتورها و تحویل</NavLink>
+        <NavLink class="navitem" href="delivery"><span>🚗</span> کارتابل تحویل خودرو</NavLink>
+        <NavLink class="navitem" href="invoices"><span>💳</span> فاکتورها</NavLink>
     </AuthorizeView>
     <AuthorizeView Roles="Admin">
         <div class="nav-sep"></div>
