@@ -350,7 +350,7 @@ app.MapGet("/api/receptions/{id:int}", async (int id, WorkshopDbContext db) =>
     return Results.Ok(new ReceptionDetailDto
     {
         Id = s.Id, ReceptionNumber = s.ReceptionNumber, VehicleId = s.VehicleId, PlateNumber = s.PlateNumber,
-        VehicleTitle = s.VehicleTitle, OwnerName = s.OwnerName, EntryAt = s.EntryAt, Status = s.Status,
+        VehicleTitle = s.VehicleTitle, OwnerName = s.OwnerName, EntryAt = s.EntryAt, ExitAt = r.ExitAt, Status = s.Status,
         MileageKm = s.MileageKm, MarkerCount = s.MarkerCount, Type = s.Type,
         RelatedReceptionId = s.RelatedReceptionId, RelatedReceptionNumber = r.RelatedReception?.ReceptionNumber,
         ComebackReason = s.ComebackReason, ComebackDescription = s.ComebackDescription,
@@ -1745,8 +1745,11 @@ app.MapPost("/api/receptions/{id:int}/deliver", async (int id, WorkshopDbContext
         return Results.BadRequest(new { message = "خودرو هنوز «آماده تحویل» نیست." });
     if (await HasPendingStationChecklistQcAsync(db, id))
         return Results.BadRequest(new { message = "تا تأیید QC چک‌لیست همهٔ ایستگاه‌ها، تحویل خودرو ممکن نیست." });
-    if (!await db.Invoices.AnyAsync(i => i.ReceptionId == id))
+    var invoice = await db.Invoices.AsNoTracking().FirstOrDefaultAsync(i => i.ReceptionId == id);
+    if (invoice is null)
         return Results.BadRequest(new { message = "قبل از تحویل باید فاکتور صادر شود." });
+    if (!invoice.IsPaid)
+        return Results.BadRequest(new { message = "تسویهٔ کامل فاکتور پیش‌شرط تحویل خودرو است." });
     reception.Status = ReceptionStatus.Delivered;
     reception.ExitAt = DateTime.UtcNow;
     await db.SaveChangesAsync();

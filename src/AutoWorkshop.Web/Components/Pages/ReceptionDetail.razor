@@ -18,6 +18,7 @@ else
             <span class="badge @Labels.StatusCss(_r.Status)">@Labels.Status(_r.Status)</span>
             <a class="btn-ghost" href="/print/reception/@_r.Id" target="_blank">🖨 برگ پذیرش</a>
             @if (_invoice is not null) { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank">🖨 چاپ فاکتور</a> }
+            @if (_r.Status is ReceptionStatus.ReadyForDelivery or ReceptionStatus.Delivered) { <a class="btn-main" href="/delivery">🚗 کارتابل تحویل</a> }
             @if (_estimate is not null) { <a class="btn-ghost" href="/print/estimate/@_r.Id" target="_blank">🖨 پیش‌فاکتور</a> }
             <a class="btn-ghost" href="/receptions/@_r.Id/dvi">🔍 DVI و بازرسی</a>
             <a class="btn-ghost" href="/vehicles/@_r.VehicleId">پرونده خودرو ←</a>
@@ -276,8 +277,10 @@ else
                     <Authorized Context="invAuth">
                         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
                             @if (!_invoice.IsPaid) { <button class="btn-ghost" @onclick="MarkPaidAsync">💰 ثبت پرداخت</button> }
-                            @if (_r.Status == ReceptionStatus.ReadyForDelivery)
+                            @if (_r.Status == ReceptionStatus.ReadyForDelivery && _invoice.IsPaid)
                             { <button class="btn-main" @onclick="DeliverAsync">🚗 تحویل خودرو به مشتری</button> }
+                            else if (_r.Status == ReceptionStatus.ReadyForDelivery)
+                            { <span class="badge badge-amber">ابتدا تسویهٔ کامل فاکتور لازم است.</span> }
                         </div>
                     </Authorized>
                 </AuthorizeView>

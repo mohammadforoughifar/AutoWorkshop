@@ -205,6 +205,8 @@ public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactor
             new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Received, TechnicianName = "کارشناس آزمون" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
             new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.InProgress, TechnicianName = "کارشناس آزمون" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await _api.PostAsJsonAsync($"/api/workorders/{workOrderId}/services",
+            new AddServiceRequest { ServiceTitle = "تعمیر آزمایشی", LaborCost = 120000, DurationMinutes = 30 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await _api.PutAsJsonAsync($"/api/workorders/{workOrderId}/status",
             new ChangeWorkOrderStatusRequest { Status = WorkOrderStatus.Done })).StatusCode);
 
@@ -285,6 +287,14 @@ public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactor
 
         Assert.Equal(HttpStatusCode.Created, (await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/qc",
             new SubmitQcRequest { InspectorName = "کارشناس QC", Approved = true })).StatusCode);
+        var invoiceResponse = await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/invoice", new CreateInvoiceRequest());
+        Assert.Equal(HttpStatusCode.Created, invoiceResponse.StatusCode);
+        var invoice = await invoiceResponse.Content.ReadFromJsonAsync<InvoiceDto>();
+        Assert.NotNull(invoice);
+        Assert.False(invoice!.IsPaid);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.PostAsync($"/api/receptions/{receptionId}/deliver", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsync($"/api/invoices/{invoice.Id}/payment", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PostAsync($"/api/receptions/{receptionId}/deliver", null)).StatusCode);
         var audit = await _api.GetFromJsonAsync<List<AuditLogDto>>($"/api/workorders/{workOrderId}/checklist/history");
         Assert.Contains(audit!, x => x.Action == "ثبت نتیجهٔ چک‌لیست ایستگاه" && x.Description.Contains("تست عملکرد ترمز پس از تعمیر"));
         Assert.Contains(audit!, x => x.Action == "امضای الکترونیکی چک‌لیست پایان کار" && x.Description.Contains("SHA-256"));

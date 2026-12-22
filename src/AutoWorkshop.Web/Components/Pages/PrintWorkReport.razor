@@ -1,0 +1,91 @@
+@page "/print/work-report/{ReceptionId:int}"
+@attribute [Authorize(Roles = "Admin,Receptionist")]
+@layout PrintLayout
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>گزارش کار @_reception?.ReceptionNumber</PageTitle>
+@if (!_loaded) { <div class="empty">در حال آماده‌سازی گزارش…</div> }
+else if (_reception is null) { <div class="empty">پذیرش یافت نشد.</div> }
+else if (_error is not null) { <div class="alert-err">@_error</div> }
+else
+{
+    <div class="print-page">
+        <div class="print-head">
+            <div><div class="print-logo">🚗 اتوپرو</div><div class="print-sub">گزارش کار انجام‌شده و کنترل کیفیت</div></div>
+            <div class="print-meta">پذیرش: <b>@_reception.ReceptionNumber</b><br />تاریخ گزارش: @Labels.ToFa(DateTime.Now)</div>
+        </div>
+        <table class="print-table">
+            <tr><th>مشتری</th><td>@_reception.OwnerName</td><th>خودرو</th><td>@_reception.VehicleTitle</td></tr>
+            <tr><th>پلاک</th><td>@_reception.PlateNumber</td><th>وضعیت</th><td>@Labels.Status(_reception.Status)</td></tr>
+            <tr><th>ورود</th><td>@Labels.ToFa(_reception.EntryAt)</td><th>خروج</th><td>@(_reception.ExitAt is null ? "—" : Labels.ToFa(_reception.ExitAt.Value))</td></tr>
+        </table>
+
+        <h3 style="margin:18px 0 8px">خدمات و قطعات مصرف‌شده</h3>
+        @foreach (var order in _orders.OrderBy(x => x.WorkStationName))
+        {
+            <div style="border:1px solid #d8e0e8;border-radius:8px;padding:10px;margin:8px 0;break-inside:avoid">
+                <b>@order.WorkStationName</b> · کارشناس: @(order.TechnicianName ?? "—")
+                <span style="float:left">@Labels.WorkOrderStatus(order.Status)</span>
+                @foreach (var service in order.Services)
+                { <div style="padding:5px 0;border-bottom:1px solid #e8edf2">🔧 @service.ServiceTitle@if (!string.IsNullOrWhiteSpace(service.Description)) { <span> — @service.Description</span> }</div> }
+                @foreach (var part in order.PartRequests.Where(x => x.ConsumedQuantity > 0))
+                { <div style="padding:5px 0;border-bottom:1px solid #e8edf2">📦 @part.PartName · تعداد مصرف‌شده: @Labels.FaDigits(part.ConsumedQuantity.ToString("N0"))</div> }
+                @if (!order.Services.Any() && !order.PartRequests.Any(x => x.ConsumedQuantity > 0))
+                { <div style="font-size:12px;color:#667085;padding-top:5px">خدمت یا قطعه‌ای برای این ایستگاه ثبت نشده است.</div> }
+                @if (order.StationChecklist.Count > 0)
+                {
+                    <div style="margin-top:8px"><b>چک‌لیست تأییدشده توسط QC</b> · @order.ChecklistQcReviewedBy · @Labels.ToFa(order.ChecklistQcReviewedAt ?? order.CompletedAt ?? DateTime.UtcNow)
+                        @foreach (var item in order.StationChecklist.Where(x => x.Result != WorkChecklistResult.NotChecked).OrderBy(x => x.SortOrder))
+                        { <div style="font-size:12px;margin-top:3px">✓ @item.Title — @(item.Result == WorkChecklistResult.NotApplicable ? "قابل‌اعمال نبود" : "تأیید شد")</div> }
+                    </div>
+                }
+                @if (order.CompletedAt is not null) { <div style="font-size:11px;color:#667085;margin-top:6px">اتمام کار: @Labels.ToFa(order.CompletedAt.Value)</div> }
+            </div>
+        }
+
+        <h3 style="margin:18px 0 8px">کنترل کیفیت نهایی</h3>
+        @if (_qcHistory.LastOrDefault() is { } qc)
+        {
+            <div class="print-table" style="padding:10px">نتیجه: @Labels.QcResult(qc.Result) · تاریخ: @Labels.ToFa(qc.InspectedAt)</div>
+        }
+        else { <div>نتیجهٔ QC ثبت نشده است.</div> }
+        <div class="sign-row"><div>نمایندهٔ تعمیرگاه<br /><br />________________</div><div>مشتری<br /><br />________________</div></div>
+        <div class="no-print" style="margin-top:22px;display:flex;gap:8px">
+            <button class="btn-main" @onclick="PrintAsync">🖨 چاپ / ذخیره PDF</button>
+            <a class="btn-ghost" href="/delivery">بازگشت به کارتابل تحویل</a>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int ReceptionId { get; set; }
+    private ReceptionDetailDto? _reception;
+    private List<WorkOrderDto> _orders = new();
+    private List<QcDto> _qcHistory = new();
+    private bool _loaded;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            _reception = await Api.GetReceptionAsync(ReceptionId);
+            if (_reception is not null)
+            {
+                var ordersTask = Api.GetWorkOrdersAsync(receptionId: ReceptionId);
+                var qcTask = Api.GetQcHistoryAsync(ReceptionId);
+                await Task.WhenAll(ordersTask, qcTask);
+                _orders = await ordersTask; _qcHistory = await qcTask;
+                if (_reception.Status is not (ReceptionStatus.ReadyForDelivery or ReceptionStatus.Delivered))
+                    _error = "گزارش مشتری پس از تأیید نهایی QC قابل چاپ است.";
+                else if (_orders.Any(x => x.StationChecklist.Count > 0 && x.ChecklistQcStatus != WorkOrderChecklistQcStatus.Approved))
+                    _error = "چک‌لیست تمام ایستگاه‌ها هنوز توسط QC تأیید نشده است.";
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loaded = true; }
+    }
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
+}

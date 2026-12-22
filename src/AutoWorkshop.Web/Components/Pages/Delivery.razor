@@ -1,0 +1,251 @@
+@page "/delivery"
+@attribute [Authorize(Roles = "Admin,Receptionist")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>کارتابل تحویل خودرو | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>🚗 کارتابل تحویل خودرو</h1>
+        <p>فاکتور، گزارش کار انجام‌شده، تأیید QC و تسویه را یک‌جا بررسی کنید. تحویل فقط بعد از تأیید همهٔ چک‌لیست‌ها و پرداخت کامل فاکتور ممکن است.</p>
+    </div>
+</div>
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+@if (_shareMessage is not null) { <div class="alert-ok">@_shareMessage</div> }
+
+<div class="grid" style="grid-template-columns:.9fr 1.1fr;align-items:start">
+    <section class="card">
+        <h3>⏳ آمادهٔ تحویل (@_ready.Count)</h3>
+        @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
+        else if (_ready.Count == 0) { <div class="empty">خودرویی در صف تحویل نیست.</div> }
+        @foreach (var r in _ready)
+        {
+            var inv = InvoiceFor(r.Id);
+            <button type="button" class="marker-row" style="width:100%;text-align:right;cursor:pointer;@(_selected?.Id == r.Id ? "border-color:var(--teal);background:#f0fdfa" : "")" @onclick="() => SelectAsync(r)">
+                <span style="flex:1">
+                    <span class="plate">@r.PlateNumber</span> <b>@r.VehicleTitle</b>
+                    <span style="display:block;color:var(--muted);font-size:12px">@r.ReceptionNumber · @r.OwnerName</span>
+                </span>
+                @if (inv is null) { <span class="badge badge-red">بدون فاکتور</span> }
+                else if (inv.IsPaid) { <span class="badge badge-green">تسویه‌شده</span> }
+                else { <span class="badge badge-amber">پرداخت‌نشده · @Labels.Money(inv.GrandTotal)</span> }
+            </button>
+        }
+
+        <h3 style="margin-top:24px">✅ تحویل‌شده‌های اخیر (@_delivered.Count)</h3>
+        @foreach (var r in _delivered.Take(30))
+        {
+            <button type="button" class="marker-row" style="width:100%;text-align:right;cursor:pointer" @onclick="() => SelectAsync(r)">
+                <span style="flex:1"><span class="plate">@r.PlateNumber</span> @r.VehicleTitle
+                    <span style="display:block;color:var(--muted);font-size:12px">@r.ReceptionNumber · @r.OwnerName</span></span>
+                <span class="badge badge-green">تحویل‌شده</span>
+            </button>
+        }
+    </section>
+
+    <section class="card">
+        @if (_selected is null)
+        {
+            <h3>📋 فاکتور و گزارش کار</h3>
+            <div class="empty">از صف، خودرویی را انتخاب کنید تا فاکتور و خلاصهٔ خدمات و تأییدهای آن نمایش داده شود.</div>
+        }
+        else
+        {
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <div><h3 style="margin:0">@_selected.VehicleTitle</h3><span class="plate">@_selected.PlateNumber</span> · @_selected.ReceptionNumber · @_selected.OwnerName</div>
+                <span class="badge @Labels.StatusCss(_selected.Status)">@Labels.Status(_selected.Status)</span>
+            </div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+                @if (_invoice is not null)
+                { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank">🧾 چاپ فاکتور</a> }
+                @if (_selected.Status is ReceptionStatus.ReadyForDelivery or ReceptionStatus.Delivered)
+                {
+                    <a class="btn-ghost" href="/print/work-report/@_selected.Id" target="_blank">🖨 گزارش کار</a>
+                    <button class="btn-ghost" @onclick="ShareReportAsync">🔗 کپی پیوند گزارش مشتری</button>
+                }
+            </div>
+
+            <h4>🛠️ گزارش کار انجام‌شده</h4>
+            @if (_orders.Count == 0) { <div class="empty">کار ایستگاهی ثبت نشده است.</div> }
+            @foreach (var order in _orders.OrderBy(x => x.WorkStationName))
+            {
+                <div class="marker-row"><div style="flex:1">
+                    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                        <b>🔧 @order.WorkStationName · @order.TechnicianName</b>
+                        <span class="badge @Labels.WorkOrderCss(order.Status)">@Labels.WorkOrderStatus(order.Status)</span>
+                    </div>
+                    @if (order.StationChecklist.Count > 0)
+                    {
+                        <div style="font-size:12px;margin:5px 0">تأیید چک‌لیست QC: <b>@(order.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved ? "✅ تأییدشده" : "⏳ در انتظار")</b>
+                            @if (order.ChecklistQcReviewedAt is not null) { <span> · @order.ChecklistQcReviewedBy · @Labels.ToFa(order.ChecklistQcReviewedAt.Value)</span> }
+                        </div>
+                    }
+                    @foreach (var service in order.Services)
+                    { <div class="service-line"><span>@service.ServiceTitle@if (!string.IsNullOrWhiteSpace(service.Description)) { <span> — @service.Description</span> }</span><span>@Labels.Money(service.LaborCost)</span></div> }
+                    @foreach (var part in order.PartRequests.Where(x => x.ConsumedQuantity > 0))
+                    { <div class="service-line"><span>قطعهٔ مصرف‌شده: @part.PartName</span><span>× @part.ConsumedQuantity</span></div> }
+                    @if (order.CompletedAt is not null) { <div style="font-size:11px;color:var(--muted)">اتمام: @Labels.ToFa(order.CompletedAt.Value)</div> }
+                </div></div>
+            }
+            @if (_qcHistory.LastOrDefault() is { } lastQc)
+            { <div class="alert-ok">کنترل کیفیت نهایی: @Labels.QcResult(lastQc.Result) · @lastQc.InspectorName · @Labels.ToFa(lastQc.InspectedAt)</div> }
+
+            <h4 style="margin-top:18px">🧾 فاکتور</h4>
+            @if (_invoice is null && _selected.Status == ReceptionStatus.ReadyForDelivery)
+            {
+                <div class="grid grid-2">
+                    <div class="field"><label class="lbl">تخفیف (تومان)</label><input class="form-control" type="number" min="0" @bind="_discount" /></div>
+                    <div class="field"><label class="lbl">مالیات (%)</label><input class="form-control" type="number" min="0" max="100" @bind="_taxPercent" /></div>
+                </div>
+                <button class="btn-main" disabled="@_working" @onclick="GenerateInvoiceAsync">＋ صدور فاکتور از خدمات و قطعات مصرف‌شده</button>
+            }
+            else if (_invoice is null) { <div class="empty">فاکتور پس از تأیید QC و آماده‌تحویل‌شدن خودرو صادر می‌شود.</div> }
+            else
+            {
+                <div class="marker-row"><div style="flex:1">
+                    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>@_invoice.InvoiceNumber · @Labels.ToFa(_invoice.IssuedAt)</b>
+                        <span class="badge @(_invoice.IsPaid ? "badge-green" : "badge-amber")">@(_invoice.IsPaid ? "تسویه‌شده" : "پرداخت‌نشده")</span></div>
+                    <div style="overflow-x:auto"><table class="table-w"><thead><tr><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th></tr></thead><tbody>
+                        @foreach (var line in _invoice.Lines)
+                        { <tr><td>@Labels.LineType(line.LineType) · @line.Title</td><td>@line.Quantity</td><td>@Labels.Money(line.UnitPrice)</td><td>@Labels.Money(line.LineTotal)</td></tr> }
+                    </tbody></table></div>
+                    <div style="text-align:left;line-height:2;margin-top:8px">جمع: @Labels.Money(_invoice.SubTotal)<br />تخفیف: − @Labels.Money(_invoice.Discount)<br />مالیات: @Labels.Money(_invoice.TaxAmount)<br /><b style="font-size:17px">قابل پرداخت: @Labels.Money(_invoice.GrandTotal)</b></div>
+                </div></div>
+                @if (!_invoice.IsPaid && _selected.Status == ReceptionStatus.ReadyForDelivery)
+                { <button class="btn-ghost" disabled="@_working" @onclick="MarkPaidAsync">💰 ثبت تسویهٔ کامل</button> }
+                @if (_invoice.IsPaid && _selected.Status == ReceptionStatus.ReadyForDelivery)
+                { <button class="btn-main" disabled="@_working" @onclick="DeliverAsync">🚗 تأیید تحویل خودرو</button> }
+                @if (_selected.Status == ReceptionStatus.Delivered)
+                { <div class="alert-ok">خودرو تحویل شده است. گزارش و فاکتور همچنان قابل مشاهده و چاپ‌اند.</div> }
+            }
+        }
+    </section>
+</div>
+
+@code {
+    private List<ReceptionSummaryDto> _ready = new();
+    private List<ReceptionSummaryDto> _delivered = new();
+    private List<InvoiceDto> _invoices = new();
+    private List<WorkOrderDto> _orders = new();
+    private List<QcDto> _qcHistory = new();
+    private ReceptionDetailDto? _selected;
+    private InvoiceDto? _invoice;
+    private bool _loading = true, _working;
+    private decimal _discount;
+    private decimal _taxPercent = 9;
+    private string? _error, _message, _shareMessage;
+
+    private InvoiceDto? InvoiceFor(int receptionId) => _invoices.FirstOrDefault(x => x.ReceptionId == receptionId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadQueueAsync();
+        if (_ready.Count > 0) await SelectAsync(_ready[0]);
+    }
+
+    private async Task LoadQueueAsync()
+    {
+        _loading = true;
+        try
+        {
+            var readyTask = Api.GetReceptionsAsync(status: ReceptionStatus.ReadyForDelivery);
+            var deliveredTask = Api.GetReceptionsAsync(status: ReceptionStatus.Delivered);
+            var invoicesTask = Api.GetInvoicesAsync();
+            await Task.WhenAll(readyTask, deliveredTask, invoicesTask);
+            _ready = await readyTask; _delivered = await deliveredTask; _invoices = await invoicesTask;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task SelectAsync(ReceptionSummaryDto r)
+    {
+        _error = null; _message = null;
+        try
+        {
+            _selected = await Api.GetReceptionAsync(r.Id);
+            if (_selected is null) { _error = "پذیرش پیدا نشد."; return; }
+            var ordersTask = Api.GetWorkOrdersAsync(receptionId: r.Id);
+            var invoiceTask = Api.GetReceptionInvoiceAsync(r.Id);
+            var qcTask = Api.GetQcHistoryAsync(r.Id);
+            await Task.WhenAll(ordersTask, invoiceTask, qcTask);
+            _orders = await ordersTask; _invoice = await invoiceTask; _qcHistory = await qcTask;
+            _discount = _invoice?.Discount ?? 0; _taxPercent = _invoice?.TaxPercent ?? 9;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ShareReportAsync()
+    {
+        if (_selected is null) return;
+        try
+        {
+            var url = new Uri(new Uri(new Uri(Navigation.BaseUri), "portal"), $"?report={_selected.Id}").ToString();
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", url);
+            _shareMessage = "پیوند Portal امن کپی شد؛ برای مشاهده، ورود با کد یک‌بارمصرف لازم است.";
+        }
+        catch { _shareMessage = "کپی پیوند ناموفق بود. گزارش را با دکمهٔ «گزارش کار» باز کرده و نشانی صفحه را کپی کنید."; }
+    }
+
+    private async Task GenerateInvoiceAsync()
+    {
+        if (_selected is null) return;
+        _working = true; _error = null;
+        try
+        {
+            var (ok, error, invoice) = await Api.GenerateInvoiceAsync(_selected.Id,
+                new CreateInvoiceRequest { Discount = _discount, TaxPercent = _taxPercent });
+            if (!ok || invoice is null) { _error = PrettyErr(error); return; }
+            _invoice = invoice; _invoices.Insert(0, invoice); _message = "فاکتور صادر شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _working = false; }
+    }
+
+    private async Task MarkPaidAsync()
+    {
+        if (_invoice is null) return;
+        _working = true; _error = null;
+        try
+        {
+            var (ok, error) = await Api.MarkInvoicePaidAsync(_invoice.Id);
+            if (!ok) { _error = PrettyErr(error); return; }
+            _invoice = await Api.GetReceptionInvoiceAsync(_invoice.ReceptionId);
+            var index = _invoices.FindIndex(x => x.Id == _invoice?.Id);
+            if (index >= 0 && _invoice is not null) _invoices[index] = _invoice;
+            _message = "تسویهٔ کامل ثبت شد؛ حالا می‌توانید تحویل خودرو را نهایی کنید.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _working = false; }
+    }
+
+    private async Task DeliverAsync()
+    {
+        if (_selected is null || _invoice is null || !_invoice.IsPaid) return;
+        _working = true; _error = null;
+        try
+        {
+            var (ok, error) = await Api.DeliverAsync(_selected.Id);
+            if (!ok) { _error = PrettyErr(error); return; }
+            var deliveredReceptionId = _selected.Id;
+            await LoadQueueAsync();
+            await SelectAsync(new ReceptionSummaryDto { Id = deliveredReceptionId });
+            _message = "تحویل خودرو با موفقیت ثبت شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _working = false; }
+    }
+
+    private static string PrettyErr(string? err)
+    {
+        if (string.IsNullOrWhiteSpace(err)) return "عملیات ناموفق بود.";
+        try { using var doc = System.Text.Json.JsonDocument.Parse(err); if (doc.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? err; }
+        catch { }
+        return err;
+    }
+}

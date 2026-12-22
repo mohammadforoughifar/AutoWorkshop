@@ -292,6 +292,7 @@ public static class CustomerPortalEndpoints
             .Include(r => r.WorkOrders).ThenInclude(w => w.WorkStation)
             .Include(r => r.WorkOrders).ThenInclude(w => w.Technician)
             .Include(r => r.WorkOrders).ThenInclude(w => w.Services)
+            .Include(r => r.WorkOrders).ThenInclude(w => w.PartRequests).ThenInclude(pr => pr.Part)
             .Where(r => ownedIds.Contains(r.VehicleId) || r.ReceivedByCustomerId == customerId)
             .OrderByDescending(r => r.EntryAt).ToListAsync();
         var receptionIds = receptions.Select(r => r.Id).Distinct().ToList();
@@ -384,6 +385,30 @@ public static class CustomerPortalEndpoints
         MaskedMobile = MaskForResponse(s.Customer?.Mobile ?? ""), ExpiresAt = s.ExpiresAt
     };
 
+    private static PortalWorkOrderDto ToPortalWorkOrderDto(WorkOrder workOrder)
+    {
+        var checklist = ReadWorkOrderChecklist(workOrder.StationChecklistJson);
+        return new PortalWorkOrderDto
+        {
+            Id = workOrder.Id, WorkStationName = workOrder.WorkStation?.Name ?? "",
+            TechnicianName = workOrder.TechnicianName ?? workOrder.Technician?.FullName,
+            Status = workOrder.Status, ChecklistQcStatus = workOrder.ChecklistQcStatus,
+            HasStationChecklist = checklist.Count > 0, ChecklistQcReviewedAt = workOrder.ChecklistQcReviewedAt,
+            ReceivedAt = workOrder.ReceivedAt, StartedAt = workOrder.StartedAt, CompletedAt = workOrder.CompletedAt,
+            Services = (workOrder.Services ?? new()).OrderBy(s => s.PerformedAt).Select(s => new PortalServiceDto
+            {
+                ServiceTitle = s.ServiceTitle, Description = s.Description,
+                DurationMinutes = s.DurationMinutes, PerformedAt = s.PerformedAt
+            }).ToList(),
+            ConsumedParts = (workOrder.PartRequests ?? new()).Where(pr => pr.ConsumedQuantity > 0)
+                .Select(pr => new PortalConsumedPartDto { PartName = pr.Part?.Name ?? "قطعه", Quantity = pr.ConsumedQuantity }).ToList(),
+            ApprovedChecklist = workOrder.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved
+                ? checklist.Where(item => item.Result is WorkChecklistResult.Pass or WorkChecklistResult.NotApplicable)
+                    .Select(item => new PortalChecklistItemDto { Title = item.Title, Result = item.Result }).ToList()
+                : new()
+        };
+    }
+
     private static PortalReceptionDto ToReceptionDto(Reception r) => new()
     {
         Id = r.Id, VehicleId = r.VehicleId, ReceptionNumber = r.ReceptionNumber,
@@ -391,16 +416,8 @@ public static class CustomerPortalEndpoints
         VehicleTitle = r.Vehicle is null ? "" : $"{r.Vehicle.Brand} {r.Vehicle.Model}".Trim(),
         EntryAt = r.EntryAt, ExitAt = r.ExitAt, Status = r.Status, MileageKm = r.MileageKm,
         CustomerDescription = r.CustomerDescription, AccompanyingItems = ParseAccompanyingItems(r.AccompanyingItems),
-        WorkOrders = (r.WorkOrders ?? new()).OrderBy(w => w.Id).Select(w => new PortalWorkOrderDto
-        {
-            Id = w.Id, WorkStationName = w.WorkStation?.Name ?? "", TechnicianName = w.TechnicianName ?? w.Technician?.FullName,
-            Status = w.Status, ReceivedAt = w.ReceivedAt, StartedAt = w.StartedAt, CompletedAt = w.CompletedAt,
-            Services = (w.Services ?? new()).OrderBy(s => s.PerformedAt).Select(s => new PortalServiceDto
-            {
-                ServiceTitle = s.ServiceTitle, Description = s.Description,
-                DurationMinutes = s.DurationMinutes, PerformedAt = s.PerformedAt
-            }).ToList()
-        }).ToList(),
+        WorkOrders = (r.WorkOrders ?? new()).OrderBy(w => w.Id).Select(ToPortalWorkOrderDto).ToList(),
+
         DamageMarkers = (r.DamageMarkers ?? new()).Select(m => new PortalDamageDto
         {
             BodyPart = m.BodyPart, DamageType = m.DamageType, Severity = m.Severity, Description = m.Description
@@ -533,6 +550,12 @@ public static class CustomerPortalEndpoints
     private static string SafeSmsError(Exception ex) => ex is InvalidOperationException
         ? ex.Message[..Math.Min(450, ex.Message.Length)]
         : "ارتباط با درگاه پیامک برقرار نشد (" + ex.GetType().Name + ").";
+
+    private static List<WorkOrderChecklistItemDto> ReadWorkOrderChecklist(string? json)
+    {
+        try { return JsonSerializer.Deserialize<List<WorkOrderChecklistItemDto>>(json ?? "[]") ?? new(); }
+        catch (JsonException) { return new(); }
+    }
 
     private static List<string> ParseAccompanyingItems(string? json)
     {

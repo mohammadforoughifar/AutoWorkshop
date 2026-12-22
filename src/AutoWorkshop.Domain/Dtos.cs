@@ -128,6 +128,7 @@ public class ReceptionSummaryDto
 
 public class ReceptionDetailDto : ReceptionSummaryDto
 {
+    public DateTime? ExitAt { get; set; }
     public string? Vin { get; set; }
     public string? Color { get; set; }
     public string OwnerMobile { get; set; } = "";

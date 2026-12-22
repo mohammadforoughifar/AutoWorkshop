@@ -70,10 +70,28 @@ public class PortalWorkOrderDto
     public string WorkStationName { get; set; } = "";
     public string? TechnicianName { get; set; }
     public WorkOrderStatus Status { get; set; }
+    public WorkOrderChecklistQcStatus ChecklistQcStatus { get; set; }
+    public bool HasStationChecklist { get; set; }
+    public DateTime? ChecklistQcReviewedAt { get; set; }
     public DateTime? ReceivedAt { get; set; }
     public DateTime? StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public List<PortalServiceDto> Services { get; set; } = new();
+    public List<PortalConsumedPartDto> ConsumedParts { get; set; } = new();
+    public List<PortalChecklistItemDto> ApprovedChecklist { get; set; } = new();
+}
+
+public class PortalConsumedPartDto
+{
+    public string PartName { get; set; } = "";
+    public int Quantity { get; set; }
+}
+
+/// <summary>فقط نام و نتیجهٔ نهاییِ موارد قابل نمایش به مشتری؛ یادداشت داخلی/مردودی‌های قبلی منتشر نمی‌شود.</summary>
+public class PortalChecklistItemDto
+{
+    public string Title { get; set; } = "";
+    public WorkChecklistResult Result { get; set; }
 }
 
 public class PortalDamageDto
