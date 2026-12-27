@@ -165,7 +165,12 @@ public static class InventoryDocumentService
                 return "ارزش افتتاحیهٔ یک یا چند مانده هنوز تأیید نشده است؛ ابتدا ارزش هر ماندهٔ قدیمی را ثبت و بازبینی کنید.";
             var type = document.DocumentType!;
             var headerError = await ValidateHeaderAsync(db, type, document.SourceWarehouseId, document.DestinationWarehouseId,
-                document.Lines.Select(l => new InventoryDocumentLineInput { PartId = l.PartId, PartRequestId = l.PartRequestId, Quantity = l.Quantity, UnitCost = l.UnitCost, SalePriceSnapshot = l.SalePriceSnapshot }).ToList());
+                document.Lines.Select(l => new InventoryDocumentLineInput
+                {
+                    PartId = l.PartId, PartRequestId = l.PartRequestId, Quantity = l.Quantity, UnitCost = l.UnitCost,
+                    SalePriceSnapshot = l.SalePriceSnapshot, BatchNumber = l.BatchNumber,
+                    SerialNumber = l.SerialNumber, ExpiryDate = l.ExpiryDate, Note = l.Note
+                }).ToList());
             if (headerError is not null) return headerError;
 
             var parts = await db.Parts.Where(p => document.Lines.Select(l => l.PartId).Contains(p.Id)).ToDictionaryAsync(p => p.Id);
