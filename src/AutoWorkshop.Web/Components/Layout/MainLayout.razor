@@ -1,25 +1,30 @@
 @inherits LayoutComponentBase
 
 <div class="shell">
-    <aside class="sidebar">
+    <button type="button" class="sidebar-backdrop" aria-label="بستن منو" onclick="window.autoWorkshopMenu.close()"></button>
+    <aside class="sidebar" id="main-menu" aria-label="منوی اصلی">
         <div class="brand">
             <div class="brand-logo">🚗</div>
-            <div>
+            <div class="brand-text-wrap">
                 <div class="brand-name">اتو‌پرو</div>
                 <div class="brand-sub">مدیریت هوشمند تعمیرگاه</div>
             </div>
+            <button type="button" class="sidebar-close" title="بستن منو" aria-label="بستن منو" onclick="window.autoWorkshopMenu.close()">×</button>
         </div>
         <NavMenu />
         <div class="sidebar-foot">
-            <div class="phase-chip">فاز ۲ · گام ۳: ثبت رویدادها</div>
-            <small>نسخه آزمایشی توسعه</small>
+            <div class="phase-chip">سامانهٔ AutoPro</div>
+            <small>نسخهٔ توسعه</small>
         </div>
     </aside>
     <div class="main">
         <header class="topbar">
+            <button type="button" class="menu-toggle" aria-controls="main-menu" aria-expanded="false" aria-label="باز/بسته کردن منوی اصلی" title="منوی اصلی" onclick="window.autoWorkshopMenu.toggle()">
+                <span aria-hidden="true">☰</span>
+            </button>
             <div class="topbar-title">سامانه یکپارچه پذیرش، تعمیر و تحویل خودرو</div>
             <NotificationBell />
-            <a class="btn-primary-soft" href="/receptions/new">＋ پذیرش جدید</a>
+            <a class="btn-primary-soft topbar-reception" href="/receptions/new">＋ پذیرش جدید</a>
         </header>
         <main class="content">@Body</main>
     </div>

@@ -112,9 +112,17 @@ public class JobViewTests(TestFactory factory) : IClassFixture<TestFactory>
         var requestId = (await requestResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
         Assert.Equal(HttpStatusCode.OK, (await _api.PutAsJsonAsync($"/api/partrequests/{requestId}/decision",
             new WarehouseDecisionRequest { Approve = true })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsync($"/api/partrequests/{requestId}/deliver", null)).StatusCode);
+        var delivered = await _api.PutAsync($"/api/partrequests/{requestId}/deliver", null);
+        Assert.True(delivered.StatusCode == HttpStatusCode.OK, await delivered.Content.ReadAsStringAsync());
+        var inventoryDocs = await _api.GetFromJsonAsync<List<InventoryDocumentDto>>("/api/inventory/documents?status=Posted");
+        Assert.Contains(inventoryDocs!.SelectMany(d => d.Lines), line => line.PartRequestId == requestId && line.Quantity > 0);
         Assert.Equal(HttpStatusCode.OK, (await _api.PostAsJsonAsync($"/api/partrequests/{requestId}/consume",
             new QuantityRequest { Quantity = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _api.PostAsJsonAsync($"/api/partrequests/{requestId}/return",
+            new QuantityRequest { Quantity = 1 })).StatusCode);
+        inventoryDocs = await _api.GetFromJsonAsync<List<InventoryDocumentDto>>("/api/inventory/documents?status=Posted");
+        Assert.Contains(inventoryDocs!.Where(d => d.Kind == InventoryDocumentKind.Return).SelectMany(d => d.Lines),
+            line => line.PartRequestId == requestId && line.Quantity == 1);
 
         var estimateResponse = await _api.PostAsJsonAsync($"/api/receptions/{receptionId}/estimate", new SaveEstimateRequest
         {

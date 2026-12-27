@@ -1,0 +1,107 @@
+@page "/inv/attributes"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@using AutoWorkshop.Domain.TotallInventory
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>ویژگی‌های کالا | انبار توتال</PageTitle>
+<TotallInventoryShell>
+<div class="page-head">
+    <div><h1>ویژگی‌های کالا</h1><p>تعریف ویژگی‌های نوع‌دار، گزینه‌های مجاز و گروه مرتبط؛ مقادیر کالا در فرم کالا ثبت می‌شوند.</p></div>
+    <button class="btn-ghost" @onclick="New">＋ ویژگی تازه</button>
+</div>
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+    <section class="card">
+        <h3>تعریف‌های ویژگی (@_items.Count)</h3>
+        <div style="display:flex;gap:8px;margin:10px 0"><input class="form-control" placeholder="جستجوی ویژگی…" @bind="_search" @bind:event="oninput" /><label style="white-space:nowrap"><input type="checkbox" @bind="_activeOnly" @bind:after="LoadAsync" /> فقط فعال</label></div>
+        @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
+        else if (Visible.Count == 0) { <div class="empty">ویژگی‌ای برای نمایش نیست.</div> }
+        else
+        {
+            <div style="overflow:auto"><table class="table-w"><thead><tr><th>نام</th><th>نوع</th><th>گروه</th><th>استفاده</th><th>وضعیت</th><th></th></tr></thead><tbody>
+            @foreach (var a in Visible)
+            {
+                <tr @key="a.Id"><td><b>@a.Name</b><small style="display:block;color:var(--muted)">@a.Code</small></td><td>@TypeName(a.ValueType) @a.Unit</td><td>@(a.CategoryName ?? "عمومی")</td><td>@a.UsageCount</td><td>@(a.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(a)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(a)">حذف</button></td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+<TotallModal Open="@_modalOpen" Title="تعریف ویژگی کالا" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
+    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    <div class="grid grid-2">
+            <label>نام *<input class="form-control" maxlength="120" @bind="_form.Name" /></label>
+            <label>کد<input class="form-control" maxlength="50" @bind="_form.Code" /></label>
+            <label>نوع مقدار<select class="form-select" @bind="_form.ValueType"><option value="Text">متنی</option><option value="Number">عددی</option><option value="Boolean">بله/خیر</option><option value="Date">تاریخ</option><option value="List">فهرستی</option></select></label>
+            <label>واحد<input class="form-control" maxlength="50" @bind="_form.Unit" placeholder="مثلاً میلی‌متر" /></label>
+            <label>گروه مرتبط<select class="form-select" @bind="_categoryId"><option value="0">عمومی؛ همه گروه‌ها</option>@foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }</select></label>
+            <label>ترتیب نمایش<input class="form-control" type="number" @bind="_form.SortOrder" /></label>
+        </div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsRequired" /> اجباری</label><label><input type="checkbox" @bind="_form.ShowInList" /> نمایش در فهرست</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
+        <label>شرح<textarea class="form-control" rows="2" maxlength="2000" @bind="_form.Description"></textarea></label>
+        @if (_form.ValueType == AttributeValueType.List)
+        {
+            <div style="margin-top:14px"><div style="display:flex;justify-content:space-between"><b>گزینه‌های مجاز *</b><button class="btn-ghost" @onclick="AddOption">＋ گزینه</button></div>
+            @foreach (var o in _form.Options) { <div @key="o" style="display:flex;gap:8px;margin-top:7px"><input class="form-control" maxlength="150" @bind="o.Title" placeholder="عنوان گزینه" /><button class="btn-ghost" @onclick="() => _form.Options.Remove(o)">حذف</button></div> }
+            </div>
+        }
+        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره ویژگی")</button><button class="btn-ghost" @onclick="New">پاک‌کردن فرم</button></div>
+</TotallModal>
+</TotallInventoryShell>
+
+@code {
+    private List<ProductAttributeDto> _items = new();
+    private List<ProductCategoryDto> _categories = new();
+    private ProductAttributeInput _form = new();
+    private int _categoryId;
+    private bool _loading = true, _saving, _activeOnly, _modalOpen;
+    private string _search = "";
+    private string? _error, _message;
+    private List<ProductAttributeDto> Visible => _items.Where(a => string.IsNullOrWhiteSpace(_search)
+        || a.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (a.Code?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _categories = await Api.GetTotallCategoriesAsync(); await LoadAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+    private async Task LoadAsync() { _items = await Api.GetTotallAttributesAsync(_activeOnly); }
+    private void CloseModal() => _modalOpen = false;
+    private void New() { _form = new ProductAttributeInput(); _categoryId = 0; _error = _message = null; _modalOpen = true; }
+    private void Edit(ProductAttributeDto a)
+    {
+        _form = new ProductAttributeInput { Id = a.Id, Name = a.Name, Code = a.Code, ValueType = a.ValueType,
+            Unit = a.Unit, CategoryId = a.CategoryId, IsRequired = a.IsRequired, ShowInList = a.ShowInList,
+            SortOrder = a.SortOrder, IsActive = a.IsActive, Description = a.Description,
+            Options = a.Options.Select(o => new ProductAttributeOptionInput { Id = o.Id, Title = o.Title, SortOrder = o.SortOrder }).ToList() };
+        _categoryId = a.CategoryId ?? 0; _error = _message = null; _modalOpen = true;
+    }
+    private void AddOption() => _form.Options.Add(new ProductAttributeOptionInput());
+    private async Task SaveAsync()
+    {
+        _error = _message = null; _form.CategoryId = _categoryId > 0 ? _categoryId : null;
+        _form.Options = _form.Options.Where(o => !string.IsNullOrWhiteSpace(o.Title)).ToList();
+        _saving = true;
+        try
+        {
+            var (ok, error, saved) = await Api.SaveTotallAttributeAsync(_form);
+            if (!ok) { _error = error; return; }
+            _message = $"ویژگی «{saved?.Name ?? _form.Name}» ذخیره شد."; _modalOpen = false;
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+    private async Task DeleteAsync(ProductAttributeDto a)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"ویژگی «{a.Name}» و مقادیر ثبت‌شدهٔ آن حذف شود؟")) return;
+        var (ok, error) = await Api.DeleteTotallAttributeAsync(a.Id);
+        if (!ok) { _error = error; return; }
+        _message = "ویژگی و مقادیر آن حذف شدند."; if (_form.Id == a.Id) { _form = new ProductAttributeInput(); _categoryId = 0; } _modalOpen = false; await LoadAsync();
+    }
+    private static string TypeName(AttributeValueType t) => t switch { AttributeValueType.Text => "متنی", AttributeValueType.Number => "عددی", AttributeValueType.Boolean => "بله/خیر", AttributeValueType.Date => "تاریخ", AttributeValueType.List => "فهرستی", _ => "نامشخص" };
+}

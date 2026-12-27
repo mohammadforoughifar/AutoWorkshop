@@ -1,0 +1,57 @@
+@page "/inv/doc-types"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@using Totall = AutoWorkshop.Domain.TotallInventory
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>انواع سند | انبار توتال</PageTitle>
+<TotallInventoryShell>
+<div class="page-head"><div><h1>انواع سند انبار</h1><p>تعریف رسید، حواله و انتقال؛ کدها و تنظیمات این کاتالوگ مستقل از موجودیت‌های انبار AutoPro هستند.</p></div><button class="btn-main" @onclick="New">＋ نوع سند جدید</button></div>
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+ <section class="card"><h3>انواع سند (@_items.Count)</h3>
+  @if (_items.Count == 0) { <div class="empty">نوع سندی تعریف نشده است.</div> }
+  else { <div style="overflow:auto"><table class="table-w"><thead><tr><th>کد / عنوان</th><th>ماهیت</th><th>اسناد</th><th>وضعیت</th><th></th></tr></thead><tbody>
+   @foreach (var x in _items) { <tr @key="x.Id"><td><b><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(x.Color)"></span>@x.Name</b><small style="display:block;color:var(--muted)">@x.Code · پیشوند @x.NumberPrefix</small></td><td>@x.NatureTitle @(x.RequiresParty ? " · طرف حساب لازم" : "")</td><td>@x.DocCount</td><td>@(x.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(x)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(x)">حذف</button></td></tr> }
+  </tbody></table></div>}
+ </section>
+<TotallModal Open="@_modalOpen" Title="مشخصات نوع سند" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
+    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    <div class="grid grid-2">
+   <label>کد یکتا *<input class="form-control mono" maxlength="30" @bind="_form.Code" /></label>
+   <label>عنوان *<input class="form-control" maxlength="120" @bind="_form.Name" /></label>
+   <label>ماهیت<select class="form-select" @bind="_form.Nature"><option value="Increase">افزایشی · رسید</option><option value="Decrease">کاهشی · حواله</option><option value="Neutral">خنثی</option></select></label>
+   <label>پیشوند شماره<input class="form-control mono" maxlength="10" @bind="_form.NumberPrefix" /></label>
+   <label>رنگ نوع سند
+    <div class="totall-color-editor"><input type="color" aria-label="انتخاب رنگ نوع سند" value="@PickerColor" @oninput="ColorInputChanged" /><input class="form-control mono" maxlength="7" value="@PickerColor" @onchange="ColorInputChanged" placeholder="#19785F" /></div>
+    <div class="totall-color-palette" aria-label="رنگ‌های پیشنهادی">@foreach(var color in Palette){<button type="button" class="totall-color-swatch @(string.Equals(PickerColor,color,StringComparison.OrdinalIgnoreCase)?"is-selected":"")" style="background-color:@color" title="@color" aria-label="انتخاب رنگ @color" @onclick="()=>SelectColor(color)"></button>}</div>
+    <small><span class="totall-doc-type-color-chip" style="background-color:@PickerColor"></span>پیش‌نمایش رنگ: @_form.Name</small>
+   </label>
+   <label>آیکن<input class="form-control" maxlength="50" @bind="_form.Icon" /></label>
+   <label>ترتیب نمایش<input class="form-control" type="number" @bind="_form.SortOrder" /></label>
+  </div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsTransfer" /> انتقال بین انبار</label><label><input type="checkbox" @bind="_form.RequiresParty" /> طرف حساب الزامی</label><label><input type="checkbox" @bind="_form.RequiresPrice" /> مبلغ واحد الزامی</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
+  <label>توضیحات<textarea class="form-control" rows="2" @bind="_form.Description"></textarea></label>
+  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn-main" disabled="@_saving" @onclick="SaveAsync">ذخیره</button><button class="btn-ghost" @onclick="New">پاک‌کردن</button></div>
+</TotallModal>
+</TotallInventoryShell>
+
+@code {
+ private List<Totall.InvDocTypeDto> _items = new();
+ private Totall.InvDocTypeInput _form = new();
+ private string? _error, _message; private bool _saving, _modalOpen;
+ private static readonly string[] Palette = ["#19785F","#0F766E","#2563EB","#7C3AED","#C2410C","#D97706","#BE123C","#475569","#15803D","#0891B2","#9333EA","#334155"];
+ private string PickerColor => SafeColor(_form.Color);
+ private static string SafeColor(string? value)=>value is {Length:7} && value[0]=='#' && value[1..].All(Uri.IsHexDigit)?value:"#64748b";
+ private void SelectColor(string color)=>_form.Color=color;
+ private void ColorInputChanged(ChangeEventArgs e){var v=e.Value?.ToString();if(v is {Length:7} && v[0]=='#' && v[1..].All(Uri.IsHexDigit))_form.Color=v;}
+ protected override async Task OnInitializedAsync() => await LoadAsync();
+ private async Task LoadAsync() { try { _items = await Api.GetTotallDocTypesAsync(); _error = null; } catch (Exception ex) { _error = ex.Message; } }
+ private void CloseModal()=>_modalOpen=false;
+ private void New() { _form = new(){Color="#19785F"}; _error = _message = null; _modalOpen = true; }
+ private void Edit(Totall.InvDocTypeDto x) { _modalOpen = true; _error=_message=null; _form = new() { Id=x.Id, Code=x.Code, Name=x.Name, Nature=x.Nature, IsTransfer=x.IsTransfer, RequiresParty=x.RequiresParty, RequiresPrice=x.RequiresPrice, NumberPrefix=x.NumberPrefix, Color=x.Color, Icon=x.Icon, IsActive=x.IsActive, SortOrder=x.SortOrder, Description=x.Description }; }
+ private async Task SaveAsync() { _saving=true; _error=_message=null; try { var (ok,err,saved)=await Api.SaveTotallDocTypeAsync(_form); if(!ok){_error=err;return;} _form.Id=saved?.Id??_form.Id; _message="نوع سند ذخیره شد."; _modalOpen=false; await LoadAsync(); } catch(Exception ex){_error=ex.Message;} finally{_saving=false;} }
+ private async Task DeleteAsync(Totall.InvDocTypeDto x) { if(!await JS.InvokeAsync<bool>("confirm",$"نوع سند «{x.Name}» حذف شود؟")) return; var (ok,err)=await Api.DeleteTotallDocTypeAsync(x.Id); if(!ok){_error=err;return;} _message="نوع سند حذف شد."; if(_form.Id==x.Id) _form=new(); _modalOpen=false; await LoadAsync(); }
+}

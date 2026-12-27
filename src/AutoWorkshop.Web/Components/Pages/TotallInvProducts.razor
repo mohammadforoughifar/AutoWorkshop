@@ -1,0 +1,292 @@
+@page "/inv/products"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@using AutoWorkshop.Domain.TotallInventory
+@inject WorkshopApiClient Api
+
+<PageTitle>تعریف کالا | انبار توتال</PageTitle>
+<TotallInventoryShell>
+<div class="page-head"><div><h1>تعریف کالا</h1><p>کاتالوگ مستقل ERP توتال؛ این کالاها فعلاً از قطعات تعمیرگاه AutoPro جدا هستند.</p></div><button class="btn-main" @onclick="New">＋ کالای جدید</button></div>
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+<div class="card" style="margin-bottom:14px">
+    <div class="grid grid-3" style="align-items:end">
+        <label>جستجوی کالا<input class="form-control" placeholder="نام، کد، بارکد، برند…" @bind="_search" @bind:event="oninput" @bind:after="FiltersChangedAsync" /></label>
+        <label>گروه<select class="form-select" @bind="_filterCategory" @bind:after="FiltersChangedAsync"><option value="0">همهٔ گروه‌ها</option>@foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }</select></label>
+        <label>انبار<select class="form-select" @bind="_filterWarehouse" @bind:after="FiltersChangedAsync"><option value="0">همهٔ انبارها</option>@foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }</select></label>
+    </div>
+</div>
+<section class="card totall-product-list-card">
+    <div class="totall-product-list-head">
+        <div><h3>فهرست کالاها</h3><p>@_totalCount قلم کالا · صفحه‌بندی از سمت API</p></div>
+        <span class="badge badge-slate">نمایش @(_products.Count == 0 ? 0 : _pageSkip + 1) تا @Math.Min(_pageSkip + _products.Count, _totalCount) از @_totalCount</span>
+    </div>
+    @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
+    else if (_products.Count == 0) { <div class="empty">کالایی پیدا نشد.</div> }
+    else
+    {
+        <div style="overflow:auto"><table class="table-w totall-products-table"><thead><tr><th>کد کالا</th><th>نام کالا</th><th>گروه</th><th>موجودی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+            @foreach (var p in _products) { <tr @key="p.Id"><td class="mono">@p.Code</td><td><b>@p.Name</b></td><td>@(p.CategoryName ?? "—")</td><td>@p.TotalStock.ToString("N3") @p.Unit</td><td><span class="badge @(p.IsActive ? "badge-green" : "badge-slate")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td><td><button class="btn-ghost" @onclick="() => EditAsync(p.Id)">مشاهده / ویرایش</button></td></tr> }
+        </tbody></table></div>
+    }
+    <div class="totall-pagination" aria-label="صفحه‌بندی فهرست کالاها">
+        <button class="btn-ghost" disabled="@(_pageSkip <= 0 || _loading)" @onclick="PreviousPageAsync">→ قبلی</button>
+        <span>صفحه @CurrentPage از @TotalPages</span>
+        <label>تعداد در صفحه
+            <select class="form-select" value="@_pageTake" @onchange="PageSizeChangedAsync"><option value="10">۱۰</option><option value="25">۲۵</option><option value="50">۵۰</option><option value="100">۱۰۰</option></select>
+        </label>
+        <button class="btn-ghost" disabled="@(_pageSkip + _pageTake >= _totalCount || _loading)" @onclick="NextPageAsync">بعدی ←</button>
+    </div>
+</section>
+
+@if (_modalOpen)
+{
+    <div class="totall-product-modal-backdrop" role="presentation" @onclick="CloseModal">
+        <section class="totall-product-modal" role="dialog" aria-modal="true" aria-labelledby="totall-product-modal-title" @onclick:stopPropagation="true">
+            <div class="totall-product-modal-topbar">
+                <div><span class="totall-product-modal-kicker">ERP توتال · کاتالوگ کالا</span><h2 id="totall-product-modal-title">@(_form.Id == 0 ? "تعریف کالای جدید" : $"ویرایش کالا · #{_form.Id}")</h2><p>اطلاعات کالا را در مراحل زیر تکمیل کنید.</p></div>
+                <button type="button" class="totall-product-modal-close" aria-label="بستن فرم" @onclick="CloseModal">×</button>
+            </div>
+            <div class="totall-product-modal-content">
+                @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px">@if (_form.Id > 0) { <span class="badge badge-slate">موجودی فعلی: @_currentStock.ToString("N3") @_form.Unit</span> }</div>
+        <nav class="product-wizard-stepper" aria-label="مراحل تعریف کالا">
+            @foreach (var item in Tabs.Select((title, index) => (title, index)))
+            {
+                <button type="button" class="product-wizard-step @(item.index == _tab ? "is-current" : item.index < _tab ? "is-complete" : null)"
+                        aria-current="@(item.index == _tab ? "step" : null)" @onclick="() => GoToStep(item.index)">
+                    <span class="product-step-number">@(item.index < _tab ? "✓" : (item.index + 1).ToString("00"))</span>
+                    <span class="product-step-label">@item.title</span>
+                </button>
+            }
+        </nav>
+        <div class="product-step-heading">
+            <div><span class="product-step-eyebrow">مرحله @(_tab + 1) از @Tabs.Length</span><h4>@Tabs[_tab]</h4><p>@StepDescriptions[_tab]</p></div>
+            <span class="product-step-percent">@((_tab + 1) * 20)%</span>
+        </div>
+        @if (_tab == 0)
+        {
+            <div class="grid grid-2">
+                <label>کد کالا<input class="form-control mono" maxlength="50" @bind="_form.Code" /><small style="color:var(--muted)">برای تولید خودکار، در تنظیمات فعال کنید و هنگام ایجاد کالا کد را خالی بگذارید.</small></label>
+                <label>نام کالا *<input class="form-control" maxlength="200" @bind="_form.Name" /></label>
+                <label>نام لاتین<input class="form-control" @bind="_form.EnName" /></label>
+                <label>گروه کالا<select class="form-select" @bind="_form.CategoryId" @bind:after="CategoryChangedAsync"><option value="0">بدون گروه</option>@foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }</select></label>
+                <label>برند<input class="form-control" @bind="_form.Brand" /></label>
+                <label>مدل<input class="form-control" @bind="_form.Model" /></label>
+                <label>شماره قطعه<input class="form-control" @bind="_form.PartNumber" /></label>
+                <label>بارکد<input class="form-control mono" @bind="_form.Barcode" /></label>
+                <label>واحد اصلی<input class="form-control" @bind="_form.Unit" /></label>
+                <label>واحد فرعی<input class="form-control" @bind="_form.SecondUnit" /></label>
+                <label>ضریب تبدیل<input class="form-control" type="number" step="0.0001" @bind="_form.UnitFactor" /></label>
+            </div>
+            <div style="display:flex;gap:16px;margin-top:12px"><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label><label><input type="checkbox" @bind="_form.IsService" /> خدمت (بدون موجودی)</label></div>
+        }
+        else if (_tab == 1)
+        {
+            <div class="grid grid-2">
+                <label>قیمت خرید<input class="form-control" type="number" step="0.01" @bind="_form.PurchasePrice" /></label>
+                <label>قیمت فروش<input class="form-control" type="number" step="0.01" @bind="_form.SalePrice" /></label>
+                <label>قیمت فروش دوم<input class="form-control" type="number" step="0.01" @bind="_form.SalePrice2" /></label>
+                <label>روش قیمت‌گذاری کالا<select class="form-select" @bind="_form.Valuation"><option value="">پیش‌فرض سراسری</option><option value="Average">میانگین</option><option value="Fifo">FIFO</option><option value="Lifo">LIFO</option></select></label>
+                <label>کد مالیاتی<input class="form-control" @bind="_form.TaxCode" /></label>
+                <label>کد واحد مالیاتی<input class="form-control" @bind="_form.TaxUnitCode" /></label>
+                <label>نرخ ارزش افزوده<input class="form-control" type="number" step="0.01" @bind="_form.VatRate" /></label>
+                <label>ارزش افزوده فاکتور<input class="form-control" type="number" step="0.01" @bind="_form.InvoiceVatValue" /></label>
+                <label>نرخ عوارض<input class="form-control" type="number" step="0.01" @bind="_form.DutyRate" /></label>
+                <label>سایر مالیات‌ها<input class="form-control" type="number" step="0.01" @bind="_form.OtherTaxRate" /></label>
+                <label>کد گمرکی<input class="form-control" @bind="_form.CustomsCode" /></label>
+                <label>کشور سازنده<input class="form-control" @bind="_form.CountryOfOrigin" /></label>
+            </div><label style="display:block;margin-top:10px"><input type="checkbox" @bind="_form.IsVatIncluded" /> قیمت شامل ارزش افزوده است</label>
+        }
+        else if (_tab == 2)
+        {
+            <div class="grid grid-2">
+                <label>انبار اختصاصی<select class="form-select" @bind="_form.WarehouseId"><option value="0">— انتخاب انبار —</option>@foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }</select></label>
+                <label>کد قفسه<input class="form-control" @bind="_form.ShelfCode" /></label>
+                <label>نقطه سفارش<input class="form-control" type="number" step="0.001" @bind="_form.ReorderPoint" /></label>
+                <label>حداکثر موجودی<input class="form-control" type="number" step="0.001" @bind="_form.MaxStock" /></label>
+                <label>حداقل مقدار سفارش<input class="form-control" type="number" step="0.001" @bind="_form.MinOrderQty" /></label>
+                <label>مدت اعتبار (روز)<input class="form-control" type="number" @bind="_form.ShelfLifeDays" /></label>
+            </div>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;margin:14px 0"><label><input type="checkbox" @bind="_form.TrackBatch" /> رهگیری بچ</label><label><input type="checkbox" @bind="_form.TrackSerial" /> رهگیری سریال</label><label><input type="checkbox" @bind="_form.TrackExpiry" /> رهگیری انقضا</label></div>
+            <div class="alert-ok">موجودی اولیه و گردش‌های واقعی از طریق اسناد انبار ثبت می‌شوند؛ ورود موجودی افتتاحیه در فاز اسناد می‌آید.</div>
+        }
+        else if (_tab == 3)
+        {
+            @if (_attributeFields.Count == 0) { <div class="empty">برای گروه انتخاب‌شده ویژگی فعالی تعریف نشده است.</div> }
+            else
+            {
+                <div class="grid grid-2">
+                @foreach (var a in _attributeFields)
+                {
+                    <label @key="a.AttributeId">@a.AttributeName @if (a.IsRequired) { <span style="color:#d33">*</span> } @if (!string.IsNullOrWhiteSpace(a.Unit)) { <small>(@a.Unit)</small> }
+                        @switch (a.ValueType)
+                        {
+                            case AttributeValueType.Text: <input class="form-control" @bind="a.TextValue" /> break;
+                            case AttributeValueType.Number: <input class="form-control" type="number" step="0.0001" @bind="a.NumberValue" /> break;
+                            case AttributeValueType.Boolean: <span style="display:block"><input type="checkbox" @bind="a.BoolValue" /> بله</span> break;
+                            case AttributeValueType.Date: <input class="form-control" type="date" @bind="a.DateValue" /> break;
+                            case AttributeValueType.List: <select class="form-select" @bind="a.OptionId"><option value="">— انتخاب کنید —</option>@foreach (var o in a.Options) { <option value="@o.Id">@o.Title</option> }</select> break;
+                        }
+                    </label>
+                }
+                </div>
+            }
+        }
+        else
+        {
+            <div class="grid grid-2"><label>وزن<input class="form-control" type="number" step="0.001" @bind="_form.Weight" /></label><label>طول<input class="form-control" type="number" step="0.001" @bind="_form.Length" /></label><label>عرض<input class="form-control" type="number" step="0.001" @bind="_form.Width" /></label><label>ارتفاع<input class="form-control" type="number" step="0.001" @bind="_form.Height" /></label></div>
+            <label style="display:block;margin-top:10px">شرح<textarea class="form-control" rows="3" @bind="_form.Description"></textarea></label>
+            <label style="display:block;margin-top:10px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
+        }
+        <div class="product-wizard-footer">
+            <div class="product-wizard-back">
+                @if (_tab > 0) { <button type="button" class="btn-ghost" @onclick="PreviousStep">← مرحله قبل</button> }
+                else { <span class="product-wizard-save-note">اطلاعات به‌صورت یکپارچه ذخیره می‌شود.</span> }
+            </div>
+            <div class="product-wizard-actions">
+                <button type="button" class="btn-ghost" @onclick="New">فرم تازه</button>
+                @if (_form.Id > 0) { <button type="button" class="btn-ghost product-delete-button" @onclick="DeleteAsync">حذف کالا</button> }
+                @if (_tab < Tabs.Length - 1)
+                {
+                    <button type="button" class="btn-main" @onclick="NextStep">مرحله بعد <span aria-hidden="true">←</span></button>
+                }
+                else
+                {
+                    <button type="button" class="btn-main" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره نهایی کالا")</button>
+                }
+            </div>
+        </div>
+            </div>
+        </section>
+    </div>
+}
+</TotallInventoryShell>
+@code {
+    private readonly string[] Tabs = ["اطلاعات اصلی", "قیمت و مالیات", "انبار و رهگیری", "ویژگی‌ها", "سایر اطلاعات"];
+    private readonly string[] StepDescriptions = [
+        "شناسه، نام، گروه‌بندی و واحد اندازه‌گیری کالا را وارد کنید.",
+        "قیمت‌های خرید و فروش و مشخصات مالیاتی را تنظیم کنید.",
+        "محل نگهداری، حدود سفارش و روش رهگیری کالا را تعیین کنید.",
+        "مقادیر ویژگی‌های اختصاصی گروه انتخاب‌شده را تکمیل کنید.",
+        "مشخصات فیزیکی و یادداشت‌های تکمیلی کالا را ثبت کنید."];
+    private List<ProductDto> _products = new();
+    private List<ProductCategoryDto> _categories = new();
+    private List<WarehouseDto> _warehouses = new();
+    private List<ProductAttributeValueDto> _attributeFields = new();
+    private ProductInput _form = new();
+    private string _search = "";
+    private int _filterCategory, _filterWarehouse, _tab, _pageSkip, _pageTake = 25, _totalCount;
+    private bool _loading = true, _saving, _modalOpen;
+    private int CurrentPage => _totalCount == 0 ? 1 : _pageSkip / _pageTake + 1;
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalCount / (double)_pageTake));
+    private string? _error, _message;
+    private decimal _currentStock;
+    protected override async Task OnInitializedAsync()
+    {
+        try { _categories = await Api.GetTotallCategoriesAsync(true); _warehouses = await Api.GetTotallWarehousesAsync(true); await LoadProductsAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+    private async Task LoadProductsAsync()
+    {
+        _loading = true;
+        try
+        {
+            var result = await Api.GetTotallProductsPageAsync(_search, _filterCategory, _filterWarehouse, _pageSkip, _pageTake);
+            _products = result.Items; _totalCount = result.TotalCount;
+        }
+        finally { _loading = false; }
+    }
+    private async Task FiltersChangedAsync() { _pageSkip = 0; await LoadProductsAsync(); }
+    private async Task PreviousPageAsync() { _pageSkip = Math.Max(0, _pageSkip - _pageTake); await LoadProductsAsync(); }
+    private async Task NextPageAsync() { if (_pageSkip + _pageTake < _totalCount) { _pageSkip += _pageTake; await LoadProductsAsync(); } }
+    private async Task PageSizeChangedAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var size)) { _pageTake = Math.Clamp(size, 10, 100); _pageSkip = 0; await LoadProductsAsync(); }
+    }
+    private void CloseModal() => _modalOpen = false;
+    private void GoToStep(int target)
+    {
+        if (target > _tab && _tab == 0 && string.IsNullOrWhiteSpace(_form.Name))
+        {
+            _error = "برای ادامه، نام کالا را در مرحلهٔ اطلاعات اصلی وارد کنید.";
+            return;
+        }
+        _tab = Math.Clamp(target, 0, Tabs.Length - 1);
+        _error = null;
+    }
+    private void NextStep() => GoToStep(_tab + 1);
+    private void PreviousStep() { _tab = Math.Max(0, _tab - 1); _error = null; }
+
+    private async Task New()
+    {
+        _form = new ProductInput { IsActive = true, Unit = "عدد", IsVatIncluded = true, VatRate = 10m };
+        _currentStock = 0; _tab = 0; _message = _error = null; _modalOpen = true; await LoadAttributesAsync();
+    }
+    private async Task EditAsync(int id)
+    {
+        try
+        {
+            var dto = await Api.GetTotallProductAsync(id);
+            if (dto is null) return;
+            _form = new ProductInput { Id = dto.Id, Code = dto.Code, Name = dto.Name, EnName = dto.EnName,
+                Unit = dto.Unit, SecondUnit = dto.SecondUnit, UnitFactor = dto.UnitFactor, Category = dto.Category,
+                CategoryId = dto.CategoryId, Barcode = dto.Barcode, Brand = dto.Brand, Model = dto.Model, PartNumber = dto.PartNumber,
+                IsActive = dto.IsActive, IsService = dto.IsService, PurchasePrice = dto.PurchasePrice, SalePrice = dto.SalePrice,
+                SalePrice2 = dto.SalePrice2, Valuation = dto.Valuation, TaxCode = dto.TaxCode, TaxUnitCode = dto.TaxUnitCode,
+                IsVatIncluded = dto.IsVatIncluded, VatRate = dto.VatRate, InvoiceVatValue = dto.InvoiceVatValue, DutyRate = dto.DutyRate,
+                OtherTaxRate = dto.OtherTaxRate, CustomsCode = dto.CustomsCode, CountryOfOrigin = dto.CountryOfOrigin,
+                WarehouseId = dto.WarehouseId, ReorderPoint = dto.ReorderPoint, MaxStock = dto.MaxStock, MinOrderQty = dto.MinOrderQty,
+                ShelfCode = dto.ShelfCode, TrackBatch = dto.TrackBatch, TrackSerial = dto.TrackSerial, TrackExpiry = dto.TrackExpiry,
+                ShelfLifeDays = dto.ShelfLifeDays, Weight = dto.Weight, Length = dto.Length, Width = dto.Width, Height = dto.Height,
+                Description = dto.Description, Note = dto.Note, ImageUrl = dto.ImageUrl, Attributes = dto.Attributes };
+            _attributeFields = dto.AttributeDetails; _currentStock = dto.TotalStock; _tab = 0; _error = _message = null; _modalOpen = true;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task CategoryChangedAsync()
+    {
+        _form.CategoryId = _form.CategoryId is > 0 ? _form.CategoryId : null;
+        _form.Category = _categories.FirstOrDefault(c => c.Id == _form.CategoryId)?.Name;
+        await LoadAttributesAsync();
+    }
+    private async Task LoadAttributesAsync()
+    {
+        var saved = _form.Attributes.ToDictionary(v => v.AttributeId);
+        var defs = await Api.GetTotallAttributesAsync(true, _form.CategoryId);
+        _attributeFields = defs.Select(d =>
+        {
+            saved.TryGetValue(d.Id, out var v);
+            return new ProductAttributeValueDto { AttributeId = d.Id, AttributeName = d.Name, ValueType = d.ValueType,
+                Unit = d.Unit, IsRequired = d.IsRequired, Options = d.Options,
+                OptionId = v?.OptionId, TextValue = v?.TextValue, NumberValue = v?.NumberValue, BoolValue = v?.BoolValue, DateValue = v?.DateValue };
+        }).ToList();
+        _form.Attributes = _attributeFields.Select(a => new ProductAttributeValueInput { AttributeId = a.AttributeId,
+            OptionId = a.OptionId, TextValue = a.TextValue, NumberValue = a.NumberValue, BoolValue = a.BoolValue, DateValue = a.DateValue }).ToList();
+    }
+    private async Task SaveAsync()
+    {
+        _error = _message = null;
+        _form.CategoryId = _form.CategoryId is > 0 ? _form.CategoryId : null;
+        _form.Attributes = _attributeFields.Select(a => new ProductAttributeValueInput { AttributeId = a.AttributeId,
+            OptionId = a.OptionId, TextValue = a.TextValue, NumberValue = a.NumberValue, BoolValue = a.BoolValue, DateValue = a.DateValue }).ToList();
+        _saving = true;
+        try
+        {
+            var (ok, error, product) = await Api.SaveTotallProductAsync(_form);
+            if (!ok) { _error = error; return; }
+            _form.Id = product?.Id ?? _form.Id; _currentStock = product?.TotalStock ?? _currentStock;
+            _message = "کالا و ویژگی‌های آن ذخیره شد."; _modalOpen = false; await LoadProductsAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+    private async Task DeleteAsync()
+    {
+        var (ok, error) = await Api.DeleteTotallProductAsync(_form.Id);
+        if (!ok) { _error = error; return; }
+        _message = "کالا حذف شد."; _modalOpen = false; await LoadProductsAsync();
+    }
+}

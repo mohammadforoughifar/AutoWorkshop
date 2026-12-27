@@ -200,13 +200,35 @@ public class Part
     public string? Category { get; set; }            // دسته: ترمز، موتور، برقی، مصرفی...
     public string? Brand { get; set; }               // برند/سازنده قطعه
     public string? FitsFor { get; set; }             // مناسب برای کدام خودروها
-    public string? Location { get; set; }            // محل در انبار: قفسه/ردیف
+    public string? Location { get; set; }            // محل در انبار: قفسه/ردیف (نگاشت نزدیک به ShelfCode)
     public string? Unit { get; set; } = "عدد";
+    public string? EnName { get; set; }
+    public string? SecondUnit { get; set; }
+    public decimal? UnitFactor { get; set; }
+    public string? Model { get; set; }
+    public string? PartNumber { get; set; }
+    public string? Barcode { get; set; }
     public decimal PurchasePrice { get; set; }       // قیمت خرید
     public decimal SalePrice { get; set; }           // قیمت فروش (مبنای فاکتور)
-    public int MinStockLevel { get; set; } = 5;      // حداقل موجودی برای هشدار
+    public int MinStockLevel { get; set; } = 5;      // حداقل موجودی قدیمی تعمیرگاه
+    public decimal ReorderPoint { get; set; }
+    public decimal MaxStock { get; set; }
+    public decimal MinOrderQty { get; set; }
+    public bool TrackBatch { get; set; }
+    public bool TrackSerial { get; set; }
+    public bool TrackExpiry { get; set; }
+    public int? ShelfLifeDays { get; set; }
+    public decimal? Weight { get; set; }
+    public decimal? Length { get; set; }
+    public decimal? Width { get; set; }
+    public decimal? Height { get; set; }
+    public string? Description { get; set; }
+    public string? Note { get; set; }
     public bool IsActive { get; set; } = true;
     public int StockQuantity { get; set; }
+    /// <summary>پیوند ساختاری به گروه؛ Category رشته‌ای برای سازگاری API/دادهٔ قدیمی حفظ شده است.</summary>
+    public int? CategoryId { get; set; }
+    public PartCategory? PartCategory { get; set; }
     public List<InventoryTransaction> Transactions { get; set; } = new();
 }
 

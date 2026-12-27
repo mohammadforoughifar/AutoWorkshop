@@ -1,0 +1,133 @@
+@using System.Globalization
+
+<div class="totall-jalali-input">
+    <div class="totall-jalali-input-row">
+        <input class="form-control @(HasError ? "is-invalid" : "")" type="text" inputmode="numeric" autocomplete="off"
+               aria-label="تاریخ شمسی" placeholder="۱۴۰۵/۰۹/۳۰" value="@DateText" @onchange="TextChanged" @onfocus="ClearError" />
+        <button type="button" class="totall-jalali-toggle" title="انتخاب از تقویم شمسی" aria-label="باز کردن تقویم شمسی" @onclick="ToggleCalendar">▦</button>
+    </div>
+    @if (HasError) { <small class="totall-jalali-error">@_error</small> }
+    @if (_open)
+    {
+        <div class="totall-jalali-calendar" role="dialog" aria-label="تقویم شمسی">
+            <div class="totall-jalali-calendar-head">
+                <button type="button" aria-label="ماه قبل" @onclick="() => MoveMonth(-1)">›</button>
+                <b>@MonthName(_viewMonth) @Fa(_viewYear)</b>
+                <button type="button" aria-label="ماه بعد" @onclick="() => MoveMonth(1)">‹</button>
+            </div>
+            <div class="totall-jalali-weekdays">
+                @foreach (var day in Weekdays) { <span>@day</span> }
+            </div>
+            <div class="totall-jalali-days">
+                @foreach (var day in CalendarDays)
+                {
+                    if (day is null) { <span class="totall-jalali-blank"></span> }
+                    else
+                    {
+                        var selected = IsSelected(day.Value);
+                        <button type="button" class="@(selected ? "is-selected" : null)" aria-pressed="@selected" @onclick="() => ChooseDay(day.Value)">@Fa(day.Value)</button>
+                    }
+                }
+            </div>
+            <button type="button" class="totall-jalali-today" @onclick="ChooseToday">امروز · @TodayText</button>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly PersianCalendar Calendar = new();
+    private static readonly string[] Months = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+    private static readonly string[] Weekdays = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
+    private bool _open;
+    private string? _error;
+    private int _viewYear, _viewMonth;
+    private bool HasError => !string.IsNullOrWhiteSpace(_error);
+    private string DateText => Value.HasValue ? Format(Value.Value) : "";
+    private string TodayText => Format(DateTime.Today);
+    private List<int?> CalendarDays
+    {
+        get
+        {
+            var first = Calendar.ToDateTime(_viewYear, _viewMonth, 1, 0, 0, 0, 0);
+            var offset = ((int)first.DayOfWeek + 1) % 7; // Saturday is first column.
+            var count = Calendar.GetDaysInMonth(_viewYear, _viewMonth);
+            return Enumerable.Repeat<int?>(null, offset).Concat(Enumerable.Range(1, count).Select(x => (int?)x)).ToList();
+        }
+    }
+
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        var value = Value ?? DateTime.Today;
+        _viewYear = Calendar.GetYear(value);
+        _viewMonth = Calendar.GetMonth(value);
+    }
+
+    private void ToggleCalendar() => _open = !_open;
+    private void ClearError(FocusEventArgs _) => _error = null;
+
+    private async Task TextChanged(ChangeEventArgs e)
+    {
+        var text = NormalizeDigits(e.Value?.ToString() ?? "").Trim();
+        if (text.Length == 0)
+        {
+            _error = "تاریخ شمسی را وارد کنید.";
+            return;
+        }
+        var parts = text.Split(new[] { '/', '-', '.' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 3 || !int.TryParse(parts[0], out var year) || !int.TryParse(parts[1], out var month) || !int.TryParse(parts[2], out var day))
+        {
+            _error = "تاریخ را به شکل سال/ماه/روز وارد کنید؛ مانند ۱۴۰۵/۰۹/۳۰.";
+            return;
+        }
+        try
+        {
+            var date = Calendar.ToDateTime(year, month, day, 0, 0, 0, 0);
+            _viewYear = year; _viewMonth = month; _error = null;
+            await ValueChanged.InvokeAsync(date);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            _error = "این تاریخ در تقویم شمسی معتبر نیست.";
+        }
+    }
+
+    private void MoveMonth(int delta)
+    {
+        var first = Calendar.ToDateTime(_viewYear, _viewMonth, 1, 0, 0, 0, 0);
+        var target = delta < 0 ? first.AddDays(-1) : first.AddDays(Calendar.GetDaysInMonth(_viewYear, _viewMonth));
+        _viewYear = Calendar.GetYear(target); _viewMonth = Calendar.GetMonth(target);
+    }
+
+    private async Task ChooseDay(int day)
+    {
+        var selected = Calendar.ToDateTime(_viewYear, _viewMonth, day, 0, 0, 0, 0);
+        _error = null; _open = false;
+        await ValueChanged.InvokeAsync(selected);
+    }
+
+    private async Task ChooseToday()
+    {
+        var today = DateTime.Today;
+        _viewYear = Calendar.GetYear(today);
+        _viewMonth = Calendar.GetMonth(today);
+        _error = null; _open = false;
+        await ValueChanged.InvokeAsync(today);
+    }
+    private bool IsSelected(int day) => Value.HasValue && Calendar.GetYear(Value.Value) == _viewYear
+        && Calendar.GetMonth(Value.Value) == _viewMonth && Calendar.GetDayOfMonth(Value.Value) == day;
+    private static string MonthName(int month) => Months[Math.Clamp(month - 1, 0, 11)];
+    private static string Fa(int value) => Fa(value.ToString(CultureInfo.InvariantCulture));
+    private static string Format(DateTime value) => Fa($"{Calendar.GetYear(value):0000}/{Calendar.GetMonth(value):00}/{Calendar.GetDayOfMonth(value):00}");
+    private static string Fa(string value) => value.Replace('0', '۰').Replace('1', '۱').Replace('2', '۲').Replace('3', '۳').Replace('4', '۴').Replace('5', '۵').Replace('6', '۶').Replace('7', '۷').Replace('8', '۸').Replace('9', '۹');
+    private static string NormalizeDigits(string value)
+    {
+        for (var i = 0; i <= 9; i++)
+        {
+            value = value.Replace((char)('۰' + i), (char)('0' + i)).Replace((char)('٠' + i), (char)('0' + i));
+        }
+        return value;
+    }
+}

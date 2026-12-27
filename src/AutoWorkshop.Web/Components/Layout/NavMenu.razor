@@ -1,70 +1,117 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@inject NavigationManager Navigation
+@implements IDisposable
+
 <AuthorizeView>
-    <Authorized>
+    <Authorized Context="auth">
         <div class="userbox">
             <span class="avatar">👤</span>
-            <div>
-                <b>@(context.User.FindFirst("FullName")?.Value ?? context.User.Identity?.Name)</b>
-                <small>@RoleName(context)</small>
+            <div class="userbox-info">
+                <b>@(auth.User.FindFirst("FullName")?.Value ?? auth.User.Identity?.Name)</b>
+                <small>@RoleName(auth)</small>
             </div>
-            <form method="post" action="/auth/logout" style="margin-inline-start:auto">
-                <button type="submit" class="logout-btn">خروج ⏻</button>
+            <form method="post" action="/auth/logout" class="logout-form">
+                <button type="submit" class="logout-btn">خروج</button>
             </form>
         </div>
     </Authorized>
 </AuthorizeView>
 
-<nav class="navmenu">
+<nav class="navmenu" aria-label="بخش‌های سامانه">
     <AuthorizeView>
-        <NavLink class="navitem" href="" Match="NavLinkMatch.All"><span>🏠</span> داشبورد و برد گردش‌کار</NavLink>
-        <NavLink class="navitem" href="monitor"><span>🖥️</span> مانیتورینگ زنده</NavLink>
+        <details class="nav-group" open>
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon">🏠</span> میزکار</span><span class="nav-chevron">⌄</span></summary>
+            <div class="nav-group-items">
+                <NavLink class="navitem" href="" Match="NavLinkMatch.All"><span>🏠</span> داشبورد و برد گردش‌کار</NavLink>
+                <NavLink class="navitem" href="monitor"><span>🖥️</span> مانیتورینگ زنده</NavLink>
+            </div>
+        </details>
     </AuthorizeView>
+
     <AuthorizeView Roles="Admin,Receptionist">
-        <NavLink class="navitem" href="receptions/new"><span>📝</span> پذیرش جدید + نمای سه‌بعدی</NavLink>
+        <details class="nav-group">
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon">🧾</span> پذیرش و مشتریان</span><span class="nav-chevron">⌄</span></summary>
+            <div class="nav-group-items">
+                <NavLink class="navitem" href="receptions/new"><span>📝</span> پذیرش جدید + نمای سه‌بعدی</NavLink>
+                <NavLink class="navitem" href="receptions"><span>🧾</span> پذیرش‌ها</NavLink>
+                <NavLink class="navitem" href="vehicles"><span>🔎</span> پرونده و سوابق خودرو</NavLink>
+                <NavLink class="navitem" href="receptions"><span>🔍</span> DVI و بازرسی فنی</NavLink>
+                <NavLink class="navitem" href="appointments"><span>📅</span> مدیریت نوبت‌های مشتری</NavLink>
+            </div>
+        </details>
     </AuthorizeView>
-    <AuthorizeView>
-        <NavLink class="navitem" href="receptions"><span>🧾</span> پذیرش‌ها</NavLink>
-        <NavLink class="navitem" href="vehicles"><span>🔎</span> پرونده و سوابق خودرو</NavLink>
+
+    <AuthorizeView Roles="Admin,Technician,Receptionist" Context="workshopAuth">
+        <details class="nav-group">
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon">🔧</span> عملیات تعمیرگاه</span><span class="nav-chevron">⌄</span></summary>
+            <div class="nav-group-items">
+                <AuthorizeView Roles="Admin,Technician"><NavLink class="navitem" href="stations"><span>🔧</span> ایستگاه‌های کاری</NavLink></AuthorizeView>
+                <NavLink class="navitem" href="jobs"><span>💼</span> Job View و سود هر کار</NavLink>
+                <AuthorizeView Roles="Admin,Technician,QcInspector"><NavLink class="navitem" href="qc"><span>✅</span> کنترل کیفیت QC</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,Receptionist"><NavLink class="navitem" href="delivery"><span>🚗</span> کارتابل تحویل خودرو</NavLink><NavLink class="navitem" href="invoices"><span>💳</span> فاکتورها</NavLink></AuthorizeView>
+            </div>
+        </details>
     </AuthorizeView>
-    <AuthorizeView Roles="Admin,Receptionist,Technician">
-        <NavLink class="navitem" href="receptions"><span>🔍</span> DVI و بازرسی فنی</NavLink>
+
+    <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician" Context="inventoryAuth">
+        <details class="nav-group" open="@IsInventorySection">
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon">📦</span> انبار و کالا</span><span class="nav-chevron">⌄</span></summary>
+            <div class="nav-group-items">
+                <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="part-requests"><span>📥</span> صندوق درخواست قطعه</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="inventory/attributes"><span>🏷️</span> ویژگی‌های قطعات AutoPro</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,WarehouseKeeper">
+                    <details class="nav-subgroup" open="@IsTotallSection">
+                        <summary class="nav-subgroup-toggle"><span class="totall-sidebar-label"><b class="totall-sidebar-mark">T</b> ERP توتال</span><span class="nav-chevron">⌄</span></summary>
+                        <div class="nav-subgroup-items">
+                            <NavLink class="navitem totall-nav-link" href="inv/products"><span class="totall-nav-number">01</span> تعریف کالا</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/categories"><span class="totall-nav-number">02</span> گروه‌های کالا</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/attributes"><span class="totall-nav-number">03</span> ویژگی‌های کالا</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/warehouses"><span class="totall-nav-number">04</span> انبارها</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/doc-types"><span class="totall-nav-number">05</span> انواع سند</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/documents"><span class="totall-nav-number">06</span> اسناد انبار</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/totall-stock"><span class="totall-nav-number">07</span> موجودی</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/kardex"><span class="totall-nav-number">08</span> کاردکس</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/settings"><span class="totall-nav-number">09</span> تنظیمات</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/parties"><span class="totall-nav-number">10</span> طرف‌حساب‌ها</NavLink>
+                        </div>
+                    </details>
+                </AuthorizeView>
+                <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician"><NavLink class="navitem" href="shortages"><span>🧾</span> کسری قطعه و خرید</NavLink></AuthorizeView>
+            </div>
+        </details>
     </AuthorizeView>
-    <div class="nav-sep"></div>
-    <AuthorizeView Roles="Admin,Technician">
-        <NavLink class="navitem" href="stations"><span>🔧</span> ایستگاه‌های کاری</NavLink>
-    </AuthorizeView>
-    <AuthorizeView Roles="Admin,Receptionist,Technician">
-        <NavLink class="navitem" href="jobs"><span>💼</span> Job View و سود هر کار</NavLink>
-    </AuthorizeView>
-    <AuthorizeView Roles="Admin,Receptionist">
-        <NavLink class="navitem" href="appointments"><span>📅</span> مدیریت نوبت‌های مشتری</NavLink>
-    </AuthorizeView>
-    <AuthorizeView Roles="Admin,WarehouseKeeper">
-        <NavLink class="navitem" href="warehouse"><span>📦</span> انبار و درخواست قطعه</NavLink>
-    </AuthorizeView>
-    <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician">
-        <NavLink class="navitem" href="shortages"><span>🧾</span> کسری قطعه و خرید</NavLink>
-    </AuthorizeView>
-    <AuthorizeView Roles="Admin,Technician,QcInspector">
-        <NavLink class="navitem" href="qc"><span>✅</span> کنترل کیفیت QC</NavLink>
-    </AuthorizeView>
-    <AuthorizeView Roles="Admin,Receptionist">
-        <NavLink class="navitem" href="delivery"><span>🚗</span> کارتابل تحویل خودرو</NavLink>
-        <NavLink class="navitem" href="invoices"><span>💳</span> فاکتورها</NavLink>
-    </AuthorizeView>
+
     <AuthorizeView Roles="Admin">
-        <div class="nav-sep"></div>
-        <NavLink class="navitem" href="reports"><span>📊</span> گزارش‌های مدیریتی</NavLink>
-        <NavLink class="navitem" href="admin/users"><span>🧑‍💼</span> مدیریت کاربران</NavLink>
-        <NavLink class="navitem" href="admin/audit"><span>🕘</span> ثبت رویدادها</NavLink>
-        <NavLink class="navitem" href="admin/sms"><span>📨</span> تنظیمات پیامک و OTP</NavLink>
-        <NavLink class="navitem" href="admin/definitions"><span>⚙️</span> تعاریف (ایستگاه/تکنسین/اقلام)</NavLink>
+        <details class="nav-group">
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon">⚙️</span> مدیریت سامانه</span><span class="nav-chevron">⌄</span></summary>
+            <div class="nav-group-items">
+                <NavLink class="navitem" href="reports"><span>📊</span> گزارش‌های مدیریتی</NavLink>
+                <NavLink class="navitem" href="admin/users"><span>🧑‍💼</span> مدیریت کاربران</NavLink>
+                <NavLink class="navitem" href="admin/audit"><span>🕘</span> ثبت رویدادها</NavLink>
+                <NavLink class="navitem" href="admin/sms"><span>📨</span> تنظیمات پیامک و OTP</NavLink>
+                <NavLink class="navitem" href="admin/definitions"><span>⚙️</span> تعاریف (ایستگاه/تکنسین/اقلام)</NavLink>
+            </div>
+        </details>
     </AuthorizeView>
-    <div class="nav-sep"></div>
-    <a class="navitem" href="/portal" target="_blank" rel="noopener"><span>👤</span> Portal مشتری</a>
+
+    <a class="navitem nav-portal" href="/portal" target="_blank" rel="noopener"><span>👤</span> Portal مشتری</a>
 </nav>
 
 @code {
-    private static string RoleName(Microsoft.AspNetCore.Components.Authorization.AuthenticationState state)
+    private string CurrentPath => "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+    private bool IsTotallSection => CurrentPath.StartsWith("/inv/", StringComparison.OrdinalIgnoreCase);
+    private bool IsInventorySection => IsTotallSection || CurrentPath.StartsWith("/warehouse", StringComparison.OrdinalIgnoreCase)
+        || CurrentPath.StartsWith("/part-requests", StringComparison.OrdinalIgnoreCase)
+        || CurrentPath.StartsWith("/inventory/", StringComparison.OrdinalIgnoreCase)
+        || CurrentPath.StartsWith("/shortages", StringComparison.OrdinalIgnoreCase);
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private static string RoleName(AuthenticationState state)
     {
         var role = state.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
         return Enum.TryParse<UserRole>(role, out var r) ? Labels.Role(r) : role ?? "";

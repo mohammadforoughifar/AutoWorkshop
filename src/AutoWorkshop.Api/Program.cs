@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.WebUtilities;
@@ -12,7 +13,12 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    // AutoPro and Totall intentionally keep similarly named DTOs in separate namespaces.
+    // Use full CLR names so their OpenAPI schemas do not collide (e.g. WarehouseInput).
+    options.CustomSchemaIds(type => type.FullName?.Replace('+', '.') ?? type.Name);
+});
 builder.Services.AddSignalR();
 builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
 if (builder.Environment.IsDevelopment() && string.Equals(builder.Configuration["Sms:Provider"], "Console", StringComparison.OrdinalIgnoreCase))
@@ -26,6 +32,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 // دیتابیس: پیش‌فرض SQL Server (محیط واقعی تعمیرگاه).
 // فقط برای اجرای نمایشی/توسعه محلی بدون SQL Server می‌توان Provider را روی Sqlite گذاشت.
 var provider = builder.Configuration["Database:Provider"] ?? "SqlServer";
+builder.Services.AddScoped<TotallInventoryDocumentOperations>();
 builder.Services.AddDbContext<WorkshopDbContext>(opt =>
 {
     if (string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
@@ -35,6 +42,9 @@ builder.Services.AddDbContext<WorkshopDbContext>(opt =>
 });
 
 var app = builder.Build();
+var inventoryPostingStartupValidated = false;
+var inventoryCutoverRequested = builder.Configuration.GetValue("Inventory:EnableDocumentPosting", false)
+    || builder.Configuration.GetValue("Inventory:CutoverCompleted", false);
 app.UseCors();
 // خطاهای سرور با پیام واقعی برمی‌گردند تا علت دقیق (مثلا خطای SQL) در صفحه دیده شود، نه فقط «500»
 app.UseExceptionHandler(handler => handler.Run(async ctx =>
@@ -85,6 +95,60 @@ app.Use(async (ctx, next) =>
     {
         ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
         await ctx.Response.WriteAsJsonAsync(new { message = "کلید سرویس API معتبر نیست." });
+        return;
+    }
+    await next();
+});
+
+// مجوز سمت API برای عملیات انبار: کلید سرویس به‌تنهایی مجوز کاربر نیست.
+// وب فقط نقش کاربرِ واردشده را از کوکی احراز هویت به این هدر منتقل می‌کند.
+// API باید پشت سرویس وب بماند و Api:ApiKey محرمانه باشد؛ هدر نقش به‌تنهایی credential نیست.
+app.Use(async (ctx, next) =>
+{
+    var path = ctx.Request.Path;
+    var isInventoryEndpoint = path.StartsWithSegments("/api/inventory")
+        || path.StartsWithSegments("/api/totall-inventory");
+    var isPartMasterMutation = path.Equals("/api/parts", StringComparison.OrdinalIgnoreCase)
+        && HttpMethods.IsPost(ctx.Request.Method)
+        || path.StartsWithSegments("/api/parts")
+            && (HttpMethods.IsPut(ctx.Request.Method)
+                || path.Value?.Contains("/stock-adjustment", StringComparison.OrdinalIgnoreCase) == true);
+
+    if (!isInventoryEndpoint && !isPartMasterMutation)
+    {
+        await next();
+        return;
+    }
+
+    var role = ctx.Request.Headers["X-Acting-Role"].FirstOrDefault();
+    if (!string.Equals(role, nameof(UserRole.Admin), StringComparison.Ordinal)
+        && !string.Equals(role, nameof(UserRole.WarehouseKeeper), StringComparison.Ordinal))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await ctx.Response.WriteAsJsonAsync(new { message = "برای عملیات انبار، ورود با نقش مدیر یا انباردار لازم است." });
+        return;
+    }
+
+    await next();
+});
+
+// Fail closed: if cutover flags are requested but startup validation did not pass, block every stock-posting workflow.
+app.Use(async (ctx, next) =>
+{
+    var path = ctx.Request.Path.Value ?? "";
+    var isPartPostingMutation = (ctx.Request.Path.Equals("/api/parts", StringComparison.OrdinalIgnoreCase) && HttpMethods.IsPost(ctx.Request.Method))
+        || (ctx.Request.Path.StartsWithSegments("/api/parts") && path.Contains("/stock-adjustment", StringComparison.OrdinalIgnoreCase));
+    var isRequestPostingMutation = ctx.Request.Path.StartsWithSegments("/api/partrequests")
+        && (path.EndsWith("/deliver", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith("/consume", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith("/return", StringComparison.OrdinalIgnoreCase));
+    var isDocumentPosting = ctx.Request.Path.StartsWithSegments("/api/inventory/documents")
+        && path.EndsWith("/post", StringComparison.OrdinalIgnoreCase);
+    var isPostingMutation = isPartPostingMutation || isRequestPostingMutation || isDocumentPosting;
+    if (InventoryCutoverGuard.ShouldBlockStockPosting(inventoryCutoverRequested, inventoryPostingStartupValidated) && isPostingMutation)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        await ctx.Response.WriteAsJsonAsync(new { message = "قطعی‌سازی انبار در شروع سرویس از پیش‌بررسی ایمنی عبور نکرده است؛ عملیات موجودی تا رفع موارد گزارش‌شده مسدود است." });
         return;
     }
     await next();
@@ -199,8 +263,17 @@ try
     if (!isSqlite)
         await DviEndpoints.EnsureSchemaAsync(db, false);
     if (isSqlite && app.Environment.IsDevelopment()) db.Database.EnsureCreated();
-    else if (!isSqlite && builder.Configuration.GetValue("Database:AutoMigrate", false))
+    if (isSqlite && app.Environment.IsDevelopment())
+        await InventoryDefinitionSchema.EnsureSqliteAsync(db, builder.Configuration.GetValue("Inventory:EnableDocumentPosting", false)
+            && builder.Configuration.GetValue("Inventory:CutoverCompleted", false));
+    if (!isSqlite && builder.Configuration.GetValue("Database:AutoMigrate", false))
     {
+        if (inventoryCutoverRequested)
+        {
+            var pendingBeforeCutover = (await db.Database.GetPendingMigrationsAsync()).ToList();
+            if (InventoryCutoverGuard.ShouldBlockAutomaticMigration(inventoryCutoverRequested, pendingBeforeCutover.Count))
+                throw new InvalidOperationException($"برای ایمنی cutover، اجرای خودکار {pendingBeforeCutover.Count} migration هنگام فعال بودن پرچم‌های انبار متوقف شد. ابتدا migration را جداگانه در پنجرهٔ نگهداشت و پس از backup اجرا کنید.");
+        }
         await BaselineExistingDatabaseAsync(db); // ترمیم دیتابیس‌های قدیمی EnsureCreated قبل از Migration
         await db.Database.MigrateAsync();
     }
@@ -218,8 +291,35 @@ try
         }
     }
     if (!isSqlite) await EnsureWorkOrderChecklistSqlServerAsync(db);
+    var postingEnabledAtStartup = builder.Configuration.GetValue("Inventory:EnableDocumentPosting", false);
+    var cutoverCompletedAtStartup = builder.Configuration.GetValue("Inventory:CutoverCompleted", false);
+    if (postingEnabledAtStartup != cutoverCompletedAtStartup)
+        throw new InvalidOperationException("پرچم‌های Inventory:EnableDocumentPosting و Inventory:CutoverCompleted باید هم‌زمان خاموش یا روشن باشند.");
+    if (inventoryCutoverRequested)
+    {
+        if (isSqlite && app.Environment.IsDevelopment())
+        {
+            // Test/demo-only: production SQL Server must pass the complete readiness guard below.
+            inventoryPostingStartupValidated = true;
+            Console.WriteLine("[Inventory cutover] SQLite development bypass enabled for tests/demo only.");
+        }
+        else
+        {
+            var cutoverBlockers = await InventoryCutoverGuard.GetBlockingReasonsAsync(db);
+            if (cutoverBlockers.Count > 0)
+                throw new InvalidOperationException("قطعی‌سازی انبار به‌دلیل عبور نکردن از پیش‌بررسی مسدود شد: " + string.Join(" | ", cutoverBlockers));
+            inventoryPostingStartupValidated = true;
+        }
+    }
     await SeedAsync(db, seedDemoData: app.Environment.IsDevelopment(),
         initialAdminPassword: builder.Configuration["Auth:InitialAdminPassword"]);
+    if (postingEnabledAtStartup && cutoverCompletedAtStartup)
+    {
+        var defaultWarehouseId = await db.Warehouses.Where(w => w.IsDefault).Select(w => w.Id).FirstAsync();
+        var missingStockPartIds = await db.Parts.Where(p => !db.InventoryStocks.Any(s => s.PartId == p.Id && s.WarehouseId == defaultWarehouseId))
+            .Select(p => p.Id).ToListAsync();
+        foreach (var partId in missingStockPartIds) await InventoryDocumentService.InitializeNewPartStockAsync(db, partId);
+    }
 }
 catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 18456) // Login failed
 {
@@ -961,39 +1061,626 @@ app.MapPost("/api/workorders/{id:int}/services", async (int id, AddServiceReques
         new ServiceDto { Id = svc.Id, ServiceTitle = svc.ServiceTitle, Description = svc.Description, LaborCost = svc.LaborCost, DurationMinutes = svc.DurationMinutes, PerformedAt = svc.PerformedAt });
 });
 
+// ---------------- تعاریف انبار (فاز ۳ انتقال تعاریف ERP) ----------------
+app.MapGet("/api/inventory/warehouses", async (WorkshopDbContext db) =>
+    Results.Ok(await db.Warehouses.AsNoTracking().OrderByDescending(w => w.IsDefault).ThenBy(w => w.Code)
+        .Select(w => new { w.Id, w.Code, w.Name, w.Description, w.IsActive, w.AllowNegativeStock, w.CostingMethod, w.IsDefault })
+        .ToListAsync()));
+
+app.MapPost("/api/inventory/warehouses", async (WarehouseInput req, WorkshopDbContext db) =>
+{
+    var code = req.Code?.Trim(); var name = req.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name))
+        return Results.BadRequest(new { message = "کد و نام انبار الزامی است." });
+    if (req.CostingMethod is < InventoryCostingMethod.WeightedAverage or > InventoryCostingMethod.Lifo)
+        return Results.BadRequest(new { message = "روش بهایابی معتبر نیست." });
+    if (await db.Warehouses.AnyAsync(w => w.Code == code)) return Results.Conflict(new { message = "کد انبار تکراری است." });
+    var warehouse = new Warehouse { Code = code, Name = name, Description = req.Description?.Trim(), AllowNegativeStock = req.AllowNegativeStock, CostingMethod = req.CostingMethod };
+    db.Warehouses.Add(warehouse);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/inventory/warehouses/{warehouse.Id}", new { warehouse.Id, warehouse.Code, warehouse.Name, warehouse.Description, warehouse.IsActive, warehouse.AllowNegativeStock, warehouse.CostingMethod, warehouse.IsDefault });
+});
+
+app.MapPut("/api/inventory/warehouses/{id:int}", async (int id, WarehouseInput req, WorkshopDbContext db) =>
+{
+    var w = await db.Warehouses.FirstOrDefaultAsync(x => x.Id == id);
+    if (w is null) return Results.NotFound();
+    var code = req.Code?.Trim(); var name = req.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) return Results.BadRequest(new { message = "کد و نام انبار الزامی است." });
+    if (req.CostingMethod is < InventoryCostingMethod.WeightedAverage or > InventoryCostingMethod.Lifo) return Results.BadRequest(new { message = "روش بهایابی معتبر نیست." });
+    if (req.CostingMethod != w.CostingMethod && await db.InventoryLedgerEntries.AnyAsync(e => e.WarehouseId == id))
+        return Results.BadRequest(new { message = "پس از ثبت گردش انبار، تغییر روش بهایابی مجاز نیست؛ ابتدا کاردکس را با فرآیند بازسازی و تطبیق رسمی تغییر دهید." });
+    if (await db.Warehouses.AnyAsync(x => x.Id != id && x.Code == code)) return Results.Conflict(new { message = "کد انبار تکراری است." });
+    w.Code = code; w.Name = name; w.Description = req.Description?.Trim(); w.AllowNegativeStock = req.AllowNegativeStock; w.CostingMethod = req.CostingMethod;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { w.Id, w.Code, w.Name, w.Description, w.IsActive, w.AllowNegativeStock, w.CostingMethod, w.IsDefault });
+});
+
+app.MapGet("/api/inventory/categories", async (WorkshopDbContext db) =>
+    Results.Ok(await db.PartCategories.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
+        .Select(c => new { c.Id, c.Code, c.Name, c.ParentId, ParentName = c.Parent == null ? null : c.Parent.Name, c.MinStockLevel, c.MaxStockLevel, c.SortOrder, c.IsActive })
+        .ToListAsync()));
+
+app.MapPost("/api/inventory/categories", async (PartCategoryInput req, WorkshopDbContext db) =>
+{
+    var code = req.Code?.Trim(); var name = req.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) return Results.BadRequest(new { message = "کد و نام گروه کالا الزامی است." });
+    if (req.MinStockLevel < 0 || req.MaxStockLevel < 0 || (req.MaxStockLevel.HasValue && req.MaxStockLevel < req.MinStockLevel))
+        return Results.BadRequest(new { message = "حداقل/حداکثر موجودی معتبر نیست." });
+    if (await db.PartCategories.AnyAsync(c => c.Code == code)) return Results.Conflict(new { message = "کد گروه کالا تکراری است." });
+    if (await db.PartCategories.AnyAsync(c => c.Name == name)) return Results.Conflict(new { message = "نام گروه کالا تکراری است." });
+    if (req.ParentId.HasValue && !await db.PartCategories.AnyAsync(c => c.Id == req.ParentId && c.IsActive)) return Results.BadRequest(new { message = "گروه والد معتبر یا فعال نیست." });
+    var c = new PartCategory { Code = code, Name = name, ParentId = req.ParentId, MinStockLevel = req.MinStockLevel, MaxStockLevel = req.MaxStockLevel, SortOrder = req.SortOrder };
+    db.PartCategories.Add(c); await db.SaveChangesAsync();
+    return Results.Created($"/api/inventory/categories/{c.Id}", new { c.Id, c.Code, c.Name, c.ParentId, c.MinStockLevel, c.MaxStockLevel, c.SortOrder, c.IsActive });
+});
+
+app.MapPut("/api/inventory/categories/{id:int}", async (int id, PartCategoryInput req, WorkshopDbContext db) =>
+{
+    var c = await db.PartCategories.FirstOrDefaultAsync(x => x.Id == id);
+    if (c is null) return Results.NotFound();
+    var code = req.Code?.Trim(); var name = req.Name?.Trim();
+    if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) return Results.BadRequest(new { message = "کد و نام گروه کالا الزامی است." });
+    if (req.MinStockLevel < 0 || req.MaxStockLevel < 0 || (req.MaxStockLevel.HasValue && req.MaxStockLevel < req.MinStockLevel)) return Results.BadRequest(new { message = "حداقل/حداکثر موجودی معتبر نیست." });
+    if (req.ParentId == id) return Results.BadRequest(new { message = "گروه نمی‌تواند والد خودش باشد." });
+    if (req.ParentId.HasValue && !await db.PartCategories.AnyAsync(x => x.Id == req.ParentId && x.IsActive)) return Results.BadRequest(new { message = "گروه والد معتبر یا فعال نیست." });
+    if (req.ParentId.HasValue)
+    {
+        var ancestor = req.ParentId.Value; var visited = new HashSet<int>();
+        while (visited.Add(ancestor))
+        {
+            if (ancestor == id) return Results.BadRequest(new { message = "این تغییر چرخه‌ای در سلسله‌مراتب گروه‌ها می‌سازد." });
+            var parent = await db.PartCategories.Where(x => x.Id == ancestor).Select(x => x.ParentId).FirstOrDefaultAsync();
+            if (!parent.HasValue) break;
+            ancestor = parent.Value;
+        }
+        if (visited.Contains(ancestor) && await db.PartCategories.AnyAsync(x => x.Id == ancestor && x.ParentId != null))
+            return Results.BadRequest(new { message = "سلسله‌مراتب فعلی چرخه دارد؛ ابتدا آن را اصلاح کنید." });
+    }
+    if (await db.PartCategories.AnyAsync(x => x.Id != id && x.Code == code)) return Results.Conflict(new { message = "کد گروه کالا تکراری است." });
+    if (await db.PartCategories.AnyAsync(x => x.Id != id && x.Name == name)) return Results.Conflict(new { message = "نام گروه کالا تکراری است." });
+    var oldName = c.Name;
+    c.Code = code; c.Name = name; c.ParentId = req.ParentId; c.MinStockLevel = req.MinStockLevel; c.MaxStockLevel = req.MaxStockLevel; c.SortOrder = req.SortOrder;
+    await db.SaveChangesAsync();
+    if (!string.Equals(oldName, name, StringComparison.Ordinal))
+    {
+        var linkedParts = await db.Parts.Where(p => p.CategoryId == id).ToListAsync();
+        foreach (var part in linkedParts) part.Category = name;
+        await db.SaveChangesAsync();
+    }
+    return Results.Ok(new { c.Id, c.Code, c.Name, c.ParentId, c.MinStockLevel, c.MaxStockLevel, c.SortOrder, c.IsActive });
+});
+
+app.MapPut("/api/inventory/categories/{id:int}/active", async (int id, bool isActive, WorkshopDbContext db) =>
+{
+    var c = await db.PartCategories.FirstOrDefaultAsync(x => x.Id == id);
+    if (c is null) return Results.NotFound();
+    if (!isActive && await db.PartCategories.AnyAsync(x => x.ParentId == id && x.IsActive)) return Results.Conflict(new { message = "ابتدا زیرگروه‌های فعال را غیرفعال کنید." });
+    c.IsActive = isActive; await db.SaveChangesAsync();
+    return Results.Ok(new { c.Id, c.IsActive });
+});
+
+app.MapGet("/api/inventory/document-types", async (WorkshopDbContext db) =>
+    Results.Ok(await db.InventoryDocumentTypes.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.SortOrder)
+        .Select(t => new { t.Id, t.Code, t.Name, t.Kind, t.RequiresSourceWarehouse, t.RequiresDestinationWarehouse, t.IsSystem, t.SortOrder }).ToListAsync()));
+
+app.MapGet("/api/inventory/documents", async (InventoryDocumentStatus? status, WorkshopDbContext db) =>
+{
+    var query = db.InventoryDocuments.AsNoTracking().Include(d => d.DocumentType).Include(d => d.SourceWarehouse)
+        .Include(d => d.DestinationWarehouse).Include(d => d.Lines).ThenInclude(l => l.Part).AsQueryable();
+    if (status.HasValue) query = query.Where(d => d.Status == status.Value);
+    var documents = await query.OrderByDescending(d => d.CreatedAt).Take(250).ToListAsync();
+    var ids = documents.Select(d => d.Id).ToArray();
+    var links = await db.InventoryDocuments.AsNoTracking()
+        .Where(d => d.ReversalOfDocumentId.HasValue && ids.Contains(d.ReversalOfDocumentId.Value) && d.Status != InventoryDocumentStatus.Voided)
+        .Select(d => new { OriginalId = d.ReversalOfDocumentId!.Value, ReversalId = d.Id }).ToListAsync();
+    var reversalByOriginal = links.GroupBy(x => x.OriginalId).ToDictionary(g => g.Key, g => g.Max(x => x.ReversalId));
+    return Results.Ok(documents.Select(d => ToInventoryDocumentDto(d, reversalByOriginal.GetValueOrDefault(d.Id))));
+});
+
+app.MapGet("/api/inventory/documents/{id:int}", async (int id, WorkshopDbContext db) =>
+{
+    var document = await db.InventoryDocuments.AsNoTracking().Include(d => d.DocumentType).Include(d => d.SourceWarehouse)
+        .Include(d => d.DestinationWarehouse).Include(d => d.Lines).ThenInclude(l => l.Part).FirstOrDefaultAsync(d => d.Id == id);
+    if (document is null) return Results.NotFound();
+    var reversedBy = await db.InventoryDocuments.AsNoTracking()
+        .Where(d => d.ReversalOfDocumentId == id && d.Status != InventoryDocumentStatus.Voided)
+        .OrderByDescending(d => d.Id).Select(d => (int?)d.Id).FirstOrDefaultAsync();
+    return Results.Ok(ToInventoryDocumentDto(document, reversedBy));
+});
+
+app.MapPost("/api/inventory/documents", async (InventoryDocumentInput req, HttpContext http, WorkshopDbContext db) =>
+{
+    var actor = http.Request.Headers["X-Acting-User"].FirstOrDefault() ?? "API";
+    var (document, error) = await InventoryDocumentService.CreateAsync(db, req, actor);
+    if (error is not null) return Results.BadRequest(new { message = error });
+    return Results.Created($"/api/inventory/documents/{document!.Id}", await LoadInventoryDocumentDtoAsync(db, document.Id));
+});
+
+app.MapPut("/api/inventory/documents/{id:int}", async (int id, InventoryDocumentInput req, WorkshopDbContext db) =>
+{
+    var error = await InventoryDocumentService.ReplaceDraftAsync(db, id, req);
+    if (error is not null) return error == "سند پیدا نشد." ? Results.NotFound(new { message = error }) : Results.BadRequest(new { message = error });
+    return Results.Ok(await LoadInventoryDocumentDtoAsync(db, id));
+});
+
+app.MapPost("/api/inventory/documents/{id:int}/post", async (int id, HttpContext http, IConfiguration config, WorkshopDbContext db) =>
+{
+    if (!config.GetValue("Inventory:EnableDocumentPosting", false) || !config.GetValue("Inventory:CutoverCompleted", false))
+        return Results.Conflict(new { message = "قطعی‌سازی سند تا تکمیل مهاجرت مانده‌ها و اتصال گردش‌های فعلی تعمیرگاه به دفتر انبار غیرفعال است." });
+    try
+    {
+        var actor = http.Request.Headers["X-Acting-User"].FirstOrDefault() ?? "API";
+        var error = await InventoryDocumentService.PostAsync(db, id, actor);
+        if (error is not null) return error == "سند پیدا نشد." ? Results.NotFound(new { message = error }) : Results.BadRequest(new { message = error });
+        return Results.Ok(await LoadInventoryDocumentDtoAsync(db, id));
+    }
+    catch (InventoryPostingException ex) { return Results.BadRequest(new { message = ex.Message }); }
+});
+
+app.MapPut("/api/inventory/documents/{id:int}/void", async (int id, WorkshopDbContext db) =>
+{
+    var error = await InventoryDocumentService.VoidDraftAsync(db, id);
+    if (error is not null) return error == "سند پیدا نشد." ? Results.NotFound(new { message = error }) : Results.BadRequest(new { message = error });
+    return Results.NoContent();
+});
+
+app.MapPost("/api/inventory/documents/{id:int}/reverse", async
+    (int id, InventoryDocumentReversalInput req, HttpContext http, WorkshopDbContext db) =>
+{
+    if (!string.Equals(http.Request.Headers["X-Acting-Role"].FirstOrDefault(), nameof(UserRole.Admin), StringComparison.Ordinal))
+        return Results.Forbid();
+    var actor = http.Request.Headers["X-Acting-User"].FirstOrDefault() ?? "API";
+    var (reversal, error) = await InventoryDocumentService.CreateReversalDraftAsync(db, id, req.Reason, actor);
+    if (error is not null)
+        return error == "سند پیدا نشد." ? Results.NotFound(new { message = error }) : Results.BadRequest(new { message = error });
+    return Results.Created($"/api/inventory/documents/{reversal!.Id}", await LoadInventoryDocumentDtoAsync(db, reversal.Id));
+});
+
+app.MapGet("/api/inventory/stocks", async (int? warehouseId, int? partId, WorkshopDbContext db) =>
+{
+    var query = db.InventoryStocks.AsNoTracking().Include(s => s.Part).Include(s => s.Warehouse).AsQueryable();
+    if (warehouseId.HasValue) query = query.Where(s => s.WarehouseId == warehouseId.Value);
+    if (partId.HasValue) query = query.Where(s => s.PartId == partId.Value);
+    return Results.Ok(await query.OrderBy(s => s.Part!.Name).Select(s => new InventoryStockDto
+    { Id = s.Id, PartId = s.PartId, PartCode = s.Part!.Code, PartName = s.Part.Name, WarehouseId = s.WarehouseId, WarehouseName = s.Warehouse!.Name,
+      Quantity = s.Quantity, InventoryValue = s.InventoryValue, AverageUnitCost = s.AverageUnitCost, IsOpeningValueReviewed = s.IsOpeningValueReviewed, UpdatedAt = s.UpdatedAt }).ToListAsync());
+});
+
+app.MapGet("/api/inventory/stock-report", async
+    (WorkshopDbContext db, int? warehouseId = null, int? categoryId = null, string? q = null, bool lowStockOnly = false, int page = 1, int pageSize = 50) =>
+{
+    page = Math.Max(1, page);
+    pageSize = Math.Clamp(pageSize <= 0 ? 50 : pageSize, 1, 200);
+    var query = db.InventoryStocks.AsNoTracking().Include(s => s.Part).Include(s => s.Warehouse).AsQueryable();
+    if (warehouseId.HasValue) query = query.Where(s => s.WarehouseId == warehouseId.Value);
+    if (categoryId.HasValue) query = query.Where(s => s.Part!.CategoryId == categoryId.Value);
+    if (!string.IsNullOrWhiteSpace(q))
+    {
+        var term = q.Trim();
+        query = query.Where(s => s.Part!.Code.Contains(term) || s.Part.Name.Contains(term)
+            || (s.Part.Barcode != null && s.Part.Barcode.Contains(term))
+            || (s.Part.PartNumber != null && s.Part.PartNumber.Contains(term))
+            || (s.Part.Model != null && s.Part.Model.Contains(term))
+            || (s.Part.EnName != null && s.Part.EnName.Contains(term)));
+    }
+    if (lowStockOnly)
+        query = query.Where(s => s.Quantity <= (s.Part!.ReorderPoint > 0 ? s.Part.ReorderPoint : s.Part.MinStockLevel));
+
+    var totalCount = await query.CountAsync();
+    var totals = await query.Select(s => new { s.Quantity, s.InventoryValue }).ToListAsync();
+    var rows = await query.OrderBy(s => s.Part!.Name).ThenBy(s => s.Warehouse!.Name).ThenBy(s => s.Part!.Code)
+        .Skip((page - 1) * pageSize).Take(pageSize)
+        .Select(s => new InventoryStockReportRowDto
+        {
+            PartId = s.PartId, PartCode = s.Part!.Code, PartName = s.Part.Name, Category = s.Part.Category,
+            WarehouseId = s.WarehouseId, WarehouseName = s.Warehouse!.Name, Quantity = s.Quantity,
+            InventoryValue = s.InventoryValue, AverageUnitCost = s.Quantity == 0 ? 0 : s.InventoryValue / s.Quantity,
+            CostingMethod = s.Warehouse!.CostingMethod,
+            ReorderPoint = s.Part.ReorderPoint > 0 ? s.Part.ReorderPoint : s.Part.MinStockLevel,
+            MaxStock = s.Part.MaxStock > 0 ? s.Part.MaxStock : null,
+            IsLowStock = s.Quantity <= (s.Part.ReorderPoint > 0 ? s.Part.ReorderPoint : s.Part.MinStockLevel),
+            IsAboveMaxStock = s.Part.MaxStock > 0 && s.Quantity > s.Part.MaxStock,
+            IsOpeningValueReviewed = s.IsOpeningValueReviewed
+        }).ToListAsync();
+    return Results.Ok(new InventoryStockReportDto
+    {
+        Page = page, PageSize = pageSize, TotalCount = totalCount,
+        TotalQuantity = totals.Sum(x => x.Quantity), TotalValue = totals.Sum(x => x.InventoryValue), Items = rows
+    });
+});
+
+app.MapGet("/api/inventory/kardex", async
+    (int partId, int warehouseId, DateOnly? fromDate, DateOnly? toDate, WorkshopDbContext db) =>
+{
+    if (partId <= 0 || warehouseId <= 0) return Results.BadRequest(new { message = "کالا و انبار برای کاردکس الزامی است." });
+    if (fromDate.HasValue && toDate.HasValue && toDate.Value < fromDate.Value)
+        return Results.BadRequest(new { message = "تاریخ پایان کاردکس نمی‌تواند قبل از تاریخ شروع باشد." });
+    var part = await db.Parts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == partId);
+    var warehouse = await db.Warehouses.AsNoTracking().FirstOrDefaultAsync(w => w.Id == warehouseId);
+    if (part is null || warehouse is null) return Results.NotFound(new { message = "کالا یا انبار پیدا نشد." });
+
+    var ledger = await db.InventoryLedgerEntries.AsNoTracking().Include(e => e.Document).Include(e => e.DocumentLine)
+        .Where(e => e.PartId == partId && e.WarehouseId == warehouseId
+            && e.Document != null && e.Document.Status == InventoryDocumentStatus.Posted)
+        .OrderBy(e => e.Document!.DocumentDate).ThenBy(e => e.DocumentId).ThenBy(e => e.Id).ToListAsync();
+    var before = fromDate.HasValue
+        ? ledger.Where(e => DateOnly.FromDateTime(e.Document!.DocumentDate) < fromDate.Value).ToList()
+        : new List<InventoryLedgerEntry>();
+    var period = ledger.Where(e => (!fromDate.HasValue || DateOnly.FromDateTime(e.Document!.DocumentDate) >= fromDate.Value)
+        && (!toDate.HasValue || DateOnly.FromDateTime(e.Document!.DocumentDate) <= toDate.Value)).ToList();
+    var openingQuantity = before.Sum(e => e.QuantityChange);
+    var openingValue = before.Sum(e => e.ValueChange);
+    var balanceQuantity = openingQuantity;
+    var balanceValue = openingValue;
+    var rows = new List<InventoryKardexRowDto>();
+    foreach (var entry in period)
+    {
+        balanceQuantity += entry.QuantityChange;
+        balanceValue = decimal.Round(balanceValue + entry.ValueChange, 4, MidpointRounding.AwayFromZero);
+        rows.Add(new InventoryKardexRowDto
+        {
+            LedgerEntryId = entry.Id, DocumentId = entry.DocumentId, DocumentNumber = entry.Document!.Number,
+            DocumentKind = entry.Document.Kind, DocumentDate = entry.Document.DocumentDate,
+            Reference = entry.Document.Reference, Note = entry.Document.Note,
+            QuantityChange = entry.QuantityChange, UnitCost = entry.UnitCost, ValueChange = entry.ValueChange,
+            BatchNumber = entry.DocumentLine?.BatchNumber, SerialNumber = entry.DocumentLine?.SerialNumber,
+            ExpiryDate = entry.DocumentLine?.ExpiryDate,
+            BalanceQuantity = balanceQuantity, BalanceValue = balanceValue
+        });
+    }
+    return Results.Ok(new InventoryKardexReportDto
+    {
+        PartId = part.Id, PartCode = part.Code, PartName = part.Name, WarehouseId = warehouse.Id,
+        WarehouseName = warehouse.Name, FromDate = fromDate, ToDate = toDate,
+        OpeningQuantity = openingQuantity, OpeningValue = openingValue,
+        PeriodQuantityChange = period.Sum(e => e.QuantityChange), PeriodValueChange = period.Sum(e => e.ValueChange),
+        ClosingQuantity = balanceQuantity, ClosingValue = balanceValue, Entries = rows
+    });
+});
+
+app.MapPost("/api/inventory/valuation/rebuild", async
+    (InventoryValuationRebuildInput req, HttpContext http, IConfiguration config, WorkshopDbContext db) =>
+{
+    if (!string.Equals(http.Request.Headers["X-Acting-Role"].FirstOrDefault(), nameof(UserRole.Admin), StringComparison.Ordinal))
+        return Results.Forbid();
+    if (req.Apply && (!config.GetValue("Inventory:EnableDocumentPosting", false)
+        || !config.GetValue("Inventory:CutoverCompleted", false) || !inventoryPostingStartupValidated))
+        return Results.Conflict(new { message = "اعمال بازسازی فقط پس از فعال‌شدن ایمن posting و عبور پیش‌بررسی startup مجاز است؛ dry-run همچنان در دسترس است." });
+    try
+    {
+        var result = await InventoryValuationRebuildService.RebuildAsync(db, req.Apply);
+        if (req.Apply && !result.CanApply) return Results.Conflict(result);
+        return Results.Ok(result);
+    }
+    catch (InventoryPostingException ex) { return Results.BadRequest(new { message = ex.Message }); }
+});
+
+app.MapPut("/api/inventory/stocks/{partId:int}/{warehouseId:int}/opening-valuation", async
+    (int partId, int warehouseId, InventoryOpeningValuationInput req, WorkshopDbContext db) =>
+{
+    if (req.UnitCost < 0 || req.UnitCost != decimal.Round(req.UnitCost, 4))
+        return Results.BadRequest(new { message = "بهای افتتاحیه باید نامنفی و حداکثر چهار رقم اعشار باشد." });
+    await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+    var stock = await db.InventoryStocks.FirstOrDefaultAsync(s => s.PartId == partId && s.WarehouseId == warehouseId);
+    if (stock is null) return Results.NotFound(new { message = "ماندهٔ کالا/انبار پیدا نشد." });
+    if (await db.InventoryLedgerEntries.AnyAsync(e => e.PartId == partId && e.WarehouseId == warehouseId && e.Document != null && e.Document.Kind != InventoryDocumentKind.Opening))
+        return Results.Conflict(new { message = "برای این کالا/انبار گردش عملیاتی ثبت شده؛ ارزش افتتاحیه دیگر قابل بازنویسی نیست." });
+    var openingEntries = await db.InventoryLedgerEntries.Include(e => e.DocumentLine)
+        .Where(e => e.PartId == partId && e.WarehouseId == warehouseId && e.Document != null && e.Document.Kind == InventoryDocumentKind.Opening)
+        .OrderBy(e => e.Id).ToListAsync();
+    if (stock.Quantity > 0 && openingEntries.Count == 0)
+        return Results.Conflict(new { message = "ردپای سند افتتاحیه برای این مانده وجود ندارد." });
+
+    decimal balanceQuantity = 0, balanceValue = 0;
+    foreach (var entry in openingEntries)
+    {
+        entry.UnitCost = req.UnitCost;
+        entry.ValueChange = decimal.Round(entry.QuantityChange * req.UnitCost, 4, MidpointRounding.AwayFromZero);
+        balanceQuantity += entry.QuantityChange; balanceValue += entry.ValueChange;
+        entry.BalanceQuantityAfter = balanceQuantity; entry.BalanceValueAfter = balanceValue;
+        if (entry.DocumentLine is not null) entry.DocumentLine.UnitCost = req.UnitCost;
+    }
+    if (openingEntries.Count > 0 && balanceQuantity != stock.Quantity)
+        return Results.Conflict(new { message = "جمع سطرهای افتتاحیه با ماندهٔ فعلی برابر نیست؛ تطبیق دستی لازم است." });
+    stock.InventoryValue = decimal.Round(stock.Quantity * req.UnitCost, 4, MidpointRounding.AwayFromZero);
+    stock.IsOpeningValueReviewed = true; stock.UpdatedAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    await tx.CommitAsync();
+    return Results.Ok(new { stock.PartId, stock.WarehouseId, stock.Quantity, stock.InventoryValue, stock.IsOpeningValueReviewed });
+});
+
+app.MapGet("/api/inventory/ledger",  async (int? partId, int? warehouseId, WorkshopDbContext db) =>
+{
+    var query = db.InventoryLedgerEntries.AsNoTracking().AsQueryable();
+    if (partId.HasValue) query = query.Where(e => e.PartId == partId.Value);
+    if (warehouseId.HasValue) query = query.Where(e => e.WarehouseId == warehouseId.Value);
+    return Results.Ok(await query.OrderByDescending(e => e.Id).Take(500).Select(e => new
+    { e.Id, e.DocumentId, DocumentNumber = e.Document!.Number, e.DocumentLineId, e.PartId, e.WarehouseId,
+      e.QuantityChange, e.UnitCost, e.ValueChange, BatchNumber = e.DocumentLine!.BatchNumber,
+      SerialNumber = e.DocumentLine!.SerialNumber, ExpiryDate = e.DocumentLine!.ExpiryDate, e.BalanceQuantityAfter, e.BalanceValueAfter, e.CreatedAt }).ToListAsync());
+});
+
+app.MapGet("/api/inventory/reconciliation", async (WorkshopDbContext db) =>
+{
+    var parts = await db.Parts.AsNoTracking().Select(p => new { p.Id, p.Code, p.Name, p.StockQuantity }).ToListAsync();
+    var warehouses = await db.Warehouses.AsNoTracking().ToDictionaryAsync(w => w.Id, w => w.Name);
+    var defaultWarehouseId = await db.Warehouses.Where(w => w.IsDefault).Select(w => w.Id).FirstOrDefaultAsync();
+    var stocks = await db.InventoryStocks.AsNoTracking().Select(s => new
+    { s.PartId, s.WarehouseId, s.Quantity, s.InventoryValue, s.IsOpeningValueReviewed }).ToListAsync();
+    // Sum(decimal) is unsupported by the SQLite provider; fetch only the two numeric ledger fields and aggregate exactly in .NET.
+    var ledgerEntries = await db.InventoryLedgerEntries.AsNoTracking()
+        .Select(e => new { e.PartId, e.WarehouseId, e.QuantityChange, e.ValueChange }).ToListAsync();
+    var ledger = ledgerEntries.GroupBy(e => new { e.PartId, e.WarehouseId })
+        .Select(g => new { g.Key.PartId, g.Key.WarehouseId, Quantity = g.Sum(e => e.QuantityChange), Value = g.Sum(e => e.ValueChange) }).ToList();
+    var ledgerByStock = ledger.ToDictionary(x => (x.PartId, x.WarehouseId));
+    var partById = parts.ToDictionary(p => p.Id);
+    var rows = new List<InventoryReconciliationRowDto>();
+
+    foreach (var s in stocks)
+    {
+        ledgerByStock.TryGetValue((s.PartId, s.WarehouseId), out var l);
+        var part = partById.GetValueOrDefault(s.PartId);
+        var differences = new List<string>();
+        var ledgerQty = l?.Quantity ?? 0; var ledgerValue = l?.Value ?? 0;
+        if (ledgerQty != s.Quantity) differences.Add("مانده با جمع دفتر انبار برابر نیست.");
+        if (decimal.Round(ledgerValue, 4) != decimal.Round(s.InventoryValue, 4)) differences.Add("ارزش مانده با جمع دفتر برابر نیست.");
+        if (s.Quantity > 0 && !s.IsOpeningValueReviewed) differences.Add("ارزش افتتاحیه بازبینی نشده است.");
+        if (part is not null && differences.Count > 0)
+            rows.Add(new InventoryReconciliationRowDto
+            {
+                PartId = part.Id, PartCode = part.Code, PartName = part.Name, WarehouseId = s.WarehouseId,
+                WarehouseName = warehouses.GetValueOrDefault(s.WarehouseId, "?"), LegacyPartQuantity = part.StockQuantity,
+                StockQuantity = s.Quantity, LedgerQuantity = ledgerQty, StockValue = s.InventoryValue,
+                LedgerValue = ledgerValue, OpeningValueReviewed = s.IsOpeningValueReviewed, Differences = differences
+            });
+    }
+
+    var stockByPart = stocks.GroupBy(s => s.PartId).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
+    foreach (var p in parts)
+    {
+        var stockQty = stockByPart.GetValueOrDefault(p.Id);
+        if (stockQty == p.StockQuantity) continue;
+        var existing = rows.FirstOrDefault(r => r.PartId == p.Id);
+        if (existing is null)
+        {
+            existing = new InventoryReconciliationRowDto
+            {
+                PartId = p.Id, PartCode = p.Code, PartName = p.Name,
+                WarehouseId = defaultWarehouseId, WarehouseName = warehouses.GetValueOrDefault(defaultWarehouseId, "—"),
+                LegacyPartQuantity = p.StockQuantity, StockQuantity = stockQty,
+                LedgerQuantity = ledger.Where(x => x.PartId == p.Id).Sum(x => x.Quantity),
+                LedgerValue = ledger.Where(x => x.PartId == p.Id).Sum(x => x.Value)
+            };
+            rows.Add(existing);
+        }
+        existing.Differences.Add("موجودی تجمیعی قدیمی قطعه با جمع موجودی انبارها برابر نیست.");
+        existing.LegacyPartQuantity = p.StockQuantity;
+    }
+
+    foreach (var l in ledger.Where(l => !stocks.Any(s => s.PartId == l.PartId && s.WarehouseId == l.WarehouseId)))
+    {
+        if (!partById.TryGetValue(l.PartId, out var part)) continue;
+        rows.Add(new InventoryReconciliationRowDto
+        {
+            PartId = part.Id, PartCode = part.Code, PartName = part.Name, WarehouseId = l.WarehouseId,
+            WarehouseName = warehouses.GetValueOrDefault(l.WarehouseId, "?"), LegacyPartQuantity = part.StockQuantity,
+            LedgerQuantity = l.Quantity, LedgerValue = l.Value,
+            Differences = { "گردش دفتر بدون سطر ماندهٔ کالا/انبار است." }
+        });
+    }
+
+    var documents = await db.InventoryDocuments.AsNoTracking().Select(d => new { d.Id, d.Status }).ToListAsync();
+    var ledgerDocumentIds = (await db.InventoryLedgerEntries.AsNoTracking().Select(e => e.DocumentId).Distinct().ToListAsync()).ToHashSet();
+    var postedMissingLedger = documents.Count(d => d.Status == InventoryDocumentStatus.Posted && !ledgerDocumentIds.Contains(d.Id));
+    var nonPostedWithLedger = documents.Count(d => d.Status != InventoryDocumentStatus.Posted && ledgerDocumentIds.Contains(d.Id));
+    var deliveredRequestIds = await db.PartRequests.AsNoTracking().Where(r => r.Status == PartRequestStatus.Delivered).Select(r => r.Id).ToListAsync();
+    var issueRequestIds = (await db.InventoryDocumentLines.AsNoTracking()
+        .Where(l => l.PartRequestId.HasValue && l.Document!.Kind == InventoryDocumentKind.Issue
+            && l.Document.Status == InventoryDocumentStatus.Posted)
+        .Select(l => l.PartRequestId!.Value).Distinct().ToListAsync()).ToHashSet();
+    var legacyDelivered = deliveredRequestIds.Count(id => !issueRequestIds.Contains(id));
+
+    var report = new InventoryReconciliationReportDto
+    {
+        PartCount = parts.Count, StockRowCount = stocks.Count, LedgerEntryCount = ledgerEntries.Count,
+        DraftDocumentCount = documents.Count(d => d.Status == InventoryDocumentStatus.Draft),
+        PostedDocumentCount = documents.Count(d => d.Status == InventoryDocumentStatus.Posted),
+        LegacyDeliveredRequestsWithoutNewIssueDocument = legacyDelivered,
+        LegacyQuantityTotal = parts.Sum(p => (decimal)p.StockQuantity), InventoryStockQuantityTotal = stocks.Sum(s => s.Quantity),
+        LedgerQuantityTotal = ledger.Sum(e => e.Quantity), InventoryValueTotal = stocks.Sum(s => s.InventoryValue),
+        Differences = rows.Take(250).ToList()
+    };
+    if (rows.Any(r => r.Differences.Any(d => d.Contains("برابر نیست", StringComparison.Ordinal) || d.Contains("بدون سطر", StringComparison.Ordinal))))
+        report.BlockingIssues.Add("اختلاف مقدار/ارزش میان مانده، دفتر یا موجودی قدیمی وجود دارد.");
+    if (stocks.Any(s => s.Quantity > 0 && !s.IsOpeningValueReviewed))
+        report.BlockingIssues.Add("ارزش افتتاحیهٔ یک یا چند ماندهٔ مثبت بازبینی نشده است.");
+    if (postedMissingLedger > 0) report.BlockingIssues.Add($"{postedMissingLedger} سند قطعی‌شده دفتر گردش ندارد.");
+    if (nonPostedWithLedger > 0) report.BlockingIssues.Add($"{nonPostedWithLedger} سند غیرقطعی دارای گردش دفتر است.");
+    report.DataReconciled = report.BlockingIssues.Count == 0;
+    return Results.Ok(report);
+});
+
+// پیش‌بررسی cutover فقط خواندنی است؛ هیچ flag یا داده‌ای را تغییر نمی‌دهد.
+app.MapGet("/api/inventory/cutover-readiness", async (WorkshopDbContext db, IConfiguration config) =>
+{
+    var providerName = db.Database.ProviderName ?? "Unknown";
+    var isSqlServer = providerName.Contains("SqlServer", StringComparison.OrdinalIgnoreCase);
+    var postingEnabled = config.GetValue("Inventory:EnableDocumentPosting", false);
+    var cutoverCompleted = config.GetValue("Inventory:CutoverCompleted", false);
+    var report = new InventoryCutoverReadinessDto
+    {
+        DatabaseProvider = providerName,
+        IsSqlServer = isSqlServer,
+        PostingEnabled = postingEnabled,
+        CutoverCompletedFlag = cutoverCompleted,
+        FeatureFlagsConsistent = postingEnabled == cutoverCompleted
+    };
+
+    try { report.DatabaseReachable = await db.Database.CanConnectAsync(); }
+    catch (Exception ex) { Console.WriteLine("[Inventory preflight] Database connectivity check failed: " + ex.Message); }
+
+    var appliedMigrations = new List<string>();
+    var pendingMigrations = new List<string>();
+    if (isSqlServer && report.DatabaseReachable)
+    {
+        try
+        {
+            appliedMigrations = (await db.Database.GetAppliedMigrationsAsync()).ToList();
+            pendingMigrations = (await db.Database.GetPendingMigrationsAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("[Inventory preflight] Migration check failed: " + ex.Message);
+            pendingMigrations.Add("migration-status-unavailable");
+        }
+    }
+    report.AppliedMigrationCount = isSqlServer && report.DatabaseReachable ? appliedMigrations.Count : -1;
+    report.PendingMigrationCount = isSqlServer && report.DatabaseReachable ? pendingMigrations.Count : -1;
+
+    // Do not query new inventory tables on an unmigrated SQL Server: this endpoint must still explain the pending state instead of returning 500.
+    var dataChecksAvailable = !isSqlServer || (report.DatabaseReachable && pendingMigrations.Count == 0);
+    var legacyBalancesMatch = false; var stockLedgerMatches = false; var documentLedgerMatches = false;
+    if (dataChecksAvailable && report.DatabaseReachable)
+    {
+        try
+        {
+            var parts = await db.Parts.AsNoTracking().Select(p => new { p.Id, p.StockQuantity }).ToListAsync();
+            var stocks = await db.InventoryStocks.AsNoTracking().Select(s => new
+            { s.PartId, s.WarehouseId, s.Quantity, s.InventoryValue, s.IsOpeningValueReviewed }).ToListAsync();
+            var ledgerEntries = await db.InventoryLedgerEntries.AsNoTracking().Select(e => new
+            { e.PartId, e.WarehouseId, e.DocumentId, e.QuantityChange, e.ValueChange }).ToListAsync();
+            var ledger = ledgerEntries.GroupBy(e => new { e.PartId, e.WarehouseId }).ToDictionary(g =>
+                (g.Key.PartId, g.Key.WarehouseId), g => (Quantity: g.Sum(e => e.QuantityChange), Value: g.Sum(e => e.ValueChange)));
+            var stockByKey = stocks.ToDictionary(s => (s.PartId, s.WarehouseId));
+            var stockByPart = stocks.GroupBy(s => s.PartId).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
+            stockLedgerMatches = stocks.All(s => ledger.TryGetValue((s.PartId, s.WarehouseId), out var movement)
+                && movement.Quantity == s.Quantity && decimal.Round(movement.Value, 4) == decimal.Round(s.InventoryValue, 4))
+                && ledger.Keys.All(key => stockByKey.ContainsKey(key));
+            legacyBalancesMatch = parts.All(p => stockByPart.GetValueOrDefault(p.Id) == p.StockQuantity);
+            var documents = await db.InventoryDocuments.AsNoTracking().Select(d => new { d.Id, d.Status }).ToListAsync();
+            var ledgerDocumentIds = ledgerEntries.Select(e => e.DocumentId).ToHashSet();
+            documentLedgerMatches = documents.All(d => d.Status == InventoryDocumentStatus.Posted
+                ? ledgerDocumentIds.Contains(d.Id) : !ledgerDocumentIds.Contains(d.Id));
+            report.PositiveUnreviewedStockCount = stocks.Count(s => s.Quantity > 0 && !s.IsOpeningValueReviewed);
+            report.NegativeLegacyPartCount = parts.Count(p => p.StockQuantity < 0);
+            report.DraftDocumentCount = documents.Count(d => d.Status == InventoryDocumentStatus.Draft);
+            report.PartCount = parts.Count; report.StockRowCount = stocks.Count; report.LedgerEntryCount = ledgerEntries.Count;
+        }
+        catch (Exception ex)
+        {
+            dataChecksAvailable = false;
+            Console.WriteLine("[Inventory preflight] Inventory schema/data check failed: " + ex.Message);
+        }
+    }
+    else dataChecksAvailable = false;
+    if (!dataChecksAvailable)
+    {
+        report.PositiveUnreviewedStockCount = -1; report.NegativeLegacyPartCount = -1; report.DraftDocumentCount = -1;
+        report.PartCount = -1; report.StockRowCount = -1; report.LedgerEntryCount = -1;
+    }
+
+    void AddCheck(string code, string title, bool passed, string detail)
+        => report.Checks.Add(new InventoryCutoverCheckDto { Code = code, Title = title, Passed = passed, Detail = detail });
+
+    AddCheck("sql-server", "پایگاه هدف SQL Server است", isSqlServer,
+        isSqlServer ? providerName : "این بررسی روی پایگاه غیر SQL Server انجام شده و cutover عملیاتی را تأیید نمی‌کند.");
+    AddCheck("database", "پایگاه داده در دسترس است", report.DatabaseReachable,
+        report.DatabaseReachable ? "اتصال خواندنی موفق بود." : "اتصال به پایگاه برقرار نشد.");
+    AddCheck("migrations", "وضعیت migrationها", isSqlServer && report.DatabaseReachable && pendingMigrations.Count == 0,
+        !isSqlServer ? "برای SQLite قابل ارزیابی نیست."
+            : !report.DatabaseReachable ? "به‌دلیل در دسترس نبودن پایگاه بررسی نشد."
+            : pendingMigrations.Count == 0 ? $"بدون migration معوق؛ {appliedMigrations.Count} migration ثبت‌شده."
+            : $"{pendingMigrations.Count} migration معوق یا وضعیت migration نامشخص است.");
+    AddCheck("inventory-schema", "ساختار و دادهٔ انبار قابل بررسی است", dataChecksAvailable,
+        dataChecksAvailable ? "جدول‌های انبار در دسترس‌اند." : "ابتدا migrationها را اعمال کنید یا دسترسی/ساختار پایگاه را بررسی کنید.");
+    AddCheck("balances", "تطبیق ماندهٔ legacy با انبارها", dataChecksAvailable && legacyBalancesMatch,
+        !dataChecksAvailable ? "به‌دلیل آماده‌نبودن schema، تطبیق انجام نشد."
+            : legacyBalancesMatch ? "جمع موجودی انبارها با موجودی تجمیعی قطعات برابر است." : "موجودی legacy و جمع مانده‌های انبار برابر نیست.");
+    AddCheck("ledger", "تطبیق مانده با دفتر گردش", dataChecksAvailable && stockLedgerMatches && documentLedgerMatches,
+        !dataChecksAvailable ? "به‌دلیل آماده‌نبودن schema، تطبیق انجام نشد."
+            : stockLedgerMatches && documentLedgerMatches ? "مقدار/ارزش مانده و دفتر و وضعیت اسناد سازگارند." : "اختلاف مانده/دفتر یا سند قطعی/غیرقطعی مشاهده شد.");
+    AddCheck("opening-values", "بازبینی ارزش افتتاحیه", dataChecksAvailable && report.PositiveUnreviewedStockCount == 0,
+        !dataChecksAvailable ? "به‌دلیل آماده‌نبودن schema بررسی نشد."
+            : report.PositiveUnreviewedStockCount == 0 ? "همهٔ مانده‌های مثبت بازبینی شده‌اند." : $"{report.PositiveUnreviewedStockCount} ماندهٔ مثبت ارزش بازبینی‌نشده دارد.");
+    AddCheck("negative-legacy", "نبود موجودی legacy منفی", dataChecksAvailable && report.NegativeLegacyPartCount == 0,
+        !dataChecksAvailable ? "به‌دلیل آماده‌نبودن schema بررسی نشد."
+            : report.NegativeLegacyPartCount == 0 ? "موجودی منفی legacy پیدا نشد." : $"{report.NegativeLegacyPartCount} کالا موجودی legacy منفی دارد.");
+    AddCheck("draft-documents", "تعیین تکلیف پیش‌نویس‌ها", dataChecksAvailable && report.DraftDocumentCount == 0,
+        !dataChecksAvailable ? "به‌دلیل آماده‌نبودن schema بررسی نشد."
+            : report.DraftDocumentCount == 0 ? "پیش‌نویس باز وجود ندارد." : $"{report.DraftDocumentCount} پیش‌نویس باز باقی مانده است.");
+    AddCheck("feature-flags", "سازگاری پرچم‌های قطعی‌سازی", report.FeatureFlagsConsistent,
+        report.FeatureFlagsConsistent ? "دو پرچم یا هر دو خاموش‌اند یا هر دو روشن." : "دو پرچم باید هم‌زمان تغییر کنند؛ وضعیت فعلی ناسازگار است.");
+
+    report.TechnicalPreflightPassed = report.Checks.All(c => c.Passed);
+    report.DataChanged = false;
+    return Results.Ok(report);
+});
+
 // ---------------- انبار و درخواست قطعه (گام ۳) ----------------
 // قانون موجودی: «درخواست» موجودی را کم نمی‌کند؛ «تحویل» کسر می‌کند؛ «برگشت» برمی‌گرداند؛ فاکتور فقط «مصرف» را می‌بیند.
 app.MapGet("/api/parts", async (string? q, string? category, WorkshopDbContext db) =>
 {
     var query = db.Parts.AsNoTracking().AsQueryable();
     if (!string.IsNullOrWhiteSpace(q))
-        query = query.Where(x => x.Name.Contains(q) || x.Code.Contains(q) || (x.Brand != null && x.Brand.Contains(q)));
+    {
+        var term = q.Trim();
+        query = query.Where(x => x.Name.Contains(term) || x.Code.Contains(term)
+            || (x.Brand != null && x.Brand.Contains(term)) || (x.Barcode != null && x.Barcode.Contains(term))
+            || (x.PartNumber != null && x.PartNumber.Contains(term)) || (x.Model != null && x.Model.Contains(term))
+            || (x.EnName != null && x.EnName.Contains(term)));
+    }
     if (!string.IsNullOrWhiteSpace(category)) query = query.Where(x => x.Category == category);
     var list = await query.OrderBy(x => x.Category).ThenBy(x => x.Name).ToListAsync();
     return Results.Ok(list.Select(ToPart).ToList());
 });
 
-app.MapPost("/api/parts", async (PartInput req, WorkshopDbContext db) =>
+app.MapPost("/api/parts", async (PartInput req, WorkshopDbContext db, IConfiguration config) =>
 {
     if (string.IsNullOrWhiteSpace(req.Code) || string.IsNullOrWhiteSpace(req.Name))
         return Results.BadRequest(new { message = "کد و نام قطعه الزامی است." });
-    if (await db.Parts.AnyAsync(p => p.Code == req.Code))
+    var catalogError = ValidatePartCatalogInput(req);
+    if (catalogError is not null) return Results.BadRequest(new { message = catalogError });
+    if (req.StockQuantity > 0 && (req.TrackBatch || req.TrackSerial || req.TrackExpiry))
+        return Results.BadRequest(new { message = "برای کالای رهگیری‌شده، موجودی اولیه را پس از ساخت کالا از سند افتتاحیهٔ دارای بچ/سریال/انقضا ثبت کنید." });
+    var attributeError = await InventoryProductAttributeEndpoints.ValidatePartValuesAsync(db, 0, req.CategoryId, req.Attributes);
+    if (attributeError is not null) return Results.BadRequest(new { message = attributeError });
+    if (await db.Parts.AnyAsync(p => p.Code == req.Code.Trim()))
         return Results.BadRequest(new { message = "این کد قطعه قبلا ثبت شده است." });
+    if (req.CategoryId.HasValue && !await db.PartCategories.AnyAsync(c => c.Id == req.CategoryId && c.IsActive))
+        return Results.BadRequest(new { message = "گروه کالای انتخاب‌شده معتبر یا فعال نیست." });
+    var categoryName = req.CategoryId.HasValue ? await db.PartCategories.Where(c => c.Id == req.CategoryId).Select(c => c.Name).FirstAsync() : req.Category;
     var part = new Part
     {
-        Code = req.Code.Trim(), Name = req.Name.Trim(), Category = req.Category, Brand = req.Brand,
-        FitsFor = req.FitsFor, Location = req.Location, Unit = req.Unit,
+        Code = req.Code.Trim(), Name = req.Name.Trim(), Category = categoryName, CategoryId = req.CategoryId,
+        Brand = CleanPartText(req.Brand, 100), FitsFor = CleanPartText(req.FitsFor, 500), Location = CleanPartText(req.Location, 100),
+        Unit = string.IsNullOrWhiteSpace(req.Unit) ? "عدد" : CleanPartText(req.Unit, 50),
+        EnName = CleanPartText(req.EnName, 200), SecondUnit = CleanPartText(req.SecondUnit, 50), UnitFactor = req.UnitFactor,
+        Model = CleanPartText(req.Model, 100), PartNumber = CleanPartText(req.PartNumber, 100), Barcode = CleanPartText(req.Barcode, 100),
         PurchasePrice = req.PurchasePrice, SalePrice = req.SalePrice,
-        MinStockLevel = Math.Max(0, req.MinStockLevel), StockQuantity = Math.Max(0, req.StockQuantity)
+        MinStockLevel = Math.Max(0, req.MinStockLevel), ReorderPoint = req.ReorderPoint ?? Math.Max(0, req.MinStockLevel),
+        MaxStock = req.MaxStock, MinOrderQty = req.MinOrderQty,
+        TrackBatch = req.TrackBatch, TrackSerial = req.TrackSerial, TrackExpiry = req.TrackExpiry,
+        ShelfLifeDays = req.ShelfLifeDays, Weight = req.Weight, Length = req.Length, Width = req.Width, Height = req.Height,
+        Description = CleanPartText(req.Description, 2000), Note = CleanPartText(req.Note, 1000),
+        StockQuantity = Math.Max(0, req.StockQuantity)
     };
+    var cutoverEnabled = config.GetValue("Inventory:EnableDocumentPosting", false) && config.GetValue("Inventory:CutoverCompleted", false);
+    var needsAtomicCreate = cutoverEnabled || req.Attributes is not null;
+    await using var inventoryInitializationTransaction = needsAtomicCreate
+        ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
     db.Parts.Add(part);
     await db.SaveChangesAsync();
+    if (req.Attributes is not null)
+        await InventoryProductAttributeEndpoints.SavePartValuesAsync(db, part.Id, req.Attributes);
     if (part.StockQuantity > 0)
     {
         db.InventoryTransactions.Add(new InventoryTransaction
         { PartId = part.Id, QuantityChange = part.StockQuantity, BalanceAfter = part.StockQuantity, TransactionType = "Initial", Note = "موجودی اولیه" });
         await db.SaveChangesAsync();
     }
+    if (cutoverEnabled) await InventoryDocumentService.InitializeNewPartStockAsync(db, part.Id);
+    if (inventoryInitializationTransaction is not null) await inventoryInitializationTransaction.CommitAsync();
     return Results.Created($"/api/parts/{part.Id}", ToPart(part));
 });
 
@@ -1003,31 +1690,72 @@ app.MapPut("/api/parts/{id:int}", async (int id, PartInput req, WorkshopDbContex
     var part = await db.Parts.FirstOrDefaultAsync(x => x.Id == id);
     if (part is null) return Results.NotFound();
     if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest(new { message = "نام قطعه الزامی است." });
+    var catalogError = ValidatePartCatalogInput(req);
+    if (catalogError is not null) return Results.BadRequest(new { message = catalogError });
+    if (part.StockQuantity > 0 && (part.TrackBatch != req.TrackBatch || part.TrackSerial != req.TrackSerial || part.TrackExpiry != req.TrackExpiry))
+        return Results.Conflict(new { message = "پرچم‌های رهگیری را در حالی که موجودی کالا مثبت است تغییر ندهید؛ ابتدا موجودی را از مسیر سندی تعیین تکلیف کنید." });
     if (!string.IsNullOrWhiteSpace(req.Code) && req.Code.Trim() != part.Code
         && await db.Parts.AnyAsync(x => x.Code == req.Code.Trim()))
         return Results.BadRequest(new { message = "این کد قطعه قبلا ثبت شده است." });
+    if (req.CategoryId.HasValue && !await db.PartCategories.AnyAsync(c => c.Id == req.CategoryId && c.IsActive)) return Results.BadRequest(new { message = "گروه کالای انتخاب‌شده معتبر یا فعال نیست." });
+    var attributeError = await InventoryProductAttributeEndpoints.ValidatePartValuesAsync(db, id, req.CategoryId, req.Attributes);
+    if (attributeError is not null) return Results.BadRequest(new { message = attributeError });
+    await using var attributeTransaction = req.Attributes is not null
+        ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
     if (!string.IsNullOrWhiteSpace(req.Code)) part.Code = req.Code.Trim();
-    part.Name = req.Name.Trim(); part.Category = req.Category; part.Brand = req.Brand;
-    part.FitsFor = req.FitsFor; part.Location = req.Location; part.Unit = req.Unit;
+    part.Name = req.Name.Trim(); part.CategoryId = req.CategoryId;
+    part.Category = req.CategoryId.HasValue ? await db.PartCategories.Where(c => c.Id == req.CategoryId).Select(c => c.Name).FirstAsync() : req.Category;
+    part.Brand = CleanPartText(req.Brand, 100);
+    part.FitsFor = CleanPartText(req.FitsFor, 500); part.Location = CleanPartText(req.Location, 100);
+    part.Unit = string.IsNullOrWhiteSpace(req.Unit) ? "عدد" : CleanPartText(req.Unit, 50);
+    part.EnName = CleanPartText(req.EnName, 200); part.SecondUnit = CleanPartText(req.SecondUnit, 50); part.UnitFactor = req.UnitFactor;
+    part.Model = CleanPartText(req.Model, 100); part.PartNumber = CleanPartText(req.PartNumber, 100); part.Barcode = CleanPartText(req.Barcode, 100);
     part.PurchasePrice = req.PurchasePrice; part.SalePrice = req.SalePrice;
-    part.MinStockLevel = Math.Max(0, req.MinStockLevel);
+    part.MinStockLevel = Math.Max(0, req.MinStockLevel); part.ReorderPoint = req.ReorderPoint ?? Math.Max(0, req.MinStockLevel);
+    part.MaxStock = req.MaxStock; part.MinOrderQty = req.MinOrderQty;
+    part.TrackBatch = req.TrackBatch; part.TrackSerial = req.TrackSerial; part.TrackExpiry = req.TrackExpiry;
+    part.ShelfLifeDays = req.ShelfLifeDays; part.Weight = req.Weight; part.Length = req.Length; part.Width = req.Width; part.Height = req.Height;
+    part.Description = CleanPartText(req.Description, 2000); part.Note = CleanPartText(req.Note, 1000);
     await db.SaveChangesAsync();
+    if (req.Attributes is not null)
+        await InventoryProductAttributeEndpoints.SavePartValuesAsync(db, part.Id, req.Attributes);
+    if (attributeTransaction is not null) await attributeTransaction.CommitAsync();
     return Results.Ok(ToPart(part));
 });
 
 // تعدیل دستی انبار (ورود خرید / اصلاح / برگشت متفرقه) — خروجی منفی بیش از موجودی ممنوع
-app.MapPost("/api/parts/{id:int}/stock-adjustment", async (int id, StockAdjustmentRequest req, WorkshopDbContext db) =>
+app.MapPost("/api/parts/{id:int}/stock-adjustment", async (int id, StockAdjustmentRequest req, WorkshopDbContext db, IConfiguration config) =>
 {
+    await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
     var part = await db.Parts.FirstOrDefaultAsync(p => p.Id == id);
     if (part is null) return Results.NotFound();
     if (req.QuantityChange == 0) return Results.BadRequest(new { message = "تعداد تعدیل نمی‌تواند صفر باشد." });
+    if (config.GetValue("Inventory:EnableDocumentPosting", false) && config.GetValue("Inventory:CutoverCompleted", false))
+    {
+        var warehouseId = await db.Warehouses.Where(w => w.IsDefault).Select(w => w.Id).FirstAsync();
+        var (doc, createError) = await InventoryDocumentService.CreateAsync(db, new InventoryDocumentInput
+        {
+            DocumentTypeId = 5, DestinationWarehouseId = warehouseId, Note = req.Note,
+            Lines = { new InventoryDocumentLineInput { PartId = id, Quantity = req.QuantityChange, UnitCost = req.QuantityChange > 0 ? part.PurchasePrice : 0 } }
+        }, "Stock adjustment");
+        if (createError is not null) return Results.BadRequest(new { message = createError });
+        try
+        {
+            var postError = await InventoryDocumentService.PostAsync(db, doc!.Id, "Stock adjustment");
+            if (postError is not null) { await tx.RollbackAsync(); return Results.BadRequest(new { message = postError }); }
+            await tx.CommitAsync();
+            return Results.Ok(new PartDto { Id = part.Id, Code = part.Code, Name = part.Name, Unit = part.Unit, SalePrice = part.SalePrice, StockQuantity = part.StockQuantity, CategoryId = part.CategoryId });
+        }
+        catch (InventoryPostingException ex) { await tx.RollbackAsync(); return Results.BadRequest(new { message = ex.Message }); }
+    }
     var balance = part.StockQuantity + req.QuantityChange;
     if (balance < 0) return Results.BadRequest(new { message = "موجودی نمی‌تواند منفی شود." });
     part.StockQuantity = balance;
     db.InventoryTransactions.Add(new InventoryTransaction
     { PartId = id, QuantityChange = req.QuantityChange, BalanceAfter = balance, TransactionType = "Adjustment", Note = req.Note });
     await db.SaveChangesAsync();
-    return Results.Ok(new PartDto { Id = part.Id, Code = part.Code, Name = part.Name, Unit = part.Unit, SalePrice = part.SalePrice, StockQuantity = part.StockQuantity });
+    await tx.CommitAsync();
+    return Results.Ok(new PartDto { Id = part.Id, Code = part.Code, Name = part.Name, Unit = part.Unit, SalePrice = part.SalePrice, StockQuantity = part.StockQuantity, CategoryId = part.CategoryId });
 });
 
 app.MapGet("/api/parts/{id:int}/transactions", async (int id, WorkshopDbContext db) =>
@@ -1086,7 +1814,7 @@ app.MapGet("/api/partrequests/{id:int}", async (int id, WorkshopDbContext db) =>
     return Results.Ok(new PartRequestDetailDto
     {
         Id = b.Id, WorkOrderId = b.WorkOrderId, ReceptionId = b.ReceptionId, ReceptionNumber = b.ReceptionNumber,
-        PlateNumber = b.PlateNumber, VehicleTitle = b.VehicleTitle, WorkStationName = b.WorkStationName,
+        PlateNumber = b.PlateNumber, VehicleTitle = b.VehicleTitle, WorkStationName = b.WorkStationName, WorkStationId = b.WorkStationId,
         PartId = b.PartId, PartCode = b.PartCode, PartName = b.PartName, Quantity = b.Quantity, Priority = b.Priority, RequestNote = b.RequestNote, Status = b.Status,
         WarehouseNote = b.WarehouseNote, RequestedAt = b.RequestedAt, DecidedAt = b.DecidedAt, DeliveredAt = b.DeliveredAt,
         ConsumedQuantity = b.ConsumedQuantity, ReturnedQuantity = b.ReturnedQuantity, UnitPrice = b.UnitPrice,
@@ -1148,14 +1876,65 @@ app.MapPut("/api/partrequests/{id:int}/decision", async (int id, WarehouseDecisi
 });
 
 // تحویل قطعه به ایستگاه: اینجاست که موجودی کسر و قیمت برای فاکتور قفل می‌شود
-app.MapPut("/api/partrequests/{id:int}/deliver", async (int id, WorkshopDbContext db) =>
+app.MapPut("/api/partrequests/{id:int}/deliver", async (int id, HttpRequest request, WorkshopDbContext db, IConfiguration config) =>
 {
+    var req = request.ContentLength > 0
+        ? await request.ReadFromJsonAsync<PartRequestDeliveryInput>() ?? new PartRequestDeliveryInput()
+        : new PartRequestDeliveryInput();
+    req.SerialNumbers ??= new List<string>();
+    await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
     var pr = await db.PartRequests.Include(x => x.Part).FirstOrDefaultAsync(x => x.Id == id);
     if (pr is null) return Results.NotFound();
     if (pr.Status != PartRequestStatus.Approved)
         return Results.BadRequest(new { message = "فقط درخواست تأییدشده قابل تحویل است." });
     if (pr.Part!.StockQuantity < pr.Quantity)
         return Results.BadRequest(new { message = $"موجودی کافی نیست (موجود: {pr.Part.StockQuantity}). ابتدا انبار را تعدیل کنید." });
+    var serials = req.SerialNumbers.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList();
+    if (serials.Count != serials.Distinct(StringComparer.OrdinalIgnoreCase).Count())
+        return Results.BadRequest(new { message = "شماره سریال تکراری است." });
+    if (pr.Part.TrackBatch && string.IsNullOrWhiteSpace(req.BatchNumber))
+        return Results.BadRequest(new { message = "شماره بچ برای این کالا الزامی است." });
+    if (pr.Part.TrackSerial && serials.Count != pr.Quantity)
+        return Results.BadRequest(new { message = $"برای تحویل این کالای سریال‌دار، دقیقاً {pr.Quantity} شماره سریال وارد کنید." });
+    if (!pr.Part.TrackSerial && serials.Count > 0)
+        return Results.BadRequest(new { message = "این کالا سریال‌دار نیست." });
+    if (pr.Part.TrackExpiry && !req.ExpiryDate.HasValue)
+        return Results.BadRequest(new { message = "تاریخ انقضا برای این کالا الزامی است." });
+    if ((pr.Part.TrackBatch || pr.Part.TrackSerial || pr.Part.TrackExpiry)
+        && !(config.GetValue("Inventory:EnableDocumentPosting", false) && config.GetValue("Inventory:CutoverCompleted", false)))
+        return Results.Conflict(new { message = "تحویل کالای رهگیری‌شده نیازمند فعال بودن ثبت سند انبار است." });
+    if (config.GetValue("Inventory:EnableDocumentPosting", false) && config.GetValue("Inventory:CutoverCompleted", false))
+    {
+        var warehouseId = await db.Warehouses.Where(w => w.IsDefault).Select(w => w.Id).FirstAsync();
+        var (doc, createError) = await InventoryDocumentService.CreateAsync(db, new InventoryDocumentInput
+        {
+            DocumentTypeId = 3, SourceWarehouseId = warehouseId, Reference = $"PART-REQUEST-{pr.Id}",
+            Note = $"تحویل درخواست قطعه {pr.Id}",
+            Lines = pr.Part.TrackSerial
+                ? serials.Select(serial => new InventoryDocumentLineInput
+                {
+                    PartId = pr.PartId, PartRequestId = pr.Id, Quantity = 1, SalePriceSnapshot = pr.Part.SalePrice,
+                    UnitCost = 0, BatchNumber = req.BatchNumber, SerialNumber = serial, ExpiryDate = req.ExpiryDate
+                }).ToList()
+                : new List<InventoryDocumentLineInput>
+                {
+                    new() { PartId = pr.PartId, PartRequestId = pr.Id, Quantity = pr.Quantity, SalePriceSnapshot = pr.Part.SalePrice,
+                        UnitCost = 0, BatchNumber = req.BatchNumber, ExpiryDate = req.ExpiryDate }
+                }
+        }, "Warehouse workflow");
+        if (createError is not null) { await tx.RollbackAsync(); return Results.BadRequest(new { message = createError }); }
+        try
+        {
+            var postError = await InventoryDocumentService.PostAsync(db, doc!.Id, "Warehouse workflow");
+            if (postError is not null) { await tx.RollbackAsync(); return Results.BadRequest(new { message = postError }); }
+            pr.UnitPrice = pr.Part.SalePrice;
+            pr.Status = PartRequestStatus.Delivered; pr.DeliveredAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
+        }
+        catch (InventoryPostingException ex) { await tx.RollbackAsync(); return Results.BadRequest(new { message = ex.Message }); }
+    }
     pr.Part.StockQuantity -= pr.Quantity;
     pr.UnitPrice = pr.Part.SalePrice;
     pr.Status = PartRequestStatus.Delivered; pr.DeliveredAt = DateTime.UtcNow;
@@ -1165,12 +1944,14 @@ app.MapPut("/api/partrequests/{id:int}/deliver", async (int id, WorkshopDbContex
         TransactionType = "IssueToStation", PartRequestId = pr.Id, Note = $"تحویل به ایستگاه (درخواست {pr.Id})"
     });
     await db.SaveChangesAsync();
+    await tx.CommitAsync();
     return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
 });
 
 // ثبت مصرف واقعی توسط ایستگاه — فقط تا سقف تحویل‌شده منهای برگشتی
 app.MapPost("/api/partrequests/{id:int}/consume", async (int id, QuantityRequest req, WorkshopDbContext db) =>
 {
+    await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
     var pr = await db.PartRequests.FirstOrDefaultAsync(x => x.Id == id);
     if (pr is null) return Results.NotFound();
     if (pr.Status != PartRequestStatus.Delivered) return Results.BadRequest(new { message = "مصرف فقط بعد از تحویل قابل ثبت است." });
@@ -1179,18 +1960,79 @@ app.MapPost("/api/partrequests/{id:int}/consume", async (int id, QuantityRequest
         return Results.BadRequest(new { message = $"تعداد مصرف نامعتبر است (قابل مصرف: {available})." });
     pr.ConsumedQuantity += req.Quantity;
     await db.SaveChangesAsync();
+    await tx.CommitAsync();
     return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
 });
 
 // برگشت قطعه مصرف‌نشده به انبار — موجودی برمی‌گردد
-app.MapPost("/api/partrequests/{id:int}/return", async (int id, QuantityRequest req, WorkshopDbContext db) =>
+app.MapPost("/api/partrequests/{id:int}/return", async (int id, QuantityRequest req, WorkshopDbContext db, IConfiguration config) =>
 {
+    await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
     var pr = await db.PartRequests.Include(x => x.Part).FirstOrDefaultAsync(x => x.Id == id);
     if (pr is null) return Results.NotFound();
     if (pr.Status != PartRequestStatus.Delivered) return Results.BadRequest(new { message = "برگشت فقط بعد از تحویل قابل ثبت است." });
     var available = pr.Quantity - pr.ConsumedQuantity - pr.ReturnedQuantity;
     if (req.Quantity <= 0 || req.Quantity > available)
         return Results.BadRequest(new { message = $"تعداد برگشت نامعتبر است (قابل برگشت: {available})." });
+    req.SerialNumbers ??= new List<string>();
+    var returnSerials = req.SerialNumbers.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList();
+    if (returnSerials.Count != returnSerials.Distinct(StringComparer.OrdinalIgnoreCase).Count())
+        return Results.BadRequest(new { message = "شماره سریال تکراری است." });
+    if (pr.Part!.TrackBatch && string.IsNullOrWhiteSpace(req.BatchNumber))
+        return Results.BadRequest(new { message = "شماره بچ برای این کالا الزامی است." });
+    if (pr.Part.TrackSerial && returnSerials.Count != req.Quantity)
+        return Results.BadRequest(new { message = $"برای برگشت کالای سریال‌دار، دقیقاً {req.Quantity} شماره سریال وارد کنید." });
+    if (pr.Part.TrackSerial)
+    {
+        var deliveredSerials = await db.InventoryLedgerEntries.AsNoTracking()
+            .Where(e => e.DocumentLine != null && e.DocumentLine.PartRequestId == pr.Id && e.QuantityChange < 0
+                && e.DocumentLine.SerialNumber != null)
+            .Select(e => e.DocumentLine!.SerialNumber!).ToListAsync();
+        if (returnSerials.Any(serial => !deliveredSerials.Contains(serial, StringComparer.OrdinalIgnoreCase)))
+            return Results.BadRequest(new { message = "فقط سریال‌هایی که برای همین درخواست تحویل شده‌اند قابل برگشت‌اند." });
+    }
+    if (pr.Part.TrackExpiry && !req.ExpiryDate.HasValue)
+        return Results.BadRequest(new { message = "تاریخ انقضا برای این کالا الزامی است." });
+    if ((pr.Part.TrackBatch || pr.Part.TrackSerial || pr.Part.TrackExpiry)
+        && !(config.GetValue("Inventory:EnableDocumentPosting", false) && config.GetValue("Inventory:CutoverCompleted", false)))
+        return Results.Conflict(new { message = "برگشت کالای رهگیری‌شده نیازمند فعال بودن ثبت سند انبار است." });
+    if (config.GetValue("Inventory:EnableDocumentPosting", false) && config.GetValue("Inventory:CutoverCompleted", false))
+    {
+        var warehouseId = await db.Warehouses.Where(w => w.IsDefault).Select(w => w.Id).FirstAsync();
+        var historicalCost = await db.InventoryLedgerEntries.AsNoTracking()
+            .Where(e => e.DocumentLine != null && e.DocumentLine.PartRequestId == pr.Id && e.QuantityChange < 0)
+            .OrderBy(e => e.Id).Select(e => (decimal?)e.UnitCost).FirstOrDefaultAsync();
+        var currentAverage = await db.InventoryStocks.Where(s => s.PartId == pr.PartId && s.WarehouseId == warehouseId)
+            .Select(s => s.Quantity == 0 ? 0 : s.InventoryValue / s.Quantity).FirstOrDefaultAsync();
+        var returnCost = historicalCost ?? currentAverage;
+        var (doc, createError) = await InventoryDocumentService.CreateAsync(db, new InventoryDocumentInput
+        {
+            DocumentTypeId = 6, DestinationWarehouseId = warehouseId, Reference = $"PART-REQUEST-{pr.Id}",
+            Note = $"برگشت از ایستگاه برای درخواست {pr.Id}",
+            Lines = pr.Part.TrackSerial
+                ? returnSerials.Select(serial => new InventoryDocumentLineInput
+                {
+                    PartId = pr.PartId, PartRequestId = pr.Id, Quantity = 1, UnitCost = returnCost,
+                    SalePriceSnapshot = pr.UnitPrice, BatchNumber = req.BatchNumber, SerialNumber = serial, ExpiryDate = req.ExpiryDate
+                }).ToList()
+                : new List<InventoryDocumentLineInput>
+                {
+                    new() { PartId = pr.PartId, PartRequestId = pr.Id, Quantity = req.Quantity, UnitCost = returnCost,
+                        SalePriceSnapshot = pr.UnitPrice, BatchNumber = req.BatchNumber, ExpiryDate = req.ExpiryDate }
+                }
+        }, "Warehouse workflow");
+        if (createError is not null) { await tx.RollbackAsync(); return Results.BadRequest(new { message = createError }); }
+        try
+        {
+            var postError = await InventoryDocumentService.PostAsync(db, doc!.Id, "Warehouse workflow");
+            if (postError is not null) { await tx.RollbackAsync(); return Results.BadRequest(new { message = postError }); }
+            pr.ReturnedQuantity += req.Quantity;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
+        }
+        catch (InventoryPostingException ex) { await tx.RollbackAsync(); return Results.BadRequest(new { message = ex.Message }); }
+    }
     pr.ReturnedQuantity += req.Quantity;
     pr.Part!.StockQuantity += req.Quantity;
     db.InventoryTransactions.Add(new InventoryTransaction
@@ -1199,6 +2041,7 @@ app.MapPost("/api/partrequests/{id:int}/return", async (int id, QuantityRequest 
         TransactionType = "Return", PartRequestId = pr.Id, Note = $"برگشت از ایستگاه (درخواست {pr.Id})"
     });
     await db.SaveChangesAsync();
+    await tx.CommitAsync();
     return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
 });
 
@@ -2218,6 +3061,17 @@ app.MapJobEndpoints();
 app.MapDviEndpoints();
 app.MapCustomerPortalEndpoints();
 
+app.MapInventoryProductAttributeEndpoints();
+app.MapInventoryCategoryTreeEndpoints();
+app.MapTotallInventoryCatalogEndpoints();
+app.MapTotallInventoryProductEndpoints();
+app.MapTotallInventoryWarehouseEndpoints();
+app.MapTotallInventoryDocumentEndpoints();
+app.MapTotallInventoryReportingEndpoints();
+app.MapTotallInventorySettingsEndpoints();
+app.MapTotallInventoryPartyEndpoints();
+app.MapTotallProductUnificationEndpoints();
+
 app.Run();
 
 // ---------- helpers ----------
@@ -2370,11 +3224,58 @@ static async Task BaselineExistingDatabaseAsync(WorkshopDbContext db)
     finally { await conn.CloseAsync(); }
 }
 
+static InventoryDocumentDto ToInventoryDocumentDto(InventoryDocument d, int? reversedByDocumentId = null) => new()
+{
+    Id = d.Id, Number = d.Number, Kind = d.Kind, Status = d.Status, DocumentDate = d.DocumentDate,
+    SourceWarehouseId = d.SourceWarehouseId, SourceWarehouseName = d.SourceWarehouse?.Name,
+    DestinationWarehouseId = d.DestinationWarehouseId, DestinationWarehouseName = d.DestinationWarehouse?.Name,
+    Reference = d.Reference, Note = d.Note, ReversalOfDocumentId = d.ReversalOfDocumentId,
+    ReversedByDocumentId = reversedByDocumentId,
+    CreatedBy = d.CreatedBy, CreatedAt = d.CreatedAt, PostedBy = d.PostedBy, PostedAt = d.PostedAt,
+    Lines = d.Lines.OrderBy(l => l.Id).Select(l => new InventoryDocumentLineDto
+    {
+        Id = l.Id, PartId = l.PartId, PartCode = l.Part?.Code ?? "", PartName = l.Part?.Name ?? "", PartRequestId = l.PartRequestId,
+        Quantity = l.Quantity, UnitCost = l.UnitCost, SalePriceSnapshot = l.SalePriceSnapshot,
+        BatchNumber = l.BatchNumber, SerialNumber = l.SerialNumber, ExpiryDate = l.ExpiryDate, Note = l.Note
+    }).ToList()
+};
+
+static async Task<InventoryDocumentDto?> LoadInventoryDocumentDtoAsync(WorkshopDbContext db, int id)
+{
+    var doc = await db.InventoryDocuments.AsNoTracking().Include(d => d.DocumentType).Include(d => d.SourceWarehouse)
+        .Include(d => d.DestinationWarehouse).Include(d => d.Lines).ThenInclude(l => l.Part).FirstOrDefaultAsync(d => d.Id == id);
+    if (doc is null) return null;
+    var reversedBy = await db.InventoryDocuments.AsNoTracking()
+        .Where(d => d.ReversalOfDocumentId == id && d.Status != InventoryDocumentStatus.Voided)
+        .OrderByDescending(d => d.Id).Select(d => (int?)d.Id).FirstOrDefaultAsync();
+    return ToInventoryDocumentDto(doc, reversedBy);
+}
+
+static string? CleanPartText(string? value, int maxLength)
+    => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, maxLength)];
+
+static string? ValidatePartCatalogInput(PartInput input)
+{
+    if (input.UnitFactor is <= 0) return "ضریب تبدیل واحد فرعی باید بزرگ‌تر از صفر باشد.";
+    if (!string.IsNullOrWhiteSpace(input.SecondUnit) && input.UnitFactor is null) return "برای واحد فرعی، ضریب تبدیل الزامی است.";
+    if (input.MinStockLevel < 0 || input.ReorderPoint is < 0 || input.MaxStock < 0 || input.MinOrderQty < 0)
+        return "نقطه سفارش، حداقل/حداکثر موجودی و حداقل سفارش نمی‌توانند منفی باشند.";
+    if (input.ShelfLifeDays is < 0 || input.Weight is < 0 || input.Length is < 0 || input.Width is < 0 || input.Height is < 0)
+        return "مدت اعتبار و ابعاد/وزن نمی‌توانند منفی باشند.";
+    return null;
+}
+
 static PartDto ToPart(Part p) => new()
 {
     Id = p.Id, Code = p.Code, Name = p.Name, Category = p.Category, Brand = p.Brand, FitsFor = p.FitsFor,
-    Location = p.Location, Unit = p.Unit, PurchasePrice = p.PurchasePrice, SalePrice = p.SalePrice,
-    MinStockLevel = p.MinStockLevel, IsActive = p.IsActive, StockQuantity = p.StockQuantity
+    Location = p.Location, Unit = p.Unit, EnName = p.EnName, SecondUnit = p.SecondUnit, UnitFactor = p.UnitFactor,
+    Model = p.Model, PartNumber = p.PartNumber, Barcode = p.Barcode,
+    PurchasePrice = p.PurchasePrice, SalePrice = p.SalePrice,
+    MinStockLevel = p.MinStockLevel, ReorderPoint = p.ReorderPoint, MaxStock = p.MaxStock, MinOrderQty = p.MinOrderQty,
+    TrackBatch = p.TrackBatch, TrackSerial = p.TrackSerial, TrackExpiry = p.TrackExpiry, ShelfLifeDays = p.ShelfLifeDays,
+    Weight = p.Weight, Length = p.Length, Width = p.Width, Height = p.Height,
+    Description = p.Description, Note = p.Note, IsActive = p.IsActive, StockQuantity = p.StockQuantity,
+    CategoryId = p.CategoryId
 };
 
 static UserDto ToUser(AppUser u) => new()
@@ -2436,6 +3337,7 @@ static PartRequestDto ToPartRequest(PartRequest pr, WorkOrder? ctx = null)
         PlateNumber = wo?.Reception?.Vehicle?.PlateNumber ?? "",
         VehicleTitle = wo?.Reception?.Vehicle is null ? "" : $"{wo.Reception.Vehicle.Brand} {wo.Reception.Vehicle.Model}".Trim(),
         WorkStationName = wo?.WorkStation?.Name ?? "",
+        WorkStationId = wo?.WorkStationId ?? 0,
         PartId = pr.PartId, PartCode = pr.Part?.Code ?? "", PartName = pr.Part?.Name ?? "",
         Quantity = pr.Quantity, Priority = pr.Priority, RequestNote = pr.RequestNote, Status = pr.Status, WarehouseNote = pr.WarehouseNote,
         RequestedAt = pr.RequestedAt, DecidedAt = pr.DecidedAt, DeliveredAt = pr.DeliveredAt,

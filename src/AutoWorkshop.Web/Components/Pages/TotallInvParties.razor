@@ -1,0 +1,38 @@
+@page "/inv/parties"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@using Totall = AutoWorkshop.Domain.TotallInventory
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>طرف‌حساب‌های توتال</PageTitle>
+<TotallInventoryShell>
+<div class="page-head"><div><h1>طرف‌حساب‌های انبار توتال</h1><p>فهرست مستقل مشتریان و تأمین‌کنندگان؛ این اطلاعات به مشتریان AutoPro متصل یا همگام نمی‌شوند.</p></div><button class="btn-main" @onclick="New">＋ طرف حساب</button></div>
+@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+@if(_message is not null){<div class="alert-ok">@_message</div>}
+
+ <section class="card"><h3>طرف‌حساب‌ها (@_items.Count)</h3>@if(_items.Count==0){<div class="empty">موردی ثبت نشده است.</div>}else{<div style="overflow:auto"><table class="table-w"><thead><tr><th>نام</th><th>نوع</th><th>تلفن</th><th>اسناد</th><th>وضعیت</th><th></th></tr></thead><tbody>@foreach(var p in _items){<tr @key="p.Id"><td><b>@p.Name</b><small style="display:block;color:var(--muted)">@p.TaxId</small></td><td>@PartyTypeName(p.Type)</td><td>@(p.Mobile??p.Phone??"—")</td><td>@p.DocCount</td><td>@(p.IsActive?"فعال":"غیرفعال")</td><td><button class="btn-ghost" @onclick="()=>Edit(p)">ویرایش</button> <button class="btn-ghost" @onclick="()=>DeleteAsync(p)">حذف</button></td></tr>}</tbody></table></div>}</section>
+<TotallModal Open="@_modalOpen" Title="مشخصات طرف‌حساب" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
+    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    <div class="grid grid-2">
+ <label>نوع<select class="form-select" @bind="_form.Type"><option value="Customer">مشتری</option><option value="Supplier">تأمین‌کننده</option></select></label>
+ <label>نام *<input class="form-control" maxlength="180" @bind="_form.Name" /></label>
+ <label>تلفن<input class="form-control" maxlength="30" @bind="_form.Phone" /></label><label>موبایل<input class="form-control" maxlength="30" @bind="_form.Mobile" /></label>
+ <label>شناسهٔ مالیاتی<input class="form-control" maxlength="50" @bind="_form.TaxId" /></label><label>کد پستی<input class="form-control" maxlength="20" @bind="_form.PostalCode" /></label>
+ </div><label style="display:block;margin-top:8px">نشانی<input class="form-control" maxlength="300" @bind="_form.Address" /></label><label style="display:block;margin-top:8px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
+ <label style="display:block;margin-top:8px"><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-main" @onclick="SaveAsync">ذخیره</button><button class="btn-ghost" @onclick="New">تازه</button></div>
+</TotallModal>
+</TotallInventoryShell>
+
+@code{
+ private List<Totall.TotallPartyDto> _items=new(); private Totall.TotallPartyInput _form=new(); private string? _error,_message; private bool _modalOpen;
+ protected override async Task OnInitializedAsync()=>await LoadAsync();
+ private async Task LoadAsync(){try{_items=await Api.GetTotallPartiesAsync();_error=null;}catch(Exception ex){_error=ex.Message;}}
+ private void CloseModal()=>_modalOpen=false;
+ private void New(){_form=new();_error=_message=null;_modalOpen=true;}
+ private void Edit(Totall.TotallPartyDto p){_modalOpen=true;_error=_message=null;_form=new(){Id=p.Id,Type=p.Type,Name=p.Name,Phone=p.Phone,Mobile=p.Mobile,Address=p.Address,TaxId=p.TaxId,PostalCode=p.PostalCode,Note=p.Note,IsActive=p.IsActive};}
+ private async Task SaveAsync(){var(ok,err,p)=await Api.SaveTotallPartyAsync(_form);if(!ok){_error=err;return;}if(p is not null)_form.Id=p.Id;_message="طرف حساب ذخیره شد.";_modalOpen=false;await LoadAsync();}
+ private async Task DeleteAsync(Totall.TotallPartyDto p){if(!await JS.InvokeAsync<bool>("confirm",$"طرف حساب «{p.Name}» حذف شود؟"))return;var(ok,err)=await Api.DeleteTotallPartyAsync(p.Id);if(!ok){_error=err;return;}if(_form.Id==p.Id)_form=new();_modalOpen=false;_message="طرف حساب حذف شد.";await LoadAsync();}
+ private static string PartyTypeName(Totall.TotallPartyType t)=>t==Totall.TotallPartyType.Supplier?"تأمین‌کننده":"مشتری";
+}

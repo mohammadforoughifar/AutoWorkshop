@@ -1,0 +1,65 @@
+@page "/inv/totall-stock"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@using Totall = AutoWorkshop.Domain.TotallInventory
+@using System.Text
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>موجودی انبار توتال</PageTitle>
+<TotallInventoryShell>
+<div class="page-head"><div><h1>موجودی انبار توتال</h1><p>ماندهٔ مقداری و ریالی بر اساس اسناد قطعی؛ کاملاً جدا از قطعات تعمیرگاه AutoPro.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">فیلترها</button><button class="btn-ghost" disabled="@(_page.Items.Count==0)" @onclick="ExportCsvAsync">CSV صفحه</button><a class="btn-main" href="/inv/documents">＋ سند انبار</a></div></div>
+@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+<div class="grid grid-4" style="margin-bottom:14px">
+ <section class="card"><small>کل ردیف‌های فیلتر</small><div style="font-size:1.35rem;font-weight:800">@_page.TotalCount</div></section>
+ <section class="card"><small>جمع تعداد صفحه</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Sum(x=>x.Quantity).ToString("N3")</div></section>
+ <section class="card"><small>ارزش صفحه</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Sum(x=>x.Value).ToString("N2")</div></section>
+ <section class="card"><small>زیر نقطه سفارش</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Count(x=>x.BelowReorder)</div></section>
+</div>
+<TotallModal Open="@_filterModalOpen" Title="فیلتر موجودی" Subtitle="شرایط گزارش موجودی را انتخاب و اعمال کنید." OnClose="CloseFilterModal">
+ <div class="grid grid-3" style="align-items:end">
+ <label>جستجوی کالا<input class="form-control" @bind="_search" @bind:event="oninput" placeholder="کد یا نام کالا" /></label>
+ <label>انبار<select class="form-select" @bind="_warehouseId"><option value="0">همهٔ انبارها</option>@foreach(var w in _warehouses){<option value="@w.Id">@w.Name</option>}</select></label>
+ <label>گروه کالا<select class="form-select" @bind="_categoryId"><option value="0">همهٔ گروه‌ها</option>@foreach(var c in _categories){<option value="@c.Id">@c.FullPath</option>}</select></label>
+ <label class="form-check" style="padding-top:30px"><input class="form-check-input" type="checkbox" @bind="_below" /> فقط زیر نقطه سفارش</label>
+ </div>
+ <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn-ghost" @onclick="CloseFilterModal">انصراف</button><button class="btn-main" @onclick="ApplyFiltersAsync">اعمال فیلترها</button></div>
+</TotallModal>
+<section class="card"><h3>ماندهٔ کالا به تفکیک انبار</h3>
+ @if(_loading){<div class="empty">در حال بارگذاری…</div>}
+ else if(_page.Items.Count==0){<div class="empty">برای این فیلتر موجودی ثبت‌شده‌ای نیست.</div>}
+ else{<div style="overflow:auto"><table class="table-w"><thead><tr><th>کد / کالا</th><th>گروه</th><th>انبار</th><th>مقدار</th><th>نقطه سفارش</th><th>بهای میانگین</th><th>ارزش</th><th></th></tr></thead><tbody>
+ @foreach(var r in _page.Items){<tr @key="(r.ProductId,r.WarehouseId)"><td><b>@r.ProductName</b><small style="display:block;color:var(--muted)">@r.ProductCode · @r.Unit</small></td><td>@(r.CategoryName??"—")</td><td>@r.WarehouseName</td><td style="color:@(r.Quantity<=0?"#b91c1c":r.BelowReorder?"#b45309":"inherit")">@r.Quantity.ToString("N3")</td><td>@r.ReorderPoint.ToString("N3")</td><td>@r.AvgCost.ToString("N2")</td><td>@r.Value.ToString("N2")</td><td style="white-space:nowrap"><button class="btn-ghost" @onclick="()=>ShowStockDetails(r)">جزئیات</button> <a class="btn-ghost" href="/inv/kardex?productId=@r.ProductId&warehouseId=@r.WarehouseId">کاردکس</a></td></tr>}
+ </tbody></table></div>}
+ <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><span>صفحه @_page.Page از @Math.Max(1,(int)Math.Ceiling((double)_page.TotalCount/_page.PageSize))</span><div style="display:flex;gap:8px"><button class="btn-ghost" disabled="@(_page.Page<=1)" @onclick="()=>GoPage(_page.Page-1)">قبلی</button><button class="btn-ghost" disabled="@(_page.Page*_page.PageSize>=_page.TotalCount)" @onclick="()=>GoPage(_page.Page+1)">بعدی</button></div></div>
+</section>
+<TotallModal Open="@(_selectedStock is not null)" Title="@(_selectedStock is null ? "جزئیات موجودی" : _selectedStock.ProductName)" Subtitle="نمای خلاصهٔ موجودی کالا در انبار انتخاب‌شده." OnClose="CloseStockDetails">
+ @if (_selectedStock is not null)
+ {
+  <div class="grid grid-2">
+   <div><small>کد کالا</small><div><b>@_selectedStock.ProductCode</b></div></div>
+   <div><small>گروه</small><div><b>@(_selectedStock.CategoryName ?? "—")</b></div></div>
+   <div><small>انبار</small><div><b>@_selectedStock.WarehouseName</b></div></div>
+   <div><small>موجودی</small><div><b>@_selectedStock.Quantity.ToString("N3") @_selectedStock.Unit</b></div></div>
+   <div><small>بهای میانگین</small><div><b>@_selectedStock.AvgCost.ToString("N2")</b></div></div>
+   <div><small>ارزش مانده</small><div><b>@_selectedStock.Value.ToString("N2")</b></div></div>
+   <div><small>نقطهٔ سفارش</small><div><b>@_selectedStock.ReorderPoint.ToString("N3")</b></div></div>
+  </div>
+  <a class="btn-main" style="display:inline-block;margin-top:16px" href="/inv/kardex?productId=@_selectedStock.ProductId&warehouseId=@_selectedStock.WarehouseId">مشاهدهٔ کاردکس</a>
+ }
+</TotallModal>
+</TotallInventoryShell>
+
+@code{
+ private Totall.TotallInvStockPage _page=new(); private List<Totall.WarehouseDto> _warehouses=new(); private List<Totall.ProductCategoryDto> _categories=new(); private int _warehouseId,_categoryId,_pageNo=1; private string? _search,_error; private bool _below,_loading=true,_filterModalOpen; private Totall.TotallInvStockRow? _selectedStock;
+ protected override async Task OnInitializedAsync(){try{_warehouses=await Api.GetTotallWarehousesAsync(true);_categories=await Api.GetTotallCategoriesAsync(true);await ReloadAsync();}catch(Exception ex){_error=ex.Message;}finally{_loading=false;}}
+ private void OpenFilterModal()=>_filterModalOpen=true;
+ private void CloseFilterModal()=>_filterModalOpen=false;
+ private async Task ApplyFiltersAsync(){_filterModalOpen=false;await ReloadAsync();}
+ private void ShowStockDetails(Totall.TotallInvStockRow row)=>_selectedStock=row;
+ private void CloseStockDetails()=>_selectedStock=null;
+ private async Task ReloadAsync(){_loading=true;try{_pageNo=1;_page=await Api.GetTotallStocksAsync(_warehouseId>0?_warehouseId:null,_categoryId>0?_categoryId:null,_search,_below,_pageNo);_error=null;}catch(Exception ex){_error=ex.Message;}finally{_loading=false;}}
+ private async Task GoPage(int page){_pageNo=page;_loading=true;try{_page=await Api.GetTotallStocksAsync(_warehouseId>0?_warehouseId:null,_categoryId>0?_categoryId:null,_search,_below,_pageNo);}catch(Exception ex){_error=ex.Message;}finally{_loading=false;}}
+ private async Task ExportCsvAsync(){var sb=new StringBuilder();sb.AppendLine("کد کالا,نام کالا,گروه,انبار,واحد,مقدار,نقطه سفارش,بهای میانگین,ارزش");foreach(var x in _page.Items)sb.AppendLine(string.Join(',',new[]{Csv(x.ProductCode),Csv(x.ProductName),Csv(x.CategoryName),Csv(x.WarehouseName),Csv(x.Unit),x.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),x.ReorderPoint.ToString(System.Globalization.CultureInfo.InvariantCulture),x.AvgCost.ToString(System.Globalization.CultureInfo.InvariantCulture),x.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}));await JS.InvokeVoidAsync("downloadTotallCsv","totall-stock-page.csv",sb.ToString());}
+ private static string Csv(string? value)=>"\""+(value??"").Replace("\"","\"\"")+"\"";
+}

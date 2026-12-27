@@ -24,6 +24,8 @@ public class TestFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("Api:ApiKey", "test-key");
+        builder.UseSetting("Inventory:EnableDocumentPosting", "true");
+        builder.UseSetting("Inventory:CutoverCompleted", "true");
         // Integration tests must never depend on a real SMS gateway or a public URL.
         builder.UseSetting("Sms:Provider", "Console");
         builder.UseSetting("PublicBaseUrl", "https://workshop.example");
@@ -39,6 +41,8 @@ public class TestFactory : WebApplicationFactory<Program>
     {
         var client = CreateClient();
         client.DefaultRequestHeaders.Add("X-Api-Key", "test-key");
+        // API clients stand in for authenticated Admin calls unless a test overrides/removes the role.
+        client.DefaultRequestHeaders.Add("X-Acting-Role", "Admin");
         return client;
     }
 

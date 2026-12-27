@@ -13,6 +13,7 @@ public static class CarModels
     {
         new("respect",      "بهمن موتور",  "ریسپکت",    "سدان",               new[] { "/images/cars/respect-1.webp", "/images/cars/respect-2.jpg" }),
         new("dignity",      "بهمن موتور",  "دیگنیتی",   "شاسی‌بلند (کراس‌اوور)", new[] { "/images/cars/dignity-1.jpg", "/images/cars/dignity-2.jpg" }),
+        new("l90", "رنو", "L90 / تندر ۹۰", "سدان", Array.Empty<string>()),
         new("haval-h6", "هاوال", "H6", "شاسی‌بلند (کراس‌اوور)", Array.Empty<string>()),
         new("chery-tiggo-8-pro", "چری", "Tiggo 8 Pro", "شاسی‌بلند", Array.Empty<string>()),
         new("chery-tiggo-7-pro", "چری", "Tiggo 7 Pro", "شاسی‌بلند", Array.Empty<string>()),
@@ -20,10 +21,12 @@ public static class CarModels
         new("geely-coolray", "جیلی", "Coolray", "شاسی‌بلند", Array.Empty<string>()),
         new("peugeot-405",  "پژو",         "405",        "سدان",               new[] { "/images/cars/peugeot-405-1.jpg" }),
         new("peugeot-405-glx", "پژو", "405 GLX", "سدان", new[] { "/images/cars/peugeot-405-1.jpg" }),
+        new("peugeot-pars", "پژو", "پارس", "سدان", Array.Empty<string>()),
         new("peugeot-206",  "پژو",         "206",        "هاچ‌بک",              new[] { "/images/cars/peugeot-206-1.jpg", "/images/cars/peugeot-206-2.jpg" }),
         new("peugeot-207",  "پژو",         "207",        "هاچ‌بک",              new[] { "/images/cars/peugeot-207-1.webp", "/images/cars/peugeot-207-2.jpg" }),
         new("samand",       "ایران‌خودرو", "سمند",      "سدان",               new[] { "/images/cars/samand-1.jpg", "/images/cars/samand-2.jpg" }),
         new("dena",         "ایران‌خودرو", "دنا",       "سدان",               new[] { "/images/cars/dena-1.jpg" }),
+        new("tiba", "سایپا", "تیبا", "سدان", Array.Empty<string>()),
         new("tara",         "ایران‌خودرو", "تارا",      "سدان",               new[] { "/images/cars/tara-1.jpg", "/images/cars/tara-2.jpg" }),
         new("pride",        "سایپا",       "پراید",     "سدان",               new[] { "/images/cars/pride-1.jpg", "/images/cars/pride-2.jpg" }),
         new("pride-131", "سایپا", "Pride 131", "سدان", Array.Empty<string>()),
@@ -40,6 +43,11 @@ public static class CarModels
     {
         var text = $"{brand} {model}".Trim();
         if (string.IsNullOrWhiteSpace(text)) return "default";
+        text = text.Replace('۰', '0').Replace('۱', '1').Replace('۲', '2').Replace('۳', '3')
+            .Replace('۴', '4').Replace('۵', '5').Replace('۶', '6').Replace('۷', '7')
+            .Replace('۸', '8').Replace('۹', '9').Replace('٠', '0').Replace('١', '1')
+            .Replace('٢', '2').Replace('٣', '3').Replace('٤', '4').Replace('٥', '5')
+            .Replace('٦', '6').Replace('٧', '7').Replace('٨', '8').Replace('٩', '9');
         // ترتیب مهم است: «پراید وانت» قبل از «پراید» بررسی می‌شود
         if (text.Contains("وانت") && text.Contains("پراید")) return "pride-pickup";
         if (text.Contains("ریسپکت") || text.Contains("Respect", StringComparison.OrdinalIgnoreCase)) return "respect";
@@ -48,6 +56,9 @@ public static class CarModels
         if (text.Contains("405")) return "peugeot-405";
         if (text.Contains("207")) return "peugeot-207";
         if (text.Contains("206")) return "peugeot-206";
+        if (text.Contains("l90", StringComparison.OrdinalIgnoreCase) || text.Contains("logan", StringComparison.OrdinalIgnoreCase) || text.Contains("تندر 90") || text.Contains("تندر۹۰")) return "l90";
+        if (text.Contains("پارس") || text.Contains("peugeot pars", StringComparison.OrdinalIgnoreCase) || text.Contains("peugeot persia", StringComparison.OrdinalIgnoreCase)) return "peugeot-pars";
+        if (text.Contains("تیبا") || text.Contains("tiba", StringComparison.OrdinalIgnoreCase)) return "tiba";
         if (text.Contains("haval h6", StringComparison.OrdinalIgnoreCase) || text.Contains("هاوال h6", StringComparison.OrdinalIgnoreCase)) return "haval-h6";
         if (text.Contains("tiggo 8", StringComparison.OrdinalIgnoreCase) || text.Contains("تیگو 8")) return "chery-tiggo-8-pro";
         if (text.Contains("tiggo 7", StringComparison.OrdinalIgnoreCase) || text.Contains("تیگو 7")) return "chery-tiggo-7-pro";

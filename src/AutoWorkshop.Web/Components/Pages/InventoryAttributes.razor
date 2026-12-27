@@ -1,0 +1,180 @@
+@page "/inventory/attributes"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>ویژگی‌های کالا | اتوپرو</PageTitle>
+
+<div class="page-head">
+    <div><h1>🏷️ ویژگی‌های کالا</h1><p>تعریف ویژگی‌های نوع‌دار و گزینه‌های فهرستی برای گروه‌های کالایی؛ این مرحله مدیریت تعریف‌ها را اضافه می‌کند و هنوز فرم ثبت مقدار ویژگی روی هر کالا در فاز بعد تکمیل می‌شود.</p></div>
+    <button class="btn-ghost" @onclick="New">＋ ویژگی تازه</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert-err">⚠️ @_error</div> }
+@if (!string.IsNullOrWhiteSpace(_message)) { <div class="alert-ok">@_message</div> }
+
+<div class="grid grid-2" style="align-items:start">
+    <section class="card">
+        <h3>تعریف‌های ویژگی (@_attributes.Count)</h3>
+        @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
+        else if (_attributes.Count == 0) { <div class="empty">هنوز ویژگی‌ای تعریف نشده است.</div> }
+        else
+        {
+            <div style="overflow:auto">
+                <table class="table-w">
+                    <thead><tr><th>نام</th><th>نوع</th><th>گروه</th><th>کاربرد</th><th>وضعیت</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var item in _attributes)
+                    {
+                        <tr @key="item.Id">
+                            <td><b>@item.Name</b>@if (!string.IsNullOrWhiteSpace(item.Code)) { <small style="display:block;color:var(--muted)">@item.Code</small> }</td>
+                            <td>@TypeName(item.ValueType) @if (!string.IsNullOrWhiteSpace(item.Unit)) { <small>(@item.Unit)</small> }</td>
+                            <td>@(item.CategoryName ?? "عمومی")</td>
+                            <td>@item.UsageCount کالا</td>
+                            <td>@(item.IsActive ? "فعال" : "غیرفعال")</td>
+                            <td style="white-space:nowrap"><button class="btn-ghost" @onclick="() => Edit(item)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(item)">حذف</button></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="card">
+        <h3>@(_form.Id == 0 ? "ویژگی تازه" : $"ویرایش ویژگی · #{_form.Id}")</h3>
+        <div class="grid grid-2">
+            <label>نام *<input class="form-control" @bind="_form.Name" maxlength="120" /></label>
+            <label>کد<input class="form-control" @bind="_form.Code" maxlength="50" /></label>
+            <label>نوع مقدار
+                <select class="form-select" @bind="_form.ValueType">
+                    <option value="Text">متنی</option><option value="Number">عددی</option><option value="Boolean">بله/خیر</option><option value="Date">تاریخ</option><option value="List">فهرستی</option>
+                </select>
+            </label>
+            <label>واحد (در صورت نیاز)<input class="form-control" @bind="_form.Unit" maxlength="50" placeholder="مثلاً میلی‌متر" /></label>
+            <label>محدود به گروه کالا
+                <select class="form-select" @bind="_categoryId">
+                    <option value="0">عمومی؛ همهٔ گروه‌ها</option>
+                    @foreach (var category in _categories) { <option value="@category.Id">@category.Name</option> }
+                </select>
+            </label>
+            <label>ترتیب نمایش<input class="form-control" type="number" @bind="_form.SortOrder" /></label>
+        </div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0">
+            <label><input type="checkbox" @bind="_form.IsRequired" /> مقدار اجباری</label>
+            <label><input type="checkbox" @bind="_form.ShowInList" /> نمایش در فهرست کالا</label>
+            <label><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
+        </div>
+        <label>شرح<textarea class="form-control" @bind="_form.Description" maxlength="1000" rows="2"></textarea></label>
+
+        @if (_form.ValueType == InventoryAttributeValueType.List)
+        {
+            <div style="margin-top:14px">
+                <div style="display:flex;justify-content:space-between;align-items:center"><b>گزینه‌های مجاز *</b><button class="btn-ghost" @onclick="AddOption">＋ گزینه</button></div>
+                @foreach (var option in _form.Options)
+                {
+                    <div @key="option" style="display:flex;gap:8px;margin-top:7px;align-items:center">
+                        <input class="form-control" @bind="option.Title" maxlength="150" placeholder="عنوان گزینه" />
+                        <button class="btn-ghost" title="حذف گزینه" @onclick="() => RemoveOption(option)">حذف</button>
+                    </div>
+                }
+            </div>
+        }
+        <div style="display:flex;gap:8px;margin-top:16px">
+            <button class="btn-main" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیرهٔ ویژگی")</button>
+            <button class="btn-ghost" @onclick="New">پاک‌کردن فرم</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    private List<InventoryProductAttributeDto> _attributes = new();
+    private List<InventoryCategoryDto> _categories = new();
+    private InventoryProductAttributeInput _form = new();
+    private int _categoryId;
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _categories = await Api.GetInventoryCategoriesAsync();
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadAsync()
+    {
+        _attributes = await Api.GetInventoryProductAttributesAsync();
+    }
+
+    private void New()
+    {
+        _form = new InventoryProductAttributeInput();
+        _categoryId = 0;
+        _error = null;
+        _message = null;
+    }
+
+    private void Edit(InventoryProductAttributeDto item)
+    {
+        _form = new InventoryProductAttributeInput
+        {
+            Id = item.Id, Name = item.Name, Code = item.Code, ValueType = item.ValueType, Unit = item.Unit,
+            CategoryId = item.CategoryId, IsRequired = item.IsRequired, ShowInList = item.ShowInList,
+            SortOrder = item.SortOrder, IsActive = item.IsActive, Description = item.Description,
+            Options = item.Options.Select(o => new InventoryProductAttributeOptionInput { Id = o.Id, Title = o.Title, SortOrder = o.SortOrder }).ToList()
+        };
+        _categoryId = item.CategoryId ?? 0;
+        _error = null;
+        _message = null;
+    }
+
+    private void AddOption() => _form.Options.Add(new InventoryProductAttributeOptionInput());
+    private void RemoveOption(InventoryProductAttributeOptionInput option) => _form.Options.Remove(option);
+
+    private async Task SaveAsync()
+    {
+        _error = _message = null;
+        _form.CategoryId = _categoryId > 0 ? _categoryId : null;
+        _form.Options = _form.Options.Where(o => !string.IsNullOrWhiteSpace(o.Title)).ToList();
+        _saving = true;
+        try
+        {
+            var (ok, error, saved) = await Api.SaveInventoryProductAttributeAsync(_form);
+            if (!ok) { _error = error; return; }
+            _message = $"ویژگی «{saved?.Name ?? _form.Name}» ذخیره شد.";
+            await LoadAsync();
+            if (saved is not null) Edit(saved);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeleteAsync(InventoryProductAttributeDto item)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"ویژگی «{item.Name}» و همهٔ مقادیر ثبت‌شدهٔ آن از کالاها حذف شود؟")) return;
+        _error = _message = null;
+        var (ok, error) = await Api.DeleteInventoryProductAttributeAsync(item.Id);
+        if (!ok) { _error = error; return; }
+        _message = $"ویژگی «{item.Name}» و مقادیر ثبت‌شدهٔ آن حذف شد.";
+        if (_form.Id == item.Id) New();
+        await LoadAsync();
+    }
+
+    private static string TypeName(InventoryAttributeValueType type) => type switch
+    {
+        InventoryAttributeValueType.Text => "متنی",
+        InventoryAttributeValueType.Number => "عددی",
+        InventoryAttributeValueType.Boolean => "بله/خیر",
+        InventoryAttributeValueType.Date => "تاریخ",
+        InventoryAttributeValueType.List => "فهرستی",
+        _ => "نامشخص"
+    };
+}

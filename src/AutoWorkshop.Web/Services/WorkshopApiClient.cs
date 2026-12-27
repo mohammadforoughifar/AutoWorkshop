@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using AutoWorkshop.Domain;
+using Totall = AutoWorkshop.Domain.TotallInventory;
 using Microsoft.AspNetCore.Components.Forms;
 
 namespace AutoWorkshop.Web.Services;
@@ -487,6 +488,357 @@ public class WorkshopApiClient(HttpClient http)
         return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
     }
 
+    // ---------- کاتالوگ ماژول انبار توتالِ موازی ----------
+    public async Task<List<Totall.ProductCategoryDto>> GetTotallCategoriesAsync(bool activeOnly = false)
+        => await http.GetFromJsonAsync<List<Totall.ProductCategoryDto>>(
+            $"api/totall-inventory/categories?activeOnly={activeOnly.ToString().ToLowerInvariant()}") ?? new();
+
+    public async Task<(bool Ok, string? Error, int Id)> SaveTotallCategoryAsync(Totall.ProductCategoryInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/totall-inventory/categories", input);
+        return response.IsSuccessStatusCode
+            ? (true, null, await response.Content.ReadFromJsonAsync<int>())
+            : (false, await response.Content.ReadAsStringAsync(), 0);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteTotallCategoryAsync(int id)
+    {
+        var response = await http.DeleteAsync($"api/totall-inventory/categories/{id}");
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<Totall.ProductAttributeDto>> GetTotallAttributesAsync(bool activeOnly = false, int? categoryId = null)
+    {
+        var qs = new List<string>();
+        if (activeOnly) qs.Add("activeOnly=true");
+        if (categoryId is > 0) qs.Add($"categoryId={categoryId}");
+        return await http.GetFromJsonAsync<List<Totall.ProductAttributeDto>>(
+            "api/totall-inventory/attributes" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error, Totall.ProductAttributeDto? Attribute)> SaveTotallAttributeAsync(Totall.ProductAttributeInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/totall-inventory/attributes", input);
+        return response.IsSuccessStatusCode
+            ? (true, null, await response.Content.ReadFromJsonAsync<Totall.ProductAttributeDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteTotallAttributeAsync(int id)
+    {
+        var response = await http.DeleteAsync($"api/totall-inventory/attributes/{id}");
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<Totall.WarehouseDto>> GetTotallWarehousesAsync(bool activeOnly = false)
+        => await http.GetFromJsonAsync<List<Totall.WarehouseDto>>($"api/totall-inventory/warehouses?activeOnly={activeOnly.ToString().ToLowerInvariant()}") ?? new();
+
+    public async Task<(bool Ok, string? Error, int Id)> SaveTotallWarehouseAsync(Totall.WarehouseInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/totall-inventory/warehouses", input);
+        return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<int>())
+            : (false, await response.Content.ReadAsStringAsync(), 0);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteTotallWarehouseAsync(int id)
+    {
+        var response = await http.DeleteAsync($"api/totall-inventory/warehouses/{id}");
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<Totall.ProductDto>> GetTotallProductsAsync(string? search = null, int? categoryId = null, int? warehouseId = null, bool below = false, bool activeOnly = false)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
+        if (categoryId is > 0) qs.Add($"categoryId={categoryId}");
+        if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
+        if (below) qs.Add("below=true");
+        if (activeOnly) qs.Add("activeOnly=true");
+        return await http.GetFromJsonAsync<List<Totall.ProductDto>>("api/totall-inventory/products" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<Totall.ProductPageResult> GetTotallProductsPageAsync(string? search = null, int? categoryId = null,
+        int? warehouseId = null, int skip = 0, int take = 25)
+    {
+        var qs = new List<string> { $"skip={Math.Max(0, skip)}", $"take={Math.Clamp(take, 1, 100)}" };
+        if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
+        if (categoryId is > 0) qs.Add($"categoryId={categoryId}");
+        if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
+        return await http.GetFromJsonAsync<Totall.ProductPageResult>("api/totall-inventory/products/paged?" + string.Join("&", qs)) ?? new();
+    }
+
+    public async Task<Totall.TotallProductUnificationDryRunDto> GetTotallProductUnificationDryRunAsync()
+        => await http.GetFromJsonAsync<Totall.TotallProductUnificationDryRunDto>("api/totall-inventory/unification/dry-run") ?? new();
+
+    public async Task<Totall.ProductDto?> GetTotallProductAsync(int id)
+        => await http.GetFromJsonAsync<Totall.ProductDto>($"api/totall-inventory/products/{id}");
+
+    public async Task<(bool Ok, string? Error, Totall.ProductDto? Product)> SaveTotallProductAsync(Totall.ProductInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/totall-inventory/products", input);
+        return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.ProductDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteTotallProductAsync(int id)
+    {
+        var response = await http.DeleteAsync($"api/totall-inventory/products/{id}");
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    // ---------- اسناد ماژول انبار توتال ----------
+    public async Task<List<Totall.TotallPartyDto>> GetTotallPartiesAsync(Totall.TotallPartyType? type = null, bool activeOnly = false)
+    {
+        var qs = new List<string>(); if (type.HasValue) qs.Add($"type={(int)type.Value}"); if (activeOnly) qs.Add("activeOnly=true");
+        return await http.GetFromJsonAsync<List<Totall.TotallPartyDto>>("api/totall-inventory/parties" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error, Totall.TotallPartyDto? Party)> SaveTotallPartyAsync(Totall.TotallPartyInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/totall-inventory/parties", input);
+        return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.TotallPartyDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteTotallPartyAsync(int id)
+    {
+        var response=await http.DeleteAsync($"api/totall-inventory/parties/{id}");
+        return response.IsSuccessStatusCode ? (true,null) : (false,await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<Totall.WarehousingSettingsDto> GetTotallSettingsAsync()
+        => await http.GetFromJsonAsync<Totall.WarehousingSettingsDto>("api/totall-inventory/settings") ?? new();
+
+    public async Task<(bool Ok, string? Error, Totall.WarehousingSettingsDto? Settings)> SaveTotallSettingsAsync(Totall.WarehousingSettingsInput input)
+    {
+        var response = await http.PutAsJsonAsync("api/totall-inventory/settings", input);
+        return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.WarehousingSettingsDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<Totall.TotallInvStockPage> GetTotallStocksAsync(int? warehouseId = null, int? categoryId = null,
+        string? search = null, bool belowOnly = false, int page = 1, int pageSize = 50)
+    {
+        var qs = new List<string> { $"page={page}", $"pageSize={pageSize}", $"belowOnly={belowOnly.ToString().ToLowerInvariant()}" };
+        if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
+        if (categoryId is > 0) qs.Add($"categoryId={categoryId}");
+        if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
+        return await http.GetFromJsonAsync<Totall.TotallInvStockPage>("api/totall-inventory/stocks?" + string.Join("&", qs)) ?? new();
+    }
+
+    public async Task<Totall.TotallInvKardexResult?> GetTotallKardexAsync(int productId, int? warehouseId = null, DateTime? from = null, DateTime? to = null)
+    {
+        var qs = new List<string> { $"productId={productId}" };
+        if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
+        if (from.HasValue) qs.Add($"from={from.Value:yyyy-MM-dd}");
+        if (to.HasValue) qs.Add($"to={to.Value:yyyy-MM-dd}");
+        return await http.GetFromJsonAsync<Totall.TotallInvKardexResult>("api/totall-inventory/kardex?" + string.Join("&", qs));
+    }
+
+    public async Task<List<Totall.InvDocTypeDto>> GetTotallDocTypesAsync(bool activeOnly = false)
+        => await http.GetFromJsonAsync<List<Totall.InvDocTypeDto>>($"api/totall-inventory/document-types?activeOnly={activeOnly.ToString().ToLowerInvariant()}") ?? new();
+
+    public async Task<(bool Ok, string? Error, Totall.InvDocTypeDto? Type)> SaveTotallDocTypeAsync(Totall.InvDocTypeInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/totall-inventory/document-types", input);
+        return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.InvDocTypeDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteTotallDocTypeAsync(int id)
+    {
+        var response = await http.DeleteAsync($"api/totall-inventory/document-types/{id}");
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<Totall.InvDocPageResult> GetTotallDocumentsAsync(Totall.StockNature? nature = null, int? docTypeId = null,
+        int? warehouseId = null, Totall.InvDocStatus? status = null, string? search = null, int page = 1, int pageSize = 30)
+    {
+        var qs = new List<string> { $"page={page}", $"pageSize={pageSize}" };
+        if (nature.HasValue) qs.Add($"nature={(int)nature.Value}");
+        if (docTypeId is > 0) qs.Add($"docTypeId={docTypeId}");
+        if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
+        if (status.HasValue) qs.Add($"status={(int)status.Value}");
+        if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
+        return await http.GetFromJsonAsync<Totall.InvDocPageResult>("api/totall-inventory/documents?" + string.Join("&", qs)) ?? new();
+    }
+
+    public async Task<Totall.InvDocDto?> GetTotallDocumentAsync(int id)
+        => await http.GetFromJsonAsync<Totall.InvDocDto>($"api/totall-inventory/documents/{id}");
+
+    public async Task<(bool Ok, string? Error, Totall.InvDocDto? Document)> SaveTotallDocumentAsync(Totall.InvDocInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/totall-inventory/documents", input);
+        return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.InvDocDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteTotallDocumentAsync(int id)
+    {
+        var response = await http.DeleteAsync($"api/totall-inventory/documents/{id}");
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error, Totall.InvDocDto? Document)> RunTotallDocumentActionAsync(int id, string action)
+    {
+        var response = await http.PostAsync($"api/totall-inventory/documents/{id}/{action}", null);
+        return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.InvDocDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    // ---------- تعاریف و عملیات انبار ----------
+    public async Task<List<InventoryProductAttributeDto>> GetInventoryProductAttributesAsync(bool activeOnly = false, int? categoryId = null)
+    {
+        var qs = new List<string>();
+        if (activeOnly) qs.Add("activeOnly=true");
+        if (categoryId is > 0) qs.Add($"categoryId={categoryId.Value}");
+        return await http.GetFromJsonAsync<List<InventoryProductAttributeDto>>(
+            "api/inventory/product-attributes" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+    }
+
+    public async Task<List<InventoryProductAttributeValueDto>> GetInventoryPartAttributeValuesAsync(int partId, int? categoryId = null)
+    {
+        var path = $"api/inventory/parts/{partId}/attributes" + (categoryId.HasValue ? $"?categoryId={categoryId.Value}" : "");
+        return await http.GetFromJsonAsync<List<InventoryProductAttributeValueDto>>(path) ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error, InventoryProductAttributeDto? Attribute)> SaveInventoryProductAttributeAsync(InventoryProductAttributeInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/inventory/product-attributes", input);
+        return response.IsSuccessStatusCode
+            ? (true, null, await response.Content.ReadFromJsonAsync<InventoryProductAttributeDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteInventoryProductAttributeAsync(int id)
+    {
+        var response = await http.DeleteAsync($"api/inventory/product-attributes/{id}");
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<InventoryWarehouseDto>> GetInventoryWarehousesAsync()
+        => await http.GetFromJsonAsync<List<InventoryWarehouseDto>>("api/inventory/warehouses") ?? new();
+
+    public async Task<List<InventoryCategoryDto>> GetInventoryCategoriesAsync()
+        => await http.GetFromJsonAsync<List<InventoryCategoryDto>>("api/inventory/categories") ?? new();
+
+    public async Task<List<InventoryCategoryDto>> GetInventoryCategoryTreeAsync(bool activeOnly = false)
+        => await http.GetFromJsonAsync<List<InventoryCategoryDto>>($"api/inventory/categories/tree?activeOnly={activeOnly.ToString().ToLowerInvariant()}") ?? new();
+
+    public async Task<(bool Ok, string? Error)> UpdateInventoryCategoryAsync(int id, PartCategoryInput input)
+    {
+        var response = await http.PutAsJsonAsync($"api/inventory/categories/{id}", input);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteInventoryCategoryAsync(int id)
+    {
+        var response = await http.DeleteAsync($"api/inventory/categories/{id}");
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> MoveInventoryCategoryAsync(int id, InventoryCategoryMoveInput input)
+    {
+        var response = await http.PostAsJsonAsync($"api/inventory/categories/{id}/move", input);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> SetInventoryCategoryActiveAsync(int id, bool isActive)
+    {
+        var response = await http.PutAsync($"api/inventory/categories/{id}/active?isActive={isActive.ToString().ToLowerInvariant()}", null);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<InventoryDocumentTypeDto>> GetInventoryDocumentTypesAsync()
+        => await http.GetFromJsonAsync<List<InventoryDocumentTypeDto>>("api/inventory/document-types") ?? new();
+
+    public async Task<List<InventoryStockDto>> GetInventoryStocksAsync()
+        => await http.GetFromJsonAsync<List<InventoryStockDto>>("api/inventory/stocks") ?? new();
+
+    public async Task<InventoryStockReportDto?> GetInventoryStockReportAsync(
+        int? warehouseId, int? categoryId, string? query, bool lowStockOnly, int page, int pageSize)
+    {
+        var parts = new List<string> { $"page={page}", $"pageSize={pageSize}", $"lowStockOnly={lowStockOnly.ToString().ToLowerInvariant()}" };
+        if (warehouseId.HasValue) parts.Add($"warehouseId={warehouseId.Value}");
+        if (categoryId.HasValue) parts.Add($"categoryId={categoryId.Value}");
+        if (!string.IsNullOrWhiteSpace(query)) parts.Add($"q={Uri.EscapeDataString(query.Trim())}");
+        return await http.GetFromJsonAsync<InventoryStockReportDto>($"api/inventory/stock-report?{string.Join("&", parts)}");
+    }
+
+    public async Task<InventoryKardexReportDto?> GetInventoryKardexAsync(int partId, int warehouseId, DateOnly? fromDate, DateOnly? toDate)
+    {
+        var query = $"partId={partId}&warehouseId={warehouseId}";
+        if (fromDate.HasValue) query += $"&fromDate={fromDate.Value:yyyy-MM-dd}";
+        if (toDate.HasValue) query += $"&toDate={toDate.Value:yyyy-MM-dd}";
+        return await http.GetFromJsonAsync<InventoryKardexReportDto>($"api/inventory/kardex?{query}");
+    }
+
+    public async Task<(InventoryValuationRebuildResultDto? Result, string? Error)> RebuildInventoryValuationAsync(bool apply)
+    {
+        var response = await http.PostAsJsonAsync("api/inventory/valuation/rebuild", new InventoryValuationRebuildInput { Apply = apply });
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<InventoryValuationRebuildResultDto>(), null);
+        return (null, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<InventoryReconciliationReportDto?> GetInventoryReconciliationAsync()
+        => await http.GetFromJsonAsync<InventoryReconciliationReportDto>("api/inventory/reconciliation");
+
+    public async Task<InventoryCutoverReadinessDto?> GetInventoryCutoverReadinessAsync()
+        => await http.GetFromJsonAsync<InventoryCutoverReadinessDto>("api/inventory/cutover-readiness");
+
+    public async Task<(bool Ok, string? Error)> ReviewOpeningValuationAsync(int partId, int warehouseId, decimal unitCost)
+    {
+        var response = await http.PutAsJsonAsync($"api/inventory/stocks/{partId}/{warehouseId}/opening-valuation", new InventoryOpeningValuationInput { UnitCost = unitCost });
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<List<InventoryDocumentDto>> GetInventoryDocumentsAsync(InventoryDocumentStatus? status = null)
+    {
+        var path = "api/inventory/documents" + (status.HasValue ? $"?status={status.Value}" : "");
+        return await http.GetFromJsonAsync<List<InventoryDocumentDto>>(path) ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error, InventoryDocumentDto? Document)> CreateInventoryDocumentAsync(InventoryDocumentInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/inventory/documents", input);
+        return response.IsSuccessStatusCode
+            ? (true, null, await response.Content.ReadFromJsonAsync<InventoryDocumentDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> PostInventoryDocumentAsync(int id)
+    {
+        var response = await http.PostAsync($"api/inventory/documents/{id}/post", null);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> VoidInventoryDocumentAsync(int id)
+    {
+        var response = await http.PutAsync($"api/inventory/documents/{id}/void", null);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error, InventoryDocumentDto? Document)> ReverseInventoryDocumentAsync(int id, string reason)
+    {
+        var response = await http.PostAsJsonAsync($"api/inventory/documents/{id}/reverse", new InventoryDocumentReversalInput { Reason = reason });
+        return response.IsSuccessStatusCode
+            ? (true, null, await response.Content.ReadFromJsonAsync<InventoryDocumentDto>())
+            : (false, await response.Content.ReadAsStringAsync(), null);
+    }
+
+    public async Task<(bool Ok, string? Error)> CreateInventoryWarehouseAsync(WarehouseInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/inventory/warehouses", input);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(bool Ok, string? Error)> CreateInventoryCategoryAsync(PartCategoryInput input)
+    {
+        var response = await http.PostAsJsonAsync("api/inventory/categories", input);
+        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+    }
+
     // ---------- انبار (گام ۳) ----------
     public async Task<List<PartDto>> GetPartsAsync(string? q = null, string? category = null)
     {
@@ -553,9 +905,9 @@ public class WorkshopApiClient(HttpClient http)
         return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
     }
 
-    public async Task<(bool Ok, string? Error)> DeliverPartRequestAsync(int id)
+    public async Task<(bool Ok, string? Error)> DeliverPartRequestAsync(int id, PartRequestDeliveryInput input)
     {
-        var res = await http.PutAsync($"api/partrequests/{id}/deliver", null);
+        var res = await http.PutAsJsonAsync($"api/partrequests/{id}/deliver", input);
         return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
     }
 

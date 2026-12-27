@@ -1,0 +1,65 @@
+@page "/inv/kardex"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@using Totall = AutoWorkshop.Domain.TotallInventory
+@using System.Text
+@inject WorkshopApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>کاردکس انبار توتال</PageTitle>
+<TotallInventoryShell>
+<div class="page-head"><div><h1>کاردکس مقداری و ریالی</h1><p>گردش کالا و ماندهٔ تجمعی از دفتر مستقل انبار توتال.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">انتخاب کالا و بازه</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="ExportCsvAsync">دانلود CSV</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="PrintAsync">چاپ</button></div></div>
+@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+<TotallModal Open="@_filterModalOpen" Title="تنظیم کاردکس" Subtitle="کالا، انبار و بازهٔ زمانی گزارش را انتخاب کنید." OnClose="CloseFilterModal"><div class="grid grid-4" style="align-items:end">
+ <label>کالا *<select class="form-select" @bind="_productId"><option value="0">انتخاب کالا</option>@foreach(var p in _products){<option value="@p.Id">@p.Code · @p.Name</option>}</select></label>
+ <label>انبار<select class="form-select" @bind="_warehouseId"><option value="0">همهٔ انبارها</option>@foreach(var w in _warehouses){<option value="@w.Id">@w.Name</option>}</select></label>
+ <label>از تاریخ<input type="date" class="form-control" @bind="_from" /></label>
+ <label>تا تاریخ<input type="date" class="form-control" @bind="_to" /></label>
+ </div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn-ghost" @onclick="CloseFilterModal">انصراف</button><button class="btn-main" disabled="@(_loading||_productId==0)" @onclick="ApplyFiltersAsync">نمایش کاردکس</button></div></TotallModal>
+@if(_loading){<section class="card"><div class="empty">در حال محاسبهٔ کاردکس…</div></section>}
+else if(_result is not null){
+ <section class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px"><div><h3>@_result.ProductName</h3><small>@_result.ProductCode · @_result.Unit · @(_result.WarehouseName??"همهٔ انبارها") · روش: @_result.MethodTitle</small></div><a class="btn-ghost" href="/inv/documents">اسناد انبار</a></div></section>
+ <div class="grid grid-4" style="margin-bottom:14px">
+  <section class="card"><small>ماندهٔ ابتدای بازه</small><div><b>@_result.OpeningQty.ToString("N3") @_result.Unit</b></div><small>ارزش @_result.OpeningValue.ToString("N2")</small></section>
+  <section class="card"><small>وارده</small><div><b>@_result.TotalInQty.ToString("N3") @_result.Unit</b></div><small>ارزش @_result.TotalInValue.ToString("N2")</small></section>
+  <section class="card"><small>صادره</small><div><b>@_result.TotalOutQty.ToString("N3") @_result.Unit</b></div><small>ارزش @_result.TotalOutValue.ToString("N2")</small></section>
+  <section class="card"><small>ماندهٔ پایان بازه</small><div><b>@_result.ClosingQty.ToString("N3") @_result.Unit</b></div><small>ارزش @_result.ClosingValue.ToString("N2") · میانگین @(_result.ClosingQty==0?0:_result.ClosingValue/_result.ClosingQty).ToString("N2")</small></section>
+ </div>
+ <section class="card"><h3>گردش‌ها (@_result.Rows.Count)</h3>
+ @if(_result.Rows.Count==0){<div class="empty">در این بازه گردش ثبت نشده است.</div>}
+ else{<div style="overflow:auto"><table class="table-w"><thead><tr><th>تاریخ</th><th>شماره / نوع سند</th><th>انبار</th><th>وارده مقدار</th><th>فی وارده</th><th>صادره مقدار</th><th>فی صادره</th><th>مانده مقدار</th><th>ارزش مانده</th><th></th></tr></thead><tbody>
+ @foreach(var r in _result.Rows){<tr @key="(r.DocId,r.WarehouseId,r.Date)"><td>@r.Date.ToString("yyyy/MM/dd")</td><td><a href="/inv/documents"><b>@r.Number</b></a><small style="display:block;color:var(--muted)">@r.DocTypeName @(r.PartyName is null?"":$" · {r.PartyName}") · @r.Description</small></td><td>@r.WarehouseName</td><td>@(r.InQty==0?"—":r.InQty.ToString("N3"))</td><td>@(r.InQty==0?"—":r.InPrice.ToString("N2"))</td><td>@(r.OutQty==0?"—":r.OutQty.ToString("N3"))</td><td>@(r.OutQty==0?"—":r.OutPrice.ToString("N2"))</td><td>@r.BalanceQty.ToString("N3")</td><td>@r.BalanceValue.ToString("N2")</td><td><button class="btn-ghost" @onclick="()=>ShowEntryDetails(r)">جزئیات</button></td></tr>}
+ </tbody></table></div>}
+ </section>
+}
+<TotallModal Open="@(_selectedEntry is not null)" Title="@(_selectedEntry is null ? "جزئیات گردش" : $"سند {_selectedEntry.Number}")" Subtitle="جزئیات ردیف انتخاب‌شده از کاردکس." OnClose="CloseEntryDetails">
+ @if (_selectedEntry is not null)
+ {
+  <div class="grid grid-2">
+   <div><small>تاریخ</small><div><b>@_selectedEntry.Date.ToString("yyyy/MM/dd")</b></div></div>
+   <div><small>نوع سند</small><div><b>@_selectedEntry.DocTypeName</b></div></div>
+   <div><small>انبار</small><div><b>@_selectedEntry.WarehouseName</b></div></div>
+   <div><small>طرف‌حساب</small><div><b>@(_selectedEntry.PartyName ?? "—")</b></div></div>
+   <div><small>شرح</small><div><b>@(_selectedEntry.Description ?? "—")</b></div></div>
+   <div><small>مانده پس از گردش</small><div><b>@_selectedEntry.BalanceQty.ToString("N3") · @_selectedEntry.BalanceValue.ToString("N2")</b></div></div>
+  </div>
+  <a class="btn-main" style="display:inline-block;margin-top:16px" href="/inv/documents">رفتن به اسناد انبار</a>
+ }
+</TotallModal>
+</TotallInventoryShell>
+
+@code{
+ private List<Totall.ProductDto> _products=new(); private List<Totall.WarehouseDto> _warehouses=new(); private Totall.TotallInvKardexResult? _result; private int _productId,_warehouseId; private DateTime? _from,_to; private string? _error; private bool _loading, _filterModalOpen; private Totall.TotallInvKardexRow? _selectedEntry;
+ protected override async Task OnInitializedAsync(){try{_products=await Api.GetTotallProductsAsync(activeOnly:true);_warehouses=await Api.GetTotallWarehousesAsync(true);var uri=Nav.ToAbsoluteUri(Nav.Uri);var q=Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);if(q.TryGetValue("productId",out var p)&&int.TryParse(p,out var pid))_productId=pid;if(q.TryGetValue("warehouseId",out var w)&&int.TryParse(w,out var wid))_warehouseId=wid;if(_productId>0)await LoadAsync();}catch(Exception ex){_error=ex.Message;}}
+ private void OpenFilterModal()=>_filterModalOpen=true;
+ private void CloseFilterModal()=>_filterModalOpen=false;
+ private async Task ApplyFiltersAsync(){_filterModalOpen=false;await LoadAsync();}
+ private void ShowEntryDetails(Totall.TotallInvKardexRow row)=>_selectedEntry=row;
+ private void CloseEntryDetails()=>_selectedEntry=null;
+ private async Task LoadAsync(){if(_productId<=0)return;_loading=true;_error=null;try{_result=await Api.GetTotallKardexAsync(_productId,_warehouseId>0?_warehouseId:null,_from,_to);}catch(Exception ex){_error=ex.Message;}finally{_loading=false;}}
+ private Task PrintAsync()=>JS.InvokeVoidAsync("print").AsTask();
+ private async Task ExportCsvAsync(){if(_result is null)return;var sb=new StringBuilder();sb.AppendLine("تاریخ,شماره,نوع سند,انبار,طرف حساب,وارده مقدار,وارده فی,وارده ارزش,صادره مقدار,صادره فی,صادره ارزش,مانده مقدار,مانده ارزش");foreach(var x in _result.Rows)sb.AppendLine(string.Join(',',new[]{Csv(x.Date.ToString("yyyy-MM-dd")),Csv(x.Number),Csv(x.DocTypeName),Csv(x.WarehouseName),Csv(x.PartyName),N(x.InQty),N(x.InPrice),N(x.InValue),N(x.OutQty),N(x.OutPrice),N(x.OutValue),N(x.BalanceQty),N(x.BalanceValue)}));await JS.InvokeVoidAsync("downloadTotallCsv","totall-kardex.csv",sb.ToString());}
+ private static string N(decimal value)=>value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+ private static string Csv(string? value)=>"\""+(value??"").Replace("\"","\"\"")+"\"";
+}

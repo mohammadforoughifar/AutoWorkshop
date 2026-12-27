@@ -1,4 +1,5 @@
 using AutoWorkshop.Domain;
+using Totall = AutoWorkshop.Domain.TotallInventory;
 using Microsoft.EntityFrameworkCore;
 
 namespace AutoWorkshop.Infrastructure;
@@ -16,6 +17,32 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<ServiceRecord> ServiceRecords => Set<ServiceRecord>();
     public DbSet<Part> Parts => Set<Part>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<PartCategory> PartCategories => Set<PartCategory>();
+    public DbSet<InventoryProductAttribute> InventoryProductAttributes => Set<InventoryProductAttribute>();
+    public DbSet<InventoryProductAttributeOption> InventoryProductAttributeOptions => Set<InventoryProductAttributeOption>();
+    public DbSet<InventoryProductAttributeValue> InventoryProductAttributeValues => Set<InventoryProductAttributeValue>();
+    public DbSet<InventoryDocumentType> InventoryDocumentTypes => Set<InventoryDocumentType>();
+    public DbSet<InventoryDocument> InventoryDocuments => Set<InventoryDocument>();
+    public DbSet<InventoryDocumentLine> InventoryDocumentLines => Set<InventoryDocumentLine>();
+    public DbSet<InventoryStock> InventoryStocks => Set<InventoryStock>();
+    public DbSet<InventoryLedgerEntry> InventoryLedgerEntries => Set<InventoryLedgerEntry>();
+
+    // Additive, source-shaped Totall warehouse module (separate physical tables).
+    public DbSet<Totall.Product> TotallProducts => Set<Totall.Product>();
+    public DbSet<Totall.ProductCategory> TotallProductCategories => Set<Totall.ProductCategory>();
+    public DbSet<Totall.Warehouse> TotallWarehouses => Set<Totall.Warehouse>();
+    public DbSet<Totall.TotallParty> TotallParties => Set<Totall.TotallParty>();
+    public DbSet<Totall.ProductAttributeDef> TotallProductAttributes => Set<Totall.ProductAttributeDef>();
+    public DbSet<Totall.ProductAttributeOption> TotallProductAttributeOptions => Set<Totall.ProductAttributeOption>();
+    public DbSet<Totall.ProductAttributeValue> TotallProductAttributeValues => Set<Totall.ProductAttributeValue>();
+    public DbSet<Totall.InvDocType> TotallInvDocTypes => Set<Totall.InvDocType>();
+    public DbSet<Totall.InvDoc> TotallInvDocs => Set<Totall.InvDoc>();
+    public DbSet<Totall.InvDocLine> TotallInvDocLines => Set<Totall.InvDocLine>();
+    public DbSet<Totall.InvLedgerEntry> TotallInvLedger => Set<Totall.InvLedgerEntry>();
+    public DbSet<Totall.InvStock> TotallInvStocks => Set<Totall.InvStock>();
+    public DbSet<Totall.WarehousingSettings> TotallWarehousingSettings => Set<Totall.WarehousingSettings>();
+
     public DbSet<PartRequest> PartRequests => Set<PartRequest>();
     public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
     public DbSet<QualityControl> QualityControls => Set<QualityControl>();
@@ -55,6 +82,225 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
         b.Entity<WorkOrder>().Property(o => o.StationChecklistJson).HasDefaultValue("[]");
         b.Entity<WorkOrder>().Property(o => o.StationChecklistInitialized).HasDefaultValue(false);
         b.Entity<Part>().HasIndex(p => p.Code).IsUnique();
+        b.Entity<Part>().HasIndex(p => p.Barcode);
+        b.Entity<Part>().Property(p => p.EnName).HasMaxLength(200);
+        b.Entity<Part>().Property(p => p.SecondUnit).HasMaxLength(50);
+        b.Entity<Part>().Property(p => p.Model).HasMaxLength(100);
+        b.Entity<Part>().Property(p => p.PartNumber).HasMaxLength(100);
+        b.Entity<Part>().Property(p => p.Barcode).HasMaxLength(100);
+        b.Entity<Part>().Property(p => p.Description).HasMaxLength(2000);
+        b.Entity<Part>().Property(p => p.Note).HasMaxLength(1000);
+        b.Entity<Part>().Property(p => p.UnitFactor).HasPrecision(18, 4);
+        b.Entity<Part>().Property(p => p.ReorderPoint).HasPrecision(18, 3);
+        b.Entity<Part>().Property(p => p.MaxStock).HasPrecision(18, 3);
+        b.Entity<Part>().Property(p => p.MinOrderQty).HasPrecision(18, 3);
+        b.Entity<Part>().Property(p => p.Weight).HasPrecision(18, 3);
+        b.Entity<Part>().Property(p => p.Length).HasPrecision(18, 3);
+        b.Entity<Part>().Property(p => p.Width).HasPrecision(18, 3);
+        b.Entity<Part>().Property(p => p.Height).HasPrecision(18, 3);
+        b.Entity<Warehouse>().HasData(new Warehouse
+        {
+            Id = 1, Code = "MAIN", Name = "انبار اصلی", Description = "انبار پیش‌فرض تعمیرگاه",
+            IsActive = true, AllowNegativeStock = false, CostingMethod = InventoryCostingMethod.WeightedAverage,
+            IsDefault = true, CreatedAt = new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Utc)
+        });
+        b.Entity<InventoryDocumentType>().HasData(
+            new InventoryDocumentType { Id = 1, Code = "OPENING", Name = "افتتاحیه", Kind = InventoryDocumentKind.Opening, RequiresDestinationWarehouse = true, IsSystem = true, IsActive = true, SortOrder = 10 },
+            new InventoryDocumentType { Id = 2, Code = "RECEIPT", Name = "رسید انبار", Kind = InventoryDocumentKind.Receipt, RequiresDestinationWarehouse = true, IsSystem = true, IsActive = true, SortOrder = 20 },
+            new InventoryDocumentType { Id = 3, Code = "ISSUE", Name = "حواله خروج", Kind = InventoryDocumentKind.Issue, RequiresSourceWarehouse = true, IsSystem = true, IsActive = true, SortOrder = 30 },
+            new InventoryDocumentType { Id = 4, Code = "TRANSFER", Name = "انتقال بین انبارها", Kind = InventoryDocumentKind.Transfer, RequiresSourceWarehouse = true, RequiresDestinationWarehouse = true, IsSystem = true, IsActive = true, SortOrder = 40 },
+            new InventoryDocumentType { Id = 5, Code = "ADJUSTMENT", Name = "تعدیل موجودی", Kind = InventoryDocumentKind.Adjustment, RequiresDestinationWarehouse = true, IsSystem = true, IsActive = true, SortOrder = 50 },
+            new InventoryDocumentType { Id = 6, Code = "RETURN", Name = "رسید برگشت", Kind = InventoryDocumentKind.Return, RequiresDestinationWarehouse = true, IsSystem = true, IsActive = true, SortOrder = 60 });
+        b.Entity<Warehouse>().HasIndex(w => w.Code).IsUnique();
+        b.Entity<Warehouse>().Property(w => w.Code).HasMaxLength(40);
+        b.Entity<Warehouse>().Property(w => w.Name).HasMaxLength(160);
+        b.Entity<Warehouse>().Property(w => w.Description).HasMaxLength(1000);
+        b.Entity<Warehouse>().HasIndex(w => w.IsDefault).IsUnique().HasFilter("[IsDefault] = 1");
+        b.Entity<PartCategory>().HasIndex(c => c.Code).IsUnique();
+        b.Entity<PartCategory>().Property(c => c.Code).HasMaxLength(40);
+        b.Entity<PartCategory>().Property(c => c.Name).HasMaxLength(160);
+        b.Entity<PartCategory>().HasOne(c => c.Parent).WithMany(c => c.Children)
+            .HasForeignKey(c => c.ParentId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Part>().HasOne(p => p.PartCategory).WithMany(c => c.Parts)
+            .HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.SetNull);
+        b.Entity<InventoryProductAttribute>().HasIndex(a => a.Name);
+        b.Entity<InventoryProductAttribute>().HasIndex(a => a.CategoryId);
+        b.Entity<InventoryProductAttribute>().Property(a => a.Name).HasMaxLength(120);
+        b.Entity<InventoryProductAttribute>().Property(a => a.Code).HasMaxLength(50);
+        b.Entity<InventoryProductAttribute>().Property(a => a.Unit).HasMaxLength(50);
+        b.Entity<InventoryProductAttribute>().Property(a => a.Description).HasMaxLength(1000);
+        b.Entity<InventoryProductAttribute>().HasOne(a => a.Category).WithMany()
+            .HasForeignKey(a => a.CategoryId).OnDelete(DeleteBehavior.SetNull);
+        b.Entity<InventoryProductAttributeOption>().HasIndex(o => o.AttributeId);
+        b.Entity<InventoryProductAttributeOption>().Property(o => o.Title).HasMaxLength(150);
+        b.Entity<InventoryProductAttributeOption>().HasOne(o => o.Attribute).WithMany(a => a.Options)
+            .HasForeignKey(o => o.AttributeId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<InventoryProductAttributeValue>().HasIndex(v => new { v.PartId, v.AttributeId }).IsUnique();
+        b.Entity<InventoryProductAttributeValue>().Property(v => v.TextValue).HasMaxLength(500);
+        b.Entity<InventoryProductAttributeValue>().Property(v => v.NumberValue).HasPrecision(18, 4);
+        b.Entity<InventoryProductAttributeValue>().HasOne(v => v.Part).WithMany()
+            .HasForeignKey(v => v.PartId).OnDelete(DeleteBehavior.Cascade);
+        // Avoid SQL Server's multiple-cascade-path restriction (Attribute -> Option -> Value
+        // and Attribute -> Value). Attribute deletion explicitly removes values/options in the API.
+        b.Entity<InventoryProductAttributeValue>().HasOne(v => v.Attribute).WithMany()
+            .HasForeignKey(v => v.AttributeId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<InventoryProductAttributeValue>().HasOne(v => v.Option).WithMany()
+            .HasForeignKey(v => v.OptionId).OnDelete(DeleteBehavior.SetNull);
+        b.Entity<InventoryDocumentType>().HasIndex(t => t.Code).IsUnique();
+        b.Entity<InventoryDocumentType>().Property(t => t.Code).HasMaxLength(40);
+        b.Entity<InventoryDocumentType>().Property(t => t.Name).HasMaxLength(120);
+        b.Entity<InventoryDocument>().HasIndex(d => d.Number).IsUnique();
+        b.Entity<InventoryDocument>().HasIndex(d => new { d.Status, d.DocumentDate });
+        b.Entity<InventoryDocument>().Property(d => d.Number).HasMaxLength(40);
+        b.Entity<InventoryDocument>().Property(d => d.Reference).HasMaxLength(120);
+        b.Entity<InventoryDocument>().Property(d => d.Note).HasMaxLength(1000);
+        b.Entity<InventoryDocument>().Property(d => d.CreatedBy).HasMaxLength(120);
+        b.Entity<InventoryDocument>().Property(d => d.PostedBy).HasMaxLength(120);
+        b.Entity<InventoryDocument>().HasOne(d => d.DocumentType).WithMany().HasForeignKey(d => d.DocumentTypeId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InventoryDocument>().HasOne(d => d.SourceWarehouse).WithMany().HasForeignKey(d => d.SourceWarehouseId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<InventoryDocument>().HasOne(d => d.DestinationWarehouse).WithMany().HasForeignKey(d => d.DestinationWarehouseId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<InventoryDocument>().HasOne(d => d.ReversalOfDocument).WithMany().HasForeignKey(d => d.ReversalOfDocumentId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InventoryDocument>().HasIndex(d => d.ReversalOfDocumentId);
+        b.Entity<InventoryDocument>().HasMany(d => d.Lines).WithOne(l => l.Document).HasForeignKey(l => l.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<InventoryDocumentLine>().Property(l => l.Quantity).HasPrecision(18, 3);
+        b.Entity<InventoryDocumentLine>().Property(l => l.UnitCost).HasPrecision(18, 4);
+        b.Entity<InventoryDocumentLine>().Property(l => l.SalePriceSnapshot).HasPrecision(18, 4);
+        b.Entity<InventoryDocumentLine>().Property(l => l.BatchNumber).HasMaxLength(50);
+        b.Entity<InventoryDocumentLine>().Property(l => l.SerialNumber).HasMaxLength(80);
+        b.Entity<InventoryDocumentLine>().HasIndex(l => new { l.PartId, l.SerialNumber });
+        b.Entity<InventoryDocumentLine>().Property(l => l.Note).HasMaxLength(500);
+        b.Entity<InventoryDocumentLine>().HasOne(l => l.Part).WithMany().HasForeignKey(l => l.PartId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InventoryDocumentLine>().HasOne(l => l.PartRequest).WithMany().HasForeignKey(l => l.PartRequestId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<InventoryStock>().HasIndex(s => new { s.PartId, s.WarehouseId }).IsUnique();
+        b.Entity<InventoryStock>().Property(s => s.Quantity).HasPrecision(18, 3);
+        b.Entity<InventoryStock>().Property(s => s.InventoryValue).HasPrecision(18, 4);
+        b.Entity<InventoryStock>().Property(s => s.IsOpeningValueReviewed).HasDefaultValue(false);
+        b.Entity<InventoryStock>().HasOne(s => s.Part).WithMany().HasForeignKey(s => s.PartId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InventoryStock>().HasOne(s => s.Warehouse).WithMany().HasForeignKey(s => s.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InventoryLedgerEntry>().HasIndex(e => new { e.PartId, e.WarehouseId, e.CreatedAt });
+        b.Entity<InventoryLedgerEntry>().HasIndex(e => e.DocumentId);
+        b.Entity<InventoryLedgerEntry>().Property(e => e.QuantityChange).HasPrecision(18, 3);
+        b.Entity<InventoryLedgerEntry>().Property(e => e.UnitCost).HasPrecision(18, 4);
+        b.Entity<InventoryLedgerEntry>().Property(e => e.ValueChange).HasPrecision(18, 4);
+        b.Entity<InventoryLedgerEntry>().Property(e => e.BalanceQuantityAfter).HasPrecision(18, 3);
+        b.Entity<InventoryLedgerEntry>().Property(e => e.BalanceValueAfter).HasPrecision(18, 4);
+        b.Entity<InventoryLedgerEntry>().HasOne(e => e.Document).WithMany().HasForeignKey(e => e.DocumentId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InventoryLedgerEntry>().HasOne(e => e.DocumentLine).WithMany().HasForeignKey(e => e.DocumentLineId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<InventoryLedgerEntry>().HasOne<Part>().WithMany().HasForeignKey(e => e.PartId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<InventoryLedgerEntry>().HasOne<Warehouse>().WithMany().HasForeignKey(e => e.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+        // Isolated Totall-shaped warehouse module. Prefixing every physical table avoids
+        // collisions with AutoPro's existing Warehouses/InventoryDocuments/Parts tables.
+        b.Entity<Totall.Product>().ToTable("TotallProducts");
+        b.Entity<Totall.Product>().HasIndex(p => new { p.CompanyId, p.Code });
+        b.Entity<Totall.Product>().Property(p => p.PurchasePrice).HasPrecision(18, 2);
+        b.Entity<Totall.Product>().Property(p => p.SalePrice).HasPrecision(18, 2);
+        b.Entity<Totall.Product>().Property(p => p.SalePrice2).HasPrecision(18, 2);
+        b.Entity<Totall.Product>().Property(p => p.InvoiceVatValue).HasPrecision(18, 2);
+        b.Entity<Totall.Product>().Property(p => p.VatRate).HasPrecision(6, 2);
+        b.Entity<Totall.Product>().Property(p => p.DutyRate).HasPrecision(6, 2);
+        b.Entity<Totall.Product>().Property(p => p.OtherTaxRate).HasPrecision(6, 2);
+        b.Entity<Totall.Product>().Property(p => p.UnitFactor).HasPrecision(18, 4);
+        b.Entity<Totall.Product>().Property(p => p.ReorderPoint).HasPrecision(18, 3);
+        b.Entity<Totall.Product>().Property(p => p.MaxStock).HasPrecision(18, 3);
+        b.Entity<Totall.Product>().Property(p => p.MinOrderQty).HasPrecision(18, 3);
+        b.Entity<Totall.Product>().Property(p => p.Weight).HasPrecision(18, 3);
+        b.Entity<Totall.Product>().Property(p => p.Length).HasPrecision(18, 3);
+        b.Entity<Totall.Product>().Property(p => p.Width).HasPrecision(18, 3);
+        b.Entity<Totall.Product>().Property(p => p.Height).HasPrecision(18, 3);
+        b.Entity<Totall.Product>().HasOne(p => p.ProductCategory).WithMany()
+            .HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.Product>().HasOne(p => p.Warehouse).WithMany()
+            .HasForeignKey(p => p.WarehouseId).OnDelete(DeleteBehavior.NoAction);
+
+        b.Entity<Totall.ProductCategory>().ToTable("TotallProductCategories");
+        b.Entity<Totall.ProductCategory>().HasIndex(c => c.Code);
+        b.Entity<Totall.ProductCategory>().Property(c => c.VatRate).HasPrecision(6, 2);
+        b.Entity<Totall.ProductCategory>().HasOne(c => c.Parent).WithMany(c => c.Children)
+            .HasForeignKey(c => c.ParentId).OnDelete(DeleteBehavior.NoAction);
+
+        b.Entity<Totall.Warehouse>().ToTable("TotallWarehouses");
+        b.Entity<Totall.TotallParty>().ToTable("TotallParties");
+        b.Entity<Totall.TotallParty>().HasIndex(p => new { p.Type, p.Name });
+        b.Entity<Totall.Warehouse>().HasIndex(w => w.Code);
+
+        b.Entity<Totall.ProductAttributeDef>().ToTable("TotallProductAttributes");
+        b.Entity<Totall.ProductAttributeDef>().HasIndex(a => new { a.CategoryId, a.SortOrder });
+        b.Entity<Totall.ProductAttributeDef>().HasOne<Totall.ProductCategory>().WithMany()
+            .HasForeignKey(a => a.CategoryId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.ProductAttributeOption>().ToTable("TotallProductAttributeOptions");
+        b.Entity<Totall.ProductAttributeOption>().HasOne(o => o.Attribute).WithMany(a => a.Options)
+            .HasForeignKey(o => o.AttributeId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.ProductAttributeValue>().ToTable("TotallProductAttributeValues");
+        b.Entity<Totall.ProductAttributeValue>().HasIndex(v => new { v.ProductId, v.AttributeId }).IsUnique();
+        b.Entity<Totall.ProductAttributeValue>().Property(v => v.NumberValue).HasPrecision(18, 4);
+        b.Entity<Totall.ProductAttributeValue>().HasOne(v => v.Product).WithMany(p => p.AttributeValues)
+            .HasForeignKey(v => v.ProductId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.ProductAttributeValue>().HasOne(v => v.Attribute).WithMany()
+            .HasForeignKey(v => v.AttributeId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.ProductAttributeValue>().HasOne(v => v.Option).WithMany()
+            .HasForeignKey(v => v.OptionId).OnDelete(DeleteBehavior.NoAction);
+
+        b.Entity<Totall.InvDocType>().ToTable("TotallInvDocTypes");
+        b.Entity<Totall.InvDocType>().HasIndex(t => t.Code).IsUnique();
+        b.Entity<Totall.InvDoc>().ToTable("TotallInvDocs");
+        b.Entity<Totall.InvDoc>().HasIndex(d => d.Number).IsUnique();
+        b.Entity<Totall.InvDoc>().HasIndex(d => new { d.Status, d.Date });
+        b.Entity<Totall.InvDoc>().Property(d => d.TotalQuantity).HasPrecision(18, 3);
+        b.Entity<Totall.InvDoc>().Property(d => d.TotalValue).HasPrecision(18, 2);
+        b.Entity<Totall.InvDoc>().HasOne(d => d.DocType).WithMany()
+            .HasForeignKey(d => d.DocTypeId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.InvDoc>().HasOne(d => d.Warehouse).WithMany()
+            .HasForeignKey(d => d.WarehouseId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.InvDoc>().HasOne(d => d.CounterWarehouse).WithMany()
+            .HasForeignKey(d => d.CounterWarehouseId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.InvDoc>().HasMany(d => d.Lines).WithOne(l => l.Doc)
+            .HasForeignKey(l => l.DocId).OnDelete(DeleteBehavior.Cascade);
+
+        b.Entity<Totall.InvDocLine>().ToTable("TotallInvDocLines");
+        b.Entity<Totall.InvDocLine>().HasIndex(l => l.ProductId);
+        b.Entity<Totall.InvDocLine>().Property(l => l.Quantity).HasPrecision(18, 3);
+        b.Entity<Totall.InvDocLine>().Property(l => l.UnitPrice).HasPrecision(18, 2);
+        b.Entity<Totall.InvDocLine>().Property(l => l.Discount).HasPrecision(18, 2);
+        b.Entity<Totall.InvDocLine>().Property(l => l.VatRate).HasPrecision(9, 4);
+        b.Entity<Totall.InvDocLine>().Property(l => l.VatAmount).HasPrecision(18, 2);
+        b.Entity<Totall.InvDocLine>().Property(l => l.OutCost).HasPrecision(18, 4);
+        b.Entity<Totall.InvDocLine>().HasOne(l => l.Product).WithMany()
+            .HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.NoAction);
+
+        b.Entity<Totall.InvLedgerEntry>().ToTable("TotallInvLedger");
+        b.Entity<Totall.InvLedgerEntry>().HasIndex(e => new { e.ProductId, e.WarehouseId, e.Date });
+        b.Entity<Totall.InvLedgerEntry>().HasIndex(e => e.DocId);
+        b.Entity<Totall.InvLedgerEntry>().Property(e => e.QtyIn).HasPrecision(18, 3);
+        b.Entity<Totall.InvLedgerEntry>().Property(e => e.QtyOut).HasPrecision(18, 3);
+        b.Entity<Totall.InvLedgerEntry>().Property(e => e.RemainingQty).HasPrecision(18, 3);
+        b.Entity<Totall.InvLedgerEntry>().Property(e => e.BalanceQty).HasPrecision(18, 3);
+        b.Entity<Totall.InvLedgerEntry>().Property(e => e.UnitCost).HasPrecision(18, 4);
+        b.Entity<Totall.InvLedgerEntry>().Property(e => e.ValueIn).HasPrecision(18, 2);
+        b.Entity<Totall.InvLedgerEntry>().Property(e => e.ValueOut).HasPrecision(18, 2);
+        b.Entity<Totall.InvLedgerEntry>().Property(e => e.BalanceValue).HasPrecision(18, 2);
+        b.Entity<Totall.InvLedgerEntry>().HasOne(e => e.Product).WithMany()
+            .HasForeignKey(e => e.ProductId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.InvLedgerEntry>().HasOne(e => e.Warehouse).WithMany()
+            .HasForeignKey(e => e.WarehouseId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.InvLedgerEntry>().HasOne(e => e.Doc).WithMany()
+            .HasForeignKey(e => e.DocId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.InvLedgerEntry>().HasOne(e => e.DocLine).WithMany()
+            .HasForeignKey(e => e.DocLineId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.InvLedgerEntry>().HasOne(e => e.DocType).WithMany()
+            .HasForeignKey(e => e.DocTypeId).OnDelete(DeleteBehavior.NoAction);
+
+        b.Entity<Totall.InvStock>().ToTable("TotallInvStocks");
+        b.Entity<Totall.InvStock>().HasIndex(s => new { s.ProductId, s.WarehouseId }).IsUnique();
+        b.Entity<Totall.InvStock>().Property(s => s.Quantity).HasPrecision(18, 3);
+        b.Entity<Totall.InvStock>().Property(s => s.Value).HasPrecision(18, 2);
+        b.Entity<Totall.InvStock>().Property(s => s.AvgCost).HasPrecision(18, 4);
+        b.Entity<Totall.InvStock>().HasOne(s => s.Product).WithMany()
+            .HasForeignKey(s => s.ProductId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Totall.InvStock>().HasOne(s => s.Warehouse).WithMany()
+            .HasForeignKey(s => s.WarehouseId).OnDelete(DeleteBehavior.NoAction);
+
+        b.Entity<Totall.WarehousingSettings>().ToTable("TotallWarehousingSettings");
+
         b.Entity<AppUser>().HasIndex(u => u.Username).IsUnique();
         b.Entity<AuditLog>().HasIndex(a => a.CreatedAt);
         b.Entity<AuditLog>().HasIndex(a => a.Username);

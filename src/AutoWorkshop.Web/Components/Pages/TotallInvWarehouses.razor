@@ -1,0 +1,60 @@
+@page "/inv/warehouses"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@using Totall = AutoWorkshop.Domain.TotallInventory
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>مدیریت انبارها | انبار توتال</PageTitle>
+<TotallInventoryShell>
+<div class="page-head"><div><h1>مدیریت انبارها</h1><p>انبارهای ماژول توتال مستقل از انبارهای فعلی AutoPro نگه‌داری می‌شوند.</p></div><button class="btn-ghost" @onclick="New">＋ انبار تازه</button></div>
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+    <section class="card"><h3>انبارها (@_items.Count)</h3>
+        @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
+        else if (_items.Count == 0) { <div class="empty">هنوز انباری تعریف نشده است.</div> }
+        else { <div style="overflow:auto"><table class="table-w"><thead><tr><th>نام/کد</th><th>نوع</th><th>موجودی</th><th>ارزش</th><th>وضعیت</th><th></th></tr></thead><tbody>
+            @foreach (var w in _items) { <tr @key="w.Id"><td><b>@w.Name</b><small style="display:block;color:var(--muted)">@w.Code @(w.IsDefault ? " · پیش‌فرض" : "")</small></td><td>@KindName(w.Kind)</td><td>@w.TotalQuantity.ToString("N3")</td><td>@w.TotalValue.ToString("N2")</td><td>@(w.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(w)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(w)">حذف</button></td></tr> }
+        </tbody></table></div>}
+    </section>
+<TotallModal Open="@_modalOpen" Title="مشخصات انبار" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
+    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    <div class="grid grid-2">
+            <label>نام انبار *<input class="form-control" maxlength="150" @bind="_form.Name" /></label>
+            <label>کد انبار<input class="form-control mono" maxlength="30" @bind="_form.Code" /></label>
+            <label>نوع انبار<select class="form-select" @bind="_form.Kind"><option value="Main">اصلی</option><option value="Sub">فرعی</option><option value="Consignment">امانی</option><option value="Scrap">ضایعات</option><option value="Production">تولید</option><option value="Transit">در راه</option></select></label>
+            <label>انباردار<input class="form-control" maxlength="120" @bind="_form.KeeperName" /></label>
+            <label>تلفن<input class="form-control" maxlength="50" @bind="_form.Phone" /></label>
+            <label>آدرس<input class="form-control" maxlength="250" @bind="_form.Address" /></label>
+        </div>
+        <label style="display:block;margin-top:10px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsDefault" /> انبار پیش‌فرض</label><label><input type="checkbox" @bind="_form.AllowNegative" /> اجازهٔ موجودی منفی</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
+        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" disabled="@_saving" @onclick="SaveAsync">ذخیرهٔ انبار</button><button class="btn-ghost" @onclick="New">پاک‌کردن فرم</button></div>
+</TotallModal>
+</TotallInventoryShell>
+
+@code {
+    private List<Totall.WarehouseDto> _items = new();
+    private Totall.WarehouseInput _form = new();
+    private bool _loading = true, _saving, _modalOpen;
+    private string? _error, _message;
+    protected override async Task OnInitializedAsync() { await LoadAsync(); _loading = false; }
+    private async Task LoadAsync() { try { _items = await Api.GetTotallWarehousesAsync(); _error = null; } catch (Exception ex) { _error = ex.Message; } }
+    private void CloseModal() => _modalOpen = false;
+    private void New() { _form = new Totall.WarehouseInput(); _error = _message = null; _modalOpen = true; }
+    private void Edit(Totall.WarehouseDto w) { _modalOpen = true; _error = _message = null; _form = new Totall.WarehouseInput { Id = w.Id, Code = w.Code, Name = w.Name, Kind = w.Kind, Address = w.Address, Phone = w.Phone, KeeperName = w.KeeperName, IsDefault = w.IsDefault, AllowNegative = w.AllowNegative, IsActive = w.IsActive, Note = w.Note }; }
+    private async Task SaveAsync()
+    {
+        _saving = true; _error = _message = null;
+        try { var (ok, error, id) = await Api.SaveTotallWarehouseAsync(_form); if (!ok) { _error = error; return; } _form.Id = id; _message = "انبار ذخیره شد."; _modalOpen = false; await LoadAsync(); }
+        catch (Exception ex) { _error = ex.Message; } finally { _saving = false; }
+    }
+    private async Task DeleteAsync(Totall.WarehouseDto w)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"انبار «{w.Name}» حذف شود؟")) return;
+        var (ok, error) = await Api.DeleteTotallWarehouseAsync(w.Id); if (!ok) { _error = error; return; }
+        _message = "انبار حذف شد."; if (_form.Id == w.Id) _form = new Totall.WarehouseInput(); _modalOpen = false; await LoadAsync();
+    }
+    private static string KindName(Totall.WarehouseKind k) => k switch { Totall.WarehouseKind.Main => "اصلی", Totall.WarehouseKind.Sub => "فرعی", Totall.WarehouseKind.Consignment => "امانی", Totall.WarehouseKind.Scrap => "ضایعات", Totall.WarehouseKind.Production => "تولید", Totall.WarehouseKind.Transit => "در راه", _ => "سایر" };
+}

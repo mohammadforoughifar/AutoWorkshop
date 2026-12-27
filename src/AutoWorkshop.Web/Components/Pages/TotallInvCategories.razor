@@ -1,0 +1,132 @@
+@page "/inv/categories"
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
+@rendermode InteractiveServer
+@using AutoWorkshop.Domain.TotallInventory
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>گروه‌های کالا | انبار توتال</PageTitle>
+<TotallInventoryShell>
+<div class="page-head">
+    <div><h1>مدیریت گروه کالا</h1><p>ساختار درختی گروه‌ها، کدینگ، ترتیب نمایش و تنظیمات گروه را مدیریت کنید.</p></div>
+    <button class="btn-ghost" @onclick="New">＋ گروه تازه</button>
+</div>
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+    <section class="card">
+        <h3>درخت گروه‌ها <span class="badge badge-slate">@_items.Count</span></h3>
+        <div style="display:flex;gap:8px;margin:12px 0">
+            <input class="form-control" placeholder="جستجوی نام یا کد…" @bind="_search" @bind:event="oninput" />
+            <label style="white-space:nowrap;display:flex;gap:6px;align-items:center"><input type="checkbox" @bind="_activeOnly" @bind:after="LoadAsync" /> فقط فعال</label>
+        </div>
+        @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
+        else if (!Visible.Any()) { <div class="empty">گروهی برای نمایش نیست.</div> }
+        else
+        {
+            <div style="overflow:auto"><table class="table-w">
+                <thead><tr><th>نام / مسیر</th><th>کد</th><th>وضعیت</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var c in Visible)
+                {
+                    <tr @key="c.Id">
+                        <td><div style="padding-inline-start:@(c.Depth * 18)px"><b>@(c.Depth > 0 ? "↳ " : "")@c.Name</b><small style="display:block;color:var(--muted)">@c.FullPath</small></div></td>
+                        <td class="mono">@c.Code</td>
+                        <td>@(c.IsActive ? "فعال" : "غیرفعال")</td>
+                        <td style="white-space:nowrap"><button class="btn-ghost" @onclick="() => Edit(c)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(c)">حذف</button></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+<TotallModal Open="@_modalOpen" Title="مدیریت گروه کالا" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
+    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    <div class="grid grid-2">
+            <label>نام گروه *<input class="form-control" @bind="_form.Name" maxlength="100" /></label>
+            <label>کد گروه<input class="form-control mono" @bind="_form.Code" maxlength="30" /></label>
+            <label>گروه والد
+                <select class="form-select" @bind="_form.ParentId">
+                    <option value="">بدون والد؛ گروه اصلی</option>
+                    @foreach (var c in _items.Where(x => x.Id != _form.Id && !IsDescendant(x.Id, _form.Id)))
+                    { <option value="@c.Id">@c.FullPath</option> }
+                </select>
+            </label>
+            <label>ترتیب نمایش<input class="form-control" type="number" @bind="_form.SortOrder" /></label>
+            <label>روش ارزش‌گذاری نمایشی
+                <select class="form-select" @bind="_form.Valuation">
+                    <option value="">ارث‌بری/پیش‌فرض</option><option value="Average">میانگین</option><option value="Fifo">FIFO</option><option value="Lifo">LIFO</option>
+                </select>
+            </label>
+            <label>نرخ ارزش افزوده<input class="form-control" type="number" step="0.01" @bind="_form.VatRate" /></label>
+        </div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0">
+            <label><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
+            <label><input type="checkbox" @bind="_vatIncluded" /> قیمت شامل ارزش افزوده است</label>
+        </div>
+        <label>شرح<textarea class="form-control" rows="3" @bind="_form.Description"></textarea></label>
+        <div style="display:flex;gap:8px;margin-top:16px">
+            <button class="btn-main" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیرهٔ گروه")</button>
+            <button class="btn-ghost" @onclick="New">پاک‌کردن فرم</button>
+        </div>
+</TotallModal>
+</TotallInventoryShell>
+
+@code {
+    private List<ProductCategoryDto> _items = new();
+    private ProductCategoryInput _form = new();
+    private string _search = "";
+    private bool _activeOnly, _vatIncluded, _loading = true, _saving, _modalOpen;
+    private string? _error, _message;
+    private IEnumerable<ProductCategoryDto> Visible => _items.Where(c => string.IsNullOrWhiteSpace(_search)
+        || c.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (c.Code?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+        || c.FullPath.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync() { await LoadAsync(); _loading = false; }
+    private async Task LoadAsync()
+    {
+        try { _error = null; _items = await Api.GetTotallCategoriesAsync(_activeOnly); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private void CloseModal() => _modalOpen = false;
+    private void New() { _form = new ProductCategoryInput(); _vatIncluded = false; _error = _message = null; _modalOpen = true; }
+    private void Edit(ProductCategoryDto item)
+    {
+        _form = new ProductCategoryInput { Id = item.Id, Name = item.Name, Code = item.Code, ParentId = item.ParentId,
+            Description = item.Description, IsActive = item.IsActive, SortOrder = item.SortOrder, Valuation = item.Valuation,
+            IsVatIncluded = item.IsVatIncluded, VatRate = item.VatRate };
+        _vatIncluded = item.IsVatIncluded ?? false; _error = _message = null; _modalOpen = true;
+    }
+    private bool IsDescendant(int candidateId, int ancestorId)
+    {
+        if (ancestorId <= 0) return false;
+        var byId = _items.ToDictionary(x => x.Id);
+        var current = candidateId; var guard = 0;
+        while (byId.TryGetValue(current, out var node) && node.ParentId is int parent && guard++ < 100)
+        { if (parent == ancestorId) return true; current = parent; }
+        return false;
+    }
+    private async Task SaveAsync()
+    {
+        _error = _message = null;
+        if (string.IsNullOrWhiteSpace(_form.Name)) { _error = "نام گروه الزامی است."; return; }
+        _form.IsVatIncluded = _vatIncluded;
+        _saving = true;
+        try
+        {
+            var (ok, error, id) = await Api.SaveTotallCategoryAsync(_form);
+            if (!ok) { _error = error; return; }
+            _form.Id = id; _message = "گروه ذخیره شد."; _modalOpen = false; await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+    private async Task DeleteAsync(ProductCategoryDto item)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"گروه «{item.Name}» حذف شود؟")) return;
+        var (ok, error) = await Api.DeleteTotallCategoryAsync(item.Id);
+        if (!ok) { _error = error; return; }
+        _message = "گروه حذف شد."; if (_form.Id == item.Id) { _form = new ProductCategoryInput(); _vatIncluded = false; } _modalOpen = false; await LoadAsync();
+    }
+}

@@ -56,6 +56,12 @@ public class CarModelTests
     [InlineData("پژو", "207", "peugeot-207")]
     [InlineData("پژو", "206", "peugeot-206")]
     [InlineData("پژو", "405", "peugeot-405")]
+    [InlineData("پژو", "پارس", "peugeot-pars")]
+    [InlineData("رنو", "L90", "l90")]
+    [InlineData("رنو", "تندر ۹۰", "l90")]
+    [InlineData("سایپا", "تیبا", "tiba")]
+    [InlineData("سایپا", "شاهین", "shahin")]
+    [InlineData("سایپا", "پراید ۱۳۱", "pride-131")]
     [InlineData("سایپا", "پراید وانت", "pride-pickup")] // وانت قبل از پراید ساده
     [InlineData("سایپا", "پراید", "pride")]
     [InlineData("بهمن موتور", "ریسپکت", "respect")]

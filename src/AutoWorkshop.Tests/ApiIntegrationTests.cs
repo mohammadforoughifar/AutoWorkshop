@@ -133,7 +133,8 @@ public class ApiIntegrationTests(TestFactory factory) : IClassFixture<TestFactor
         Assert.NotNull(summaryAfterDecision);
         Assert.Equal(summaryAfterCreate.Pending - 1, summaryAfterDecision.Pending);
         Assert.Equal(summaryAfterCreate.Approved + 1, summaryAfterDecision.Approved);
-        Assert.Equal(HttpStatusCode.OK, (await _api.PutAsync($"/api/partrequests/{partRequestId}/deliver", null)).StatusCode);
+        var deliveredPart = await _api.PutAsync($"/api/partrequests/{partRequestId}/deliver", null);
+        Assert.True(deliveredPart.StatusCode == HttpStatusCode.OK, await deliveredPart.Content.ReadAsStringAsync());
         var summaryAfterDelivery = await _api.GetFromJsonAsync<PartRequestSummaryDto>("/api/partrequests/summary");
         Assert.NotNull(summaryAfterDelivery);
         Assert.Equal(summaryAfterDecision.Approved - 1, summaryAfterDelivery.Approved);

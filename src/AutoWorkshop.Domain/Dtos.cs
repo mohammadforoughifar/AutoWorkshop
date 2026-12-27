@@ -233,12 +233,32 @@ public class PartDto
     public string? FitsFor { get; set; }
     public string? Location { get; set; }
     public string? Unit { get; set; }
+    public string? EnName { get; set; }
+    public string? SecondUnit { get; set; }
+    public decimal? UnitFactor { get; set; }
+    public string? Model { get; set; }
+    public string? PartNumber { get; set; }
+    public string? Barcode { get; set; }
     public decimal PurchasePrice { get; set; }
     public decimal SalePrice { get; set; }
     public int MinStockLevel { get; set; }
+    public decimal ReorderPoint { get; set; }
+    public decimal MaxStock { get; set; }
+    public decimal MinOrderQty { get; set; }
+    public bool TrackBatch { get; set; }
+    public bool TrackSerial { get; set; }
+    public bool TrackExpiry { get; set; }
+    public int? ShelfLifeDays { get; set; }
+    public decimal? Weight { get; set; }
+    public decimal? Length { get; set; }
+    public decimal? Width { get; set; }
+    public decimal? Height { get; set; }
+    public string? Description { get; set; }
+    public string? Note { get; set; }
     public bool IsActive { get; set; }
     public int StockQuantity { get; set; }
-    public bool IsLowStock => StockQuantity <= MinStockLevel;
+    public int? CategoryId { get; set; }
+    public bool IsLowStock => StockQuantity <= (ReorderPoint > 0 ? ReorderPoint : MinStockLevel);
 }
 
 public class PartInput
@@ -250,10 +270,32 @@ public class PartInput
     public string? FitsFor { get; set; }
     public string? Location { get; set; }
     public string? Unit { get; set; } = "عدد";
+    public string? EnName { get; set; }
+    public string? SecondUnit { get; set; }
+    public decimal? UnitFactor { get; set; }
+    public string? Model { get; set; }
+    public string? PartNumber { get; set; }
+    public string? Barcode { get; set; }
     public decimal PurchasePrice { get; set; }
     public decimal SalePrice { get; set; }
     public int MinStockLevel { get; set; } = 5;
+    public decimal? ReorderPoint { get; set; }
+    public decimal MaxStock { get; set; }
+    public decimal MinOrderQty { get; set; }
+    public bool TrackBatch { get; set; }
+    public bool TrackSerial { get; set; }
+    public bool TrackExpiry { get; set; }
+    public int? ShelfLifeDays { get; set; }
+    public decimal? Weight { get; set; }
+    public decimal? Length { get; set; }
+    public decimal? Width { get; set; }
+    public decimal? Height { get; set; }
+    public string? Description { get; set; }
+    public string? Note { get; set; }
     public int StockQuantity { get; set; }
+    public int? CategoryId { get; set; }
+    /// <summary>Null means an older client did not submit attribute data; empty means explicitly clear values.</summary>
+    public List<InventoryProductAttributeValueInput>? Attributes { get; set; }
 }
 
 public class PartRequestDetailDto : PartRequestDto
@@ -293,6 +335,7 @@ public class PartRequestDto
     public string PlateNumber { get; set; } = "";
     public string VehicleTitle { get; set; } = "";
     public string WorkStationName { get; set; } = "";
+    public int WorkStationId { get; set; }
     public int PartId { get; set; }
     public string PartCode { get; set; } = "";
     public string PartName { get; set; } = "";
@@ -335,6 +378,9 @@ public class WarehouseDecisionRequest
 public class QuantityRequest
 {
     public int Quantity { get; set; } = 1;
+    public string? BatchNumber { get; set; }
+    public List<string> SerialNumbers { get; set; } = new();
+    public DateTime? ExpiryDate { get; set; }
 }
 
 // ---------- کنترل کیفیت و فاکتور (گام ۴) ----------
