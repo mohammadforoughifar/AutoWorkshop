@@ -54,8 +54,11 @@ app.UseExceptionHandler(handler => handler.Run(async ctx =>
     ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
     await ctx.Response.WriteAsJsonAsync(new
     {
-        message = "خطای داخلی سرور: " + (ex?.Message ?? "نامشخص"),
-        detail = ex?.InnerException?.Message
+        // جزئیات استثنا (SQL و ...) فقط در Development برمی‌گردد؛ در تولید پیام عمومی.
+        message = app.Environment.IsDevelopment()
+            ? "خطای داخلی سرور: " + (ex?.Message ?? "نامشخص")
+            : "خطای داخلی سرور رخ داده است.",
+        detail = app.Environment.IsDevelopment() ? ex?.InnerException?.Message : null
     });
 }));
 // عکس‌های آسیب در پوشه uploads کنار API نگهداری و با مسیر /uploads سرو می‌شوند
@@ -73,19 +76,30 @@ app.UseStaticFiles(new StaticFileOptions
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(imagesRoot),
     RequestPath = "/uploads/images"
 });
-// Swagger در همه محیط‌ها با مسیر صریح: ریشه سایت کاربر را مستقیم به مستندات API می‌برد.
+// Swagger فقط در Development (سند API بدون ApiKey در تولید، نقشه حمله را فاش می‌کند).
 // (قبلا فقط Development بود و نشانی نسبی داشت؛ پشت پروکسی/اجرای غیرتوسعه‌ای خطای «Select a definition» می‌داد.)
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "AutoWorkshop API v1");
-    c.RoutePrefix = "swagger";
-});
-app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "AutoWorkshop API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
+app.MapGet("/", () => Results.Redirect(app.Environment.IsDevelopment() ? "/swagger" : "/api/health")).ExcludeFromDescription();
 
 // کلید سرویس بین وب و API: اگر Api:ApiKey تنظیم شده باشد، همه /apiها (جز health) این هدر را می‌خواهند.
 // توجه فاز ۲: این «کلید سرویس» است، نه احراز هویت کاربر نهایی در API — JWT کاربری در سخت‌سازی بعدی می‌آید.
 var apiKey = builder.Configuration["Api:ApiKey"];
+// Fail fast: مقدار پیش‌فرض توسعه (`dev-local-key-change-me`) یا کلید خالی در تولید مساوی
+// «بدون احراز هویت سرویس» است؛ API در این حالت بالا نمی‌آید تا تصادفاً عمومی نشود.
+if (!app.Environment.IsDevelopment()
+    && (string.IsNullOrWhiteSpace(apiKey) || string.Equals(apiKey, "dev-local-key-change-me", StringComparison.Ordinal)))
+{
+    throw new InvalidOperationException(
+        "Api:ApiKey در محیط غیرتوسعه تنظیم نشده یا همان مقدار پیش‌فرض توسعه است؛ یک کلید تصادفی قوی با env به نام Api__ApiKey تنظیم کنید.");
+}
 app.Use(async (ctx, next) =>
 {
     if (!string.IsNullOrWhiteSpace(apiKey)
@@ -351,7 +365,8 @@ app.MapGet("/api/health", () => startupDbError is null
     ? Results.Ok(new { status = "ok", provider, database = "connected", time = DateTime.UtcNow })
     : Results.Json(new
     {
-        status = "db-error", provider, database = "unavailable", error = startupDbError,
+        status = "db-error", provider, database = "unavailable",
+        error = app.Environment.IsDevelopment() ? startupDbError : "database unavailable",
         hint = "مشکل اتصال/ورود SQL Server را رفع و API را ری‌استارت کنید. راهنما: docs/fix-sql-login.sql"
     }, statusCode: StatusCodes.Status503ServiceUnavailable));
 
