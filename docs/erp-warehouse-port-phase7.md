@@ -19,6 +19,8 @@
 - Build solution موفق با ۰ هشدار و ۰ خطا؛ `git diff --check` موفق.
 - اجرای کل تست‌ها: ۹۳ موفق از ۹۴؛ تنها failure همچنان تست قدیمی مسیر Inventory غیر-Totall دربارهٔ الزام شمارهٔ بچ است: `InventoryDocumentTests.BatchSerialAndExpiryAreRequiredPersistedAndValidatedAcrossMovements`.
 
+> **تصحیحیه (فیکس تست بچ):** علت failure پیدا و در `InventoryDocumentService.PostAsync` رفع شد: هنگام Posting، سطرهای ذخیره‌شده‌ی سند به `InventoryDocumentLineInput` بازسازی می‌شدند **بدون** `BatchNumber`/`SerialNumber`/`ExpiryDate`، برای همین `ValidateHeaderAsync` همیشه با پیام «شماره بچ الزامی است» قطعی‌سازی را رد می‌کرد — برای هر کالای رهگیری‌شده، نه فقط در تست. فیلدهای رهگیری حالا در آن بازسازی منتقل می‌شوند (همان مسیر تحویل/برگشت قطعه از ایستگاه را هم درست می‌کند). اجرای مجدد کامل build/test نیازمند میزبان دارای .NET 8 است؛ در این سندباکس SDK و دسترسی NuGet در دسترس نبود، بنابراین سبز شدن نهایی تست باید با `dotnet test` یا CI تأیید شود.
+
 ## محدودیت مهم دیتابیس
 
 - مدل EF اکنون به جدول `TotallParties` و سه ستون VAT در `TotallInvDocLines` نیاز دارد. migration منبع تولید/اعمال نشده و روی دیتابیس عملیاتی هیچ تغییری رخ نداده است؛ تا تهیه و اعمال migration با مجوز جداگانه، دیتابیس عملیاتی ممکن است این تغییرات را نداشته باشد.
