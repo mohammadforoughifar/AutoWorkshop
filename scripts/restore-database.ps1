@@ -1,4 +1,7 @@
 # Restore the database from a backup file - WARNING: current database will be REPLACED!
+# NOTE: this script restores into the SAME database name (no MOVE clauses).
+# To restore into a differently-named verify database, use scripts\validate-sqlserver.ps1
+# (it builds MOVE clauses from RESTORE FILELISTONLY) or restore manually with MOVE.
 # Example: .\scripts\restore-database.ps1 -BackupFile "C:\AutoWorkshopBackups\AutoWorkshopDb-20260101-233000.bak"
 param(
     [Parameter(Mandatory = $true)][string]$BackupFile,

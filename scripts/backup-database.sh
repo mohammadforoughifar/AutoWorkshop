@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# (see README for details)
-# (see README for details)
-# (see README for details)
+# SQL Server backup for AutoWorkshop + automatic rotation of old backups (Linux).
+# Env: SQLSERVER (localhost), SQLDB (AutoWorkshopDb), BACKUP_DIR (/var/backups/autoworkshop),
+#      KEEP (14), SQLUSER/SQLPASSWORD (SQL auth; unset = trusted connection).
 set -euo pipefail
 SERVER="${SQLSERVER:-localhost}"
 DB="${SQLDB:-AutoWorkshopDb}"
@@ -20,7 +20,7 @@ SIZE=$(du -h "$FILE" | cut -f1)
 echo "$(date -Is) OK $FILE ($SIZE)" >> "$DIR/backup.log"
 echo "Backup OK: $FILE ($SIZE)"
 
-# (see README for details)
+# Rotation: keep only the newest KEEP backups
 ls -1t "$DIR/$DB"-*.bak 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r old; do
   rm -f "$old"
   echo "$(date -Is) ROTATED OUT $old" >> "$DIR/backup.log"
