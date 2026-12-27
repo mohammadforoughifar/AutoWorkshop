@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @inject WorkshopApiClient Api
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>پذیرش جدید | اتوپرو</PageTitle>
 
@@ -74,30 +75,72 @@
 
     <div class="intake-layout">
         <div class="intake-main">
-            <section class="card intake-card">
-                <div class="intake-card-head"><span class="intake-num">۱</span><div><h3>مشخصات خودرو</h3><p>پلاک را بزنید؛ اگر سابقه دارد خودش پیدا و کامل می‌شود.</p></div>
-                    <span class="plate plate-lg">@(string.IsNullOrWhiteSpace(_model.PlateNumber) ? "پلاک خودرو" : _model.PlateNumber)</span></div>
-                <div class="field"><label class="lbl">پلاک *</label>
-                    <div style="display:flex;gap:8px">
-                        <InputText class="form-control" @bind-Value="_model.PlateNumber" placeholder="۱۲ ب ۳۴۵ - ۶۷ (قالب پلاک ایران)" />
-                        <button type="button" class="btn-ghost" @onclick="LookupPlateAsync">🔎 بررسی سابقه</button>
-                    </div></div>
-                <div class="field"><label class="lbl">مدل خودرو — بدنه سه‌بعدی با همین انتخاب عوض می‌شود</label>
-                    <select class="form-select" value="@_carKey" @onchange="OnCatalogPickedAsync">
-                        @foreach (var p in CarModels.All)
-                        { <option value="@p.Key">@(string.IsNullOrEmpty(p.Brand) ? "" : p.Brand + " ")@p.Model — @p.BodyType</option> }
-                    </select></div>
-                <div class="grid grid-2">
-                    <div class="field"><label class="lbl">برند *</label><InputText class="form-control" @bind-Value="_model.Brand" @bind-Value:after="SyncCarFromForm" placeholder="پژو" /></div>
-                    <div class="field"><label class="lbl">مدل *</label><InputText class="form-control" @bind-Value="_model.Model" @bind-Value:after="SyncCarFromForm" placeholder="207 دنده‌ای" /></div>
+            <section class="card intake-card veh-spec">
+                <div class="veh-spec-head">
+                    <div>
+                        <h3>مشخصات خودرو</h3>
+                        <p>پلاک را وارد کنید؛ اگر سابقه داشته باشد، مشخصات آن را پیدا می‌کنیم.</p>
+                    </div>
+                    <span class="veh-spec-badge">۱</span>
                 </div>
-                <div class="grid grid-3">
-                    <div class="field"><label class="lbl">سال ساخت</label><InputNumber class="form-control" @bind-Value="_model.ProductionYear" /></div>
-                    <div class="field"><label class="lbl">رنگ بدنه</label>
+
+                <div class="plate-live">
+                    <div class="plate-live-cap">نمای زنده پلاک</div>
+                    <PlatePreview Value="@_model.PlateNumber" />
+                </div>
+
+                <div class="veh-grid">
+                    <div class="vf">
+                        <label class="lbl">مدل خودرو</label>
+                        <select class="form-select" value="@_carKey" @onchange="OnCatalogPickedAsync">
+                            @foreach (var p in CarModels.All)
+                            { <option value="@p.Key">@(string.IsNullOrEmpty(p.Brand) ? "" : p.Brand + " ")@p.Model — @p.BodyType</option> }
+                        </select>
+                        <div class="vf-hint">انتخاب مدل، برند و مدل را هم‌گام می‌کند و بدنه سه‌بعدی را به‌روزرسانی می‌کند.</div>
+                    </div>
+                    <div class="vf">
+                        <label class="lbl">پلاک <span class="req">*</span></label>
+                        <PlateInput @bind-Value="_model.PlateNumber" OnComplete="OnPlateCompletedAsync" />
+                        <div class="vf-actions">
+                            <button type="button" class="btn-plate-check" disabled="@_lookupBusy" @onclick="LookupPlateAsync">
+                                <span>بررسی سابقه</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                     stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="7"></circle>
+                                    <path d="M20 20l-3.7-3.7"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="veh-grid">
+                    <div class="vf">
+                        <label class="lbl">برند <span class="req">*</span></label>
+                        <InputText class="form-control" @bind-Value="_model.Brand" @bind-Value:after="SyncCarFromForm" placeholder="پژو" />
+                    </div>
+                    <div class="vf">
+                        <label class="lbl">مدل <span class="req">*</span></label>
+                        <InputText class="form-control" @bind-Value="_model.Model" @bind-Value:after="SyncCarFromForm" placeholder="207 دنده‌ای" />
+                    </div>
+                </div>
+
+                <div class="veh-grid veh-grid-3">
+                    <div class="vf">
+                        <label class="lbl">سال ساخت</label>
+                        <input @ref="_yearEl" class="form-control" inputmode="numeric" maxlength="4" autocomplete="off"
+                               placeholder="۱۴۰۱" value="@_yearText" @oninput="OnYearInputAsync" />
+                    </div>
+                    <div class="vf">
+                        <label class="lbl">رنگ بدنه</label>
                         <select class="form-select" @bind="_model.Color">
                             @foreach (var c in ColorOptions) { <option value="@c">@c</option> }
-                        </select></div>
-                    <div class="field"><label class="lbl">شماره شاسی (VIN)</label><InputText class="form-control mono" @bind-Value="_model.Vin" /></div>
+                        </select>
+                    </div>
+                    <div class="vf">
+                        <label class="lbl">شماره شاسی (VIN)</label>
+                        <InputText class="form-control mono" @bind-Value="_model.Vin" placeholder="IRFC..." />
+                    </div>
                 </div>
             </section>
 
@@ -201,6 +244,9 @@
     private readonly List<string> _customerIssues = new(), _diagnosedIssues = new();
     private List<string> _itemOptions = new() { "زاپاس", "جک", "آچار چرخ", "کارت خودرو" };
     private string _mileageText = "";
+    private string _yearText = "";
+    private bool _lookupBusy;
+    private ElementReference _yearEl;
 
     protected override async Task OnInitializedAsync()
     {
@@ -220,6 +266,16 @@
         if (!long.TryParse(raw, out var value)) return;
         _model.MileageKm = (int)Math.Min(value, int.MaxValue);
         _mileageText = _model.MileageKm.ToString("N0");
+    }
+
+    private async Task OnYearInputAsync(ChangeEventArgs e)
+    {
+        var raw = IranianDigitsOnly(e.Value?.ToString() ?? "").TrimStart('0');
+        if (raw.Length > 4) raw = raw[..4];
+        _yearText = string.IsNullOrEmpty(raw) ? "" : Labels.FaDigits(raw);
+        _model.ProductionYear = int.TryParse(raw, out var year) && year > 0 ? year : null;
+        // مقدار نمایشی همیشه با ارقام فارسی و بدون نویسهٔ اضافه در کادر بماند
+        await JS.InvokeVoidAsync("autoworkshopPlate.syncValue", _yearEl, _yearText);
     }
 
     private static string IranianDigitsOnly(string input)
@@ -277,14 +333,28 @@
         _model.RelatedReceptionId = int.TryParse(_relatedReceptionSelection, out var id) ? id : null;
     }
 
+    /// <summary>وقتی پلاک کامل شد، سابقهٔ خودرو خودکار بررسی می‌شود.</summary>
+    private async Task OnPlateCompletedAsync(string plate)
+    {
+        if (string.IsNullOrWhiteSpace(plate)) return;
+        await LookupPlateAsync();
+    }
+
     private async Task LookupPlateAsync()
     {
+        if (_lookupBusy) return;
         _error = null;
         _foundVehicle = null;
         _vehicleHistory.Clear();
         _model.RelatedReceptionId = null;
         _relatedReceptionSelection = "";
         if (string.IsNullOrWhiteSpace(_model.PlateNumber)) return;
+        if (IranianPlate.TryCanonicalize(_model.PlateNumber) is null)
+        {
+            _error = "پلاک کامل نیست؛ برای بررسی سابقه هر چهار بخش پلاک لازم است.";
+            return;
+        }
+        _lookupBusy = true;
         try
         {
             var list = await Api.SearchVehiclesAsync(_model.PlateNumber);
@@ -297,10 +367,12 @@
                 _model.Brand = _foundVehicle.Brand; _model.Model = _foundVehicle.Model;
                 _model.Color = _foundVehicle.Color; _model.Vin = _foundVehicle.Vin;
                 _model.ProductionYear = _foundVehicle.ProductionYear;
+                _yearText = _model.ProductionYear is > 0 ? Labels.FaDigits(_model.ProductionYear.Value.ToString()) : "";
                 SyncCarFromForm();
             }
         }
         catch (Exception ex) { _error = "خطا در بررسی سابقه: " + ex.Message; }
+        finally { _lookupBusy = false; }
     }
 
     private void ToggleItem(string item)

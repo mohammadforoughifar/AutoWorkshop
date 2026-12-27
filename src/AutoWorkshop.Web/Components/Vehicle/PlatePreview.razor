@@ -1,0 +1,24 @@
+@* نمای زندهٔ پلاک ایران — با تغییر ورودی‌ها همان لحظه به‌روز می‌شود. *@
+@{
+    var parts = PlateParts.Parse(Value);
+}
+<div class="ir-plate" dir="ltr">
+    <div class="ir-plate-flag">
+        <span class="ir-flag" aria-hidden="true"></span>
+        <span class="ir-plate-country">I.R.<br />IRAN</span>
+    </div>
+    <div class="ir-plate-main">
+        <span class="ir-plate-digit @(parts.Two.Length == 0 ? "is-empty" : "")">@(parts.Two.Length == 0 ? "··" : Labels.FaDigits(parts.Two))</span>
+        <span class="ir-plate-letter @(parts.Letter.Length == 0 ? "is-empty" : "")">@(parts.Letter.Length == 0 ? "ب" : parts.Letter)</span>
+        <span class="ir-plate-digit @(parts.Three.Length == 0 ? "is-empty" : "")">@(parts.Three.Length == 0 ? "···" : Labels.FaDigits(parts.Three))</span>
+    </div>
+    <div class="ir-plate-prov">
+        <span class="ir-plate-prov-word">ایران</span>
+        <span class="ir-plate-prov-code @(parts.Province.Length == 0 ? "is-empty" : "")">@(parts.Province.Length == 0 ? "··" : Labels.FaDigits(parts.Province))</span>
+    </div>
+</div>
+
+@code {
+    /// <summary>پلاک به قالب استاندارد «65 ب 659-86» یا هر متن ناقص.</summary>
+    [Parameter] public string? Value { get; set; }
+}
