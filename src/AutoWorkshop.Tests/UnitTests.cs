@@ -20,6 +20,48 @@ public class IranianPlateTests
         => Assert.Equal("77 ت 222-33", IranianPlate.TryCanonicalize("۷۷ ت ۲۲۲ - ۳۳"));
 }
 
+public class PlatePartsTests
+{
+    [Theory]
+    [InlineData("12 ب 345-67", "12", "ب", "345", "67")]
+    [InlineData("۱۲ ب ۳۴۵ - ۶۷", "12", "ب", "345", "67")]   // ارقام فارسی و فاصله اضافه
+    [InlineData("65ب65986", "65", "ب", "659", "86")]        // ورودی پیوسته
+    [InlineData("65 ب 659", "65", "ب", "659", "")]          // ناقص (کد استان خالی)
+    [InlineData("", "", "", "", "")]
+    public void ParseSplitsFourParts(string raw, string two, string letter, string three, string province)
+    {
+        var parts = PlateParts.Parse(raw);
+        Assert.Equal(two, parts.Two);
+        Assert.Equal(letter, parts.Letter);
+        Assert.Equal(three, parts.Three);
+        Assert.Equal(province, parts.Province);
+    }
+
+    [Fact]
+    public void CompletePlateMatchesCanonicalFormat()
+    {
+        var parts = PlateParts.Parse("65 ب 659-86");
+        Assert.True(parts.IsComplete);
+        Assert.Equal("65 ب 659-86", parts.ToCanonical());
+        Assert.True(IranianPlate.IsValid(parts.ToCanonical()));
+    }
+
+    [Fact]
+    public void IncompletePlateIsNotCompleteButKeepsTypedParts()
+    {
+        var parts = new PlateParts("65", "ب", "", "");
+        Assert.False(parts.IsComplete);
+        Assert.Equal("65 ب", parts.ToCanonical());
+    }
+
+    [Theory]
+    [InlineData('ي', "ی")]
+    [InlineData('ك', "ک")]
+    [InlineData('ب', "ب")]
+    public void ArabicLettersAreNormalized(char input, string expected)
+        => Assert.Equal(expected, PlateParts.NormalizeLetter(input));
+}
+
 public class PasswordTests
 {
     [Fact]

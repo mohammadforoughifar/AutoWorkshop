@@ -1,0 +1,431 @@
+@inject IJSRuntime JS
+
+@*
+    ورود پلاک ایران به ترتیب طبیعی: دو رقم ← حرف (کمبوباکس با کلیدهای بالا/پایین) ← سه رقم ← دو رقم کد استان.
+    هر کادر که پر شود فوکوس خودکار به کادر بعدی می‌رود و با Backspace روی کادر خالی به عقب برمی‌گردد.
+    مقدار خروجی (Value) همیشه در قالب استاندارد «65 ب 659-86» است.
+*@
+<div class="plate-input @(IsComplete ? "is-complete" : "")" dir="ltr">
+    <input @ref="_twoEl" class="pi-seg pi-seg-two" type="text" inputmode="numeric" autocomplete="off"
+           spellcheck="false" placeholder="۱۲" aria-label="دو رقم اول پلاک"
+           value="@Labels.FaDigits(_two)"
+           @oninput="e => OnSegInputAsync(e, 0)"
+           @onfocus="() => FocusAndSelectAsync(0)"
+           @onkeydown="e => OnSegKeyDownAsync(e, 0)" />
+
+    <div class="pi-letter @(_letterOpen ? "open" : "")">
+        <button type="button" class="pi-letter-btn" @ref="_letterEl" aria-haspopup="listbox"
+                aria-expanded="@(_letterOpen ? "true" : "false")" aria-label="حرف پلاک"
+                @onclick="TogglePickerAsync" @onkeydown="OnLetterKeyDownAsync" @onblur="OnLetterBlur">
+            <span class="pi-letter-txt @(string.IsNullOrEmpty(_letter) ? "is-ph" : "")">@(string.IsNullOrEmpty(_letter) ? "ب" : _letter)</span>
+            <span class="pi-caret" aria-hidden="true">▾</span>
+        </button>
+        @if (_letterOpen)
+        {
+            <div class="pi-letter-pop" role="listbox" dir="rtl" aria-label="انتخاب حرف پلاک">
+                @for (var i = 0; i < PlateParts.Letters.Count; i++)
+                {
+                    var index = i;
+                    var letter = PlateParts.Letters[i];
+                    <button type="button" role="option" aria-selected="@(_letter == letter ? "true" : "false")"
+                            class="pi-letter-opt @(index == _hi ? "on" : "") @(_letter == letter ? "sel" : "")"
+                            @onmousedown="() => PickLetterAsync(index)">@letter</button>
+                }
+            </div>
+        }
+    </div>
+
+    <input @ref="_threeEl" class="pi-seg pi-seg-three" type="text" inputmode="numeric" autocomplete="off"
+           spellcheck="false" placeholder="۱۲۳" aria-label="سه رقم پلاک"
+           value="@Labels.FaDigits(_three)"
+           @oninput="e => OnSegInputAsync(e, 2)"
+           @onfocus="() => FocusAndSelectAsync(2)"
+           @onkeydown="e => OnSegKeyDownAsync(e, 2)" />
+
+    <span class="pi-dash" aria-hidden="true">-</span>
+
+    <input @ref="_provEl" class="pi-seg pi-seg-prov" type="text" inputmode="numeric" autocomplete="off"
+           spellcheck="false" placeholder="۱۲" aria-label="کد دو رقم استان"
+           value="@Labels.FaDigits(_prov)"
+           @oninput="e => OnSegInputAsync(e, 3)"
+           @onfocus="() => FocusAndSelectAsync(3)"
+           @onkeydown="e => OnSegKeyDownAsync(e, 3)" />
+</div>
+
+@code {
+    /// <summary>پلاک در قالب استاندارد «65 ب 659-86».</summary>
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>وقتی هر چهار بخش کامل شد یک‌بار صدا زده می‌شود (برای جست‌وجوی خودکار سابقه).</summary>
+    [Parameter] public EventCallback<string> OnComplete { get; set; }
+
+    private static readonly Dictionary<char, string> LatinLetters = new()
+    {
+        ['b'] = "ب", ['j'] = "ج", ['d'] = "د", ['s'] = "س", ['t'] = "ط", ['l'] = "ل",
+        ['m'] = "م", ['n'] = "ن", ['v'] = "و", ['h'] = "ه", ['y'] = "ی", ['k'] = "ک", ['g'] = "ق"
+    };
+
+    private string _two = "", _letter = "", _three = "", _prov = "";
+    private string _composed = "", _completed = "";
+    private bool _letterOpen;
+    private int _hi;
+    private ElementReference _twoEl, _threeEl, _provEl, _letterEl;
+
+    private const int MaxTwo = 2, MaxThree = 3, MaxProv = 2;
+
+    private bool IsComplete => _two.Length == MaxTwo && _letter.Length == 1
+                               && _three.Length == MaxThree && _prov.Length == MaxProv;
+
+    protected override void OnParametersSet()
+    {
+        var incoming = Value ?? "";
+        if (string.Equals(incoming, _composed, StringComparison.Ordinal)) return;
+        _composed = incoming;
+        var parts = PlateParts.Parse(incoming);
+        _two = parts.Two;
+        _letter = parts.Letter;
+        _three = parts.Three;
+        _prov = parts.Province;
+        _letterOpen = false;
+        _hi = Math.Max(0, IndexOfLetter(_letter));
+        _completed = "";
+    }
+
+    // ---------- ورود داده ----------
+
+    private async Task OnSegInputAsync(ChangeEventArgs e, int seg)
+    {
+        var raw = e.Value?.ToString() ?? "";
+        var normalized = NormalizeText(raw);
+        var digits = OnlyDigits(normalized);
+        var cap = Capacity(seg);
+        var bulk = false;
+
+        if (normalized.Any(IsLetterChar))
+        {
+            // چسباندن کل پلاک (مثلا «65 ب 659-86»): همهٔ بخش‌ها از نو پر می‌شوند.
+            FillFromText(normalized);
+            bulk = true;
+            await SyncAllAsync();
+        }
+        else if (digits.Length > cap)
+        {
+            // بیش از ظرفیت این کادر تایپ شده؛ بقیهٔ رقم‌ها به کادرهای بعدی می‌ریزد.
+            SetSeg(seg, digits[..cap]);
+            var rest = digits[cap..];
+            var next = seg + 1;
+            while (rest.Length > 0 && next <= 3)
+            {
+                if (next == 1) { next++; continue; } // جای حرف، عدد نمی‌گیرد
+                var take = Math.Min(Capacity(next), rest.Length);
+                SetSeg(next, rest[..take]);
+                rest = rest[take..];
+                next++;
+            }
+            bulk = true;
+            await SyncAllAsync();
+        }
+        else
+        {
+            SetSeg(seg, digits);
+            await SyncAsync(seg);
+        }
+
+        await EmitAsync();
+        await CheckCompleteAsync();
+
+        if (bulk)
+        {
+            await FocusFirstIncompleteAsync();
+            return;
+        }
+
+        if (SegText(seg).Length >= cap) await AdvanceAsync(seg);
+    }
+
+    private async Task OnSegKeyDownAsync(KeyboardEventArgs e, int seg)
+    {
+        switch (e.Key)
+        {
+            case "Backspace":
+                if (SegText(seg).Length == 0) await GoBackAsync(seg);
+                break;
+            case "ArrowRight":
+                if (seg == 0) await FocusLetterAsync(true);
+                else if (seg < 3) await FocusSegAsync(seg + 1);
+                break;
+            case "ArrowLeft":
+                if (seg == 2) await FocusLetterAsync(false);
+                else if (seg == 3) await FocusSegAsync(2);
+                else if (seg > 0) await FocusSegAsync(0);
+                break;
+            case "Enter":
+            case "NumpadEnter":
+                await AdvanceAsync(seg);
+                break;
+        }
+    }
+
+    private async Task OnLetterKeyDownAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                if (!_letterOpen) await OpenPickerAsync();
+                else { MoveHighlight(1); await ScrollHighlightAsync(); }
+                break;
+            case "ArrowUp":
+                if (!_letterOpen) await OpenPickerAsync();
+                else { MoveHighlight(-1); await ScrollHighlightAsync(); }
+                break;
+            case "Enter":
+            case " ":
+            case "Spacebar":
+                if (!_letterOpen) await OpenPickerAsync();
+                else await PickLetterAsync(_hi);
+                break;
+            case "Escape":
+                _letterOpen = false;
+                break;
+            case "Tab":
+                _letterOpen = false;
+                break;
+            case "Backspace":
+                if (_letter.Length > 0)
+                {
+                    _letter = "";
+                    await EmitAsync();
+                }
+                else
+                {
+                    await FocusSegAsync(0);
+                }
+                break;
+            default:
+                if (e.Key.Length == 1 && TryMapLetter(e.Key[0], out var letter))
+                {
+                    _letter = letter;
+                    _letterOpen = false;
+                    await EmitAsync();
+                    await CheckCompleteAsync();
+                    await FocusSegAsync(2);
+                }
+                break;
+        }
+    }
+
+    private void OnLetterBlur() => _letterOpen = false;
+
+    // ---------- فوکوس و پیمایش ----------
+
+    private async Task FocusAndSelectAsync(int seg) => await JS.InvokeVoidAsync("autoworkshopPlate.focusAndSelect", RefOf(seg));
+
+    private async Task FocusSegAsync(int seg)
+    {
+        _letterOpen = false;
+        await FocusAndSelectAsync(seg);
+    }
+
+    private async Task FocusLetterAsync(bool open)
+    {
+        _hi = Math.Max(0, IndexOfLetter(_letter));
+        _letterOpen = open;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("autoworkshopPlate.focusAndSelect", _letterEl);
+    }
+
+    private async Task AdvanceAsync(int seg)
+    {
+        switch (seg)
+        {
+            case 0:
+                await FocusLetterAsync(true);
+                break;
+            case 2:
+                if (_prov.Length >= MaxProv) await FocusFirstIncompleteAsync();
+                else await FocusSegAsync(3);
+                break;
+            case 3:
+                await FocusFirstIncompleteAsync();
+                break;
+        }
+    }
+
+    private async Task FocusFirstIncompleteAsync()
+    {
+        if (_two.Length < MaxTwo) { await FocusSegAsync(0); return; }
+        if (_letter.Length == 0) { await FocusLetterAsync(true); return; }
+        if (_three.Length < MaxThree) { await FocusSegAsync(2); return; }
+        if (_prov.Length < MaxProv) { await FocusSegAsync(3); return; }
+        await CheckCompleteAsync();
+    }
+
+    private async Task GoBackAsync(int seg)
+    {
+        switch (seg)
+        {
+            case 2:
+                await FocusLetterAsync(false);
+                break;
+            case 3:
+                await FocusSegAsync(2);
+                break;
+        }
+    }
+
+    private async Task OpenPickerAsync()
+    {
+        _hi = Math.Max(0, IndexOfLetter(_letter));
+        _letterOpen = true;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("autoworkshopPlate.focusAndSelect", _letterEl);
+        await ScrollHighlightAsync();
+    }
+
+    /// <summary>گزینهٔ فعال لیست حروف را در دید نگه می‌دارد (لیست تک‌ستونی و اسکرول‌دار است).</summary>
+    private async Task ScrollHighlightAsync()
+    {
+        if (!_letterOpen) return;
+        await JS.InvokeVoidAsync("autoworkshopPlate.scrollOption", _hi);
+    }
+
+    private async Task TogglePickerAsync()
+    {
+        if (_letterOpen)
+        {
+            _letterOpen = false;
+            await JS.InvokeVoidAsync("autoworkshopPlate.focusAndSelect", _letterEl);
+        }
+        else
+        {
+            await OpenPickerAsync();
+        }
+    }
+
+    private async Task PickLetterAsync(int index)
+    {
+        if (index < 0 || index >= PlateParts.Letters.Count) return;
+        _letter = PlateParts.Letters[index];
+        _hi = index;
+        _letterOpen = false;
+        await EmitAsync();
+        await CheckCompleteAsync();
+        await FocusSegAsync(2);
+    }
+
+    private void MoveHighlight(int delta)
+    {
+        var count = PlateParts.Letters.Count;
+        if (count == 0) return;
+        _hi = ((_hi + delta) % count + count) % count;
+    }
+
+    // ---------- وضعیت ----------
+
+    private int Capacity(int seg) => seg switch { 0 => MaxTwo, 2 => MaxThree, 3 => MaxProv, _ => 0 };
+
+    private string SegText(int seg) => seg switch { 0 => _two, 2 => _three, 3 => _prov, _ => "" };
+
+    private void SetSeg(int seg, string digits)
+    {
+        switch (seg)
+        {
+            case 0: _two = digits; break;
+            case 2: _three = digits; break;
+            case 3: _prov = digits; break;
+        }
+    }
+
+    private ElementReference RefOf(int seg) => seg switch
+    {
+        0 => _twoEl,
+        2 => _threeEl,
+        3 => _provEl,
+        _ => _letterEl
+    };
+
+    private void FillFromText(string text)
+    {
+        _two = ""; _letter = ""; _three = ""; _prov = "";
+        foreach (var ch in text)
+        {
+            if (ch is >= '0' and <= '9')
+            {
+                if (_two.Length < MaxTwo) _two += ch;
+                else if (_three.Length < MaxThree) _three += ch;
+                else if (_prov.Length < MaxProv) _prov += ch;
+            }
+            else if (TryMapLetter(ch, out var letter))
+            {
+                _letter = letter;
+            }
+        }
+    }
+
+    private string Compose() => new PlateParts(_two, _letter, _three, _prov).ToCanonical();
+
+    private async Task EmitAsync()
+    {
+        if (!IsComplete) _completed = "";
+        var composed = Compose();
+        if (string.Equals(composed, _composed, StringComparison.Ordinal)) return;
+        _composed = composed;
+        await ValueChanged.InvokeAsync(composed);
+    }
+
+    private async Task CheckCompleteAsync()
+    {
+        if (!IsComplete)
+        {
+            _completed = "";
+            return;
+        }
+        var composed = Compose();
+        if (string.Equals(composed, _completed, StringComparison.Ordinal)) return;
+        _completed = composed;
+        await OnComplete.InvokeAsync(composed);
+    }
+
+    private async Task SyncAsync(int seg) => await JS.InvokeVoidAsync("autoworkshopPlate.syncValue", RefOf(seg), Labels.FaDigits(SegText(seg)));
+
+    private async Task SyncAllAsync()
+    {
+        await SyncAsync(0);
+        await SyncAsync(2);
+        await SyncAsync(3);
+    }
+
+    private int IndexOfLetter(string letter)
+    {
+        if (string.IsNullOrEmpty(letter)) return -1;
+        for (var i = 0; i < PlateParts.Letters.Count; i++)
+        {
+            if (PlateParts.Letters[i] == letter) return i;
+        }
+        return -1;
+    }
+
+    private static string NormalizeText(string input) => IranianPlate.NormalizeDigits(input).Replace("-", "").Trim();
+
+    private static string OnlyDigits(string input)
+        => new string(input.Where(c => c is >= '0' and <= '9').ToArray());
+
+    private static bool IsLetterChar(char c) => TryMapLetter(c, out _);
+
+    private static bool TryMapLetter(char c, out string letter)
+    {
+        var normalized = PlateParts.NormalizeLetter(c);
+        if (PlateParts.IsPlateLetter(normalized))
+        {
+            letter = normalized;
+            return true;
+        }
+        if (LatinLetters.TryGetValue(char.ToLowerInvariant(c), out var latin))
+        {
+            letter = latin;
+            return true;
+        }
+        letter = "";
+        return false;
+    }
+}

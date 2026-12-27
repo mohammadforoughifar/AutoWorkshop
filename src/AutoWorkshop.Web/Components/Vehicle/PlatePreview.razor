@@ -1,0 +1,35 @@
+@* نمای زندهٔ پلاک ایران — با تغییر ورودی‌ها همان لحظه به‌روز می‌شود. *@
+@{
+    var parts = PlateParts.Parse(Value);
+}
+<div class="ir-plate" dir="ltr">
+    <div class="ir-plate-flag">
+        <svg class="ir-flag" viewBox="0 0 24 21" role="img" aria-label="پرچم ایران">
+            <rect width="24" height="7" fill="#239f40" />
+            <rect y="7" width="24" height="7" fill="#f7f7f7" />
+            <rect y="14" width="24" height="7" fill="#da0000" />
+            <g fill="#d90a0a">
+                <rect x="11.5" y="8.5" width="1" height="4.2" rx="0.3" />
+                <rect x="10.05" y="9.3" width="0.85" height="3.4" rx="0.3" />
+                <rect x="13.1" y="9.3" width="0.85" height="3.4" rx="0.3" />
+                <rect x="9.6" y="12.35" width="4.8" height="0.6" rx="0.3" />
+                <rect x="11.15" y="7.55" width="1.7" height="0.55" rx="0.27" />
+            </g>
+        </svg>
+        <span class="ir-plate-country">I.R.<br />IRAN</span>
+    </div>
+    <div class="ir-plate-main">
+        <span class="ir-plate-digit @(parts.Two.Length == 0 ? "is-empty" : "")">@(parts.Two.Length == 0 ? "··" : Labels.FaDigits(parts.Two))</span>
+        <span class="ir-plate-letter @(parts.Letter.Length == 0 ? "is-empty" : "")">@(parts.Letter.Length == 0 ? "ب" : parts.Letter)</span>
+        <span class="ir-plate-digit @(parts.Three.Length == 0 ? "is-empty" : "")">@(parts.Three.Length == 0 ? "···" : Labels.FaDigits(parts.Three))</span>
+    </div>
+    <div class="ir-plate-prov">
+        <span class="ir-plate-prov-word">ایران</span>
+        <span class="ir-plate-prov-code @(parts.Province.Length == 0 ? "is-empty" : "")">@(parts.Province.Length == 0 ? "··" : Labels.FaDigits(parts.Province))</span>
+    </div>
+</div>
+
+@code {
+    /// <summary>پلاک به قالب استاندارد «65 ب 659-86» یا هر متن ناقص.</summary>
+    [Parameter] public string? Value { get; set; }
+}
