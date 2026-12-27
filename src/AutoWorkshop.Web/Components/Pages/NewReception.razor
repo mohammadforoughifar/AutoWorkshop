@@ -388,6 +388,8 @@
         if (string.IsNullOrWhiteSpace(_model.PlateNumber) || string.IsNullOrWhiteSpace(_model.OwnerFullName)
             || string.IsNullOrWhiteSpace(_model.OwnerMobile) || string.IsNullOrWhiteSpace(_model.Brand))
         { _error = "پلاک، برند، نام مالک و موبایل الزامی است."; return; }
+        if (!IranianPlate.IsValid(_model.PlateNumber))
+        { _error = "پلاک کامل نیست؛ دو رقم، حرف، سه رقم و کد استان را کامل کنید."; return; }
         if (_model.Type == ReceptionType.Comeback && (_model.RelatedReceptionId is null
             || _model.ComebackReason is null || string.IsNullOrWhiteSpace(_model.ComebackDescription)))
         { _error = "برای مراجعهٔ مجدد، پذیرش قبلی، دلیل بازگشت و شرح آن را کامل کنید."; return; }
