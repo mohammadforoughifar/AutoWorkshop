@@ -911,6 +911,13 @@ public class WorkshopApiClient(HttpClient http)
         return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
     }
 
+    public async Task<(bool Ok, string? Error, PartRequestTotallIssueResultDto? Result)> DeliverPartRequestToTotallAsync(int id, PartRequestDeliveryInput input)
+    {
+        var res = await http.PutAsJsonAsync($"api/partrequests/{id}/totall-delivery", input);
+        if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+        return (true, null, await res.Content.ReadFromJsonAsync<PartRequestTotallIssueResultDto>());
+    }
+
     public async Task<(bool Ok, string? Error)> ConsumePartRequestAsync(int id, int qty)
     {
         var res = await http.PostAsJsonAsync($"api/partrequests/{id}/consume", new QuantityRequest { Quantity = qty });

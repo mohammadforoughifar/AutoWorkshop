@@ -2031,6 +2031,9 @@ namespace AutoWorkshop.Infrastructure.Migrations
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PartRequestId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -2059,6 +2062,8 @@ namespace AutoWorkshop.Infrastructure.Migrations
                     b.HasIndex("DocId");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("PartRequestId");
 
                     b.ToTable("TotallInvDocLines", (string)null);
                 });
@@ -3658,6 +3663,11 @@ namespace AutoWorkshop.Infrastructure.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("AutoWorkshop.Domain.PartRequest", null)
+                        .WithMany()
+                        .HasForeignKey("PartRequestId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Doc");
 

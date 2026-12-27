@@ -65,9 +65,18 @@ public class InventoryDocumentLineDto
 
 public class PartRequestDeliveryInput
 {
+    public int? TotallWarehouseId { get; set; }
     public string? BatchNumber { get; set; }
     public List<string> SerialNumbers { get; set; } = new();
     public DateTime? ExpiryDate { get; set; }
+}
+
+public sealed class PartRequestTotallIssueResultDto
+{
+    public int PartRequestId { get; set; }
+    public int DocumentId { get; set; }
+    public string DocumentNumber { get; set; } = "";
+    public DateTime DeliveredAt { get; set; }
 }
 
 public class InventoryDocumentReversalInput

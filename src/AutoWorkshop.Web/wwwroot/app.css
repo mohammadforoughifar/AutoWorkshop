@@ -1153,3 +1153,83 @@ input[type=range] { width: 100%; accent-color: var(--teal); }
  .part-request-bulk-modal h2 { font-size:18px; }
  .part-request-bulk-modal p { font-size:13px; }
 }
+
+/* Part-request desk v2: per-vehicle grouped table, no detail pane, row-level decisions. */
+.part-request-grid-panel { overflow:hidden; border:1px solid #dfe8e2; border-radius:16px; background:#fff; box-shadow:0 8px 24px rgba(24,51,35,.05); }
+.part-request-grid-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:17px 20px; border-bottom:1px solid #e7eee9; background:linear-gradient(105deg,#fff,#f3f8f4); }
+.part-request-grid-heading h2 { margin:4px 0 2px; color:#253d2d; font-size:19px; }
+.part-request-grid-heading small { color:#738178; font-size:12px; }
+.part-request-grid-toolbar { display:flex; align-items:center; justify-content:flex-end; gap:9px; flex-wrap:wrap; }
+.part-request-table-wrap { width:100%; overflow:auto; }
+.part-request-table { width:100%; min-width:1120px; border-collapse:separate; border-spacing:0; }
+.part-request-table th { position:sticky; top:0; z-index:1; padding:13px 14px; border-bottom:1px solid #e2eae4; color:#5d6e63; background:#f8faf8; font-size:12px; font-weight:850; text-align:right; white-space:nowrap; }
+.part-request-table td { padding:13px 14px; border-bottom:1px solid #edf1ee; color:#34493a; font-size:13px; vertical-align:middle; }
+.part-request-table tbody tr:last-child td { border-bottom:0; }
+.part-request-car-group td { padding:9px 14px; border-bottom:1px solid #dfe9e2; background:#eff6f1; }
+.part-request-car-label { display:flex; align-items:center; gap:11px; min-height:37px; }
+.part-request-car-icon { display:grid; width:33px; height:33px; place-items:center; border-radius:10px; background:#fff; font-size:16px; }
+.part-request-car-label > div { display:flex; align-items:center; gap:10px; }
+.part-request-car-label .plate { font-size:14px; }
+.part-request-car-label > div > span { color:#52665a; font-weight:750; }
+.part-request-car-label > small { color:#7a8980; }
+.part-request-car-label > a { margin-inline-start:auto; color:#28764d; font-weight:750; text-decoration:none; }
+.part-request-data-row:hover td { background:#fbfdfb; }
+.part-request-cell-part { display:flex; align-items:baseline; gap:9px; }
+.part-request-cell-part b { color:#2d4334; font-size:14px; }
+.part-request-cell-part small { color:#7f8e84; font-size:11px; }
+.part-request-row-note { display:block; max-width:330px; margin-top:5px; color:#76847c; font-size:11px; }
+.part-request-station { display:inline-flex; padding:5px 9px; border-radius:8px; color:#4d6656; background:#f2f6f3; font-size:12px; }
+.part-request-quantity { color:#253f2e; font-size:15px; }
+.part-request-date { color:#69796f; font-size:12px; white-space:nowrap; }
+.part-request-status-cell { display:flex; min-width:145px; flex-direction:column; align-items:flex-start; gap:6px; }
+.part-request-voucher-link { color:#28764d; font-size:12px; font-weight:800; text-decoration:none; }
+.part-request-voucher-link:hover { text-decoration:underline; }
+.part-request-no-voucher { color:#9b6a28; font-size:10px; }
+.part-request-row-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.row-action { display:inline-flex; min-height:34px; align-items:center; justify-content:center; padding:6px 10px; border:1px solid transparent; border-radius:8px; font:inherit; font-size:11px; font-weight:850; text-decoration:none; white-space:nowrap; cursor:pointer; }
+.row-action:disabled { opacity:.5; cursor:not-allowed; }
+.row-approve { border-color:#bfe1c9; color:#236640; background:#eaf6ee; }
+.row-approve:hover:not(:disabled) { background:#d9efdf; }
+.row-reject { border-color:#f1cdca; color:#a54239; background:#fff1ef; }
+.row-reject:hover:not(:disabled) { background:#ffe3df; }
+.row-shortage { border-color:#f0ddb5; color:#8c641b; background:#fff8e9; }
+.row-shortage:hover:not(:disabled) { background:#fff0d0; }
+.row-deliver { border-color:#266c49; color:#fff; background:#2e8155; }
+.row-deliver:hover:not(:disabled) { background:#236b46; }
+.row-voucher { border-color:#bfdac8; color:#286b46; background:#f0f8f2; }
+.part-request-no-action { color:#a0aaa3; }
+.part-request-grid-foot { display:flex; justify-content:space-between; padding:10px 16px; border-top:1px solid #edf1ee; color:#7e8b82; background:#fafcfb; font-size:11px; }
+.part-request-grid-empty { display:flex; min-height:210px; flex-direction:column; align-items:center; justify-content:center; gap:9px; color:#738178; }
+.part-request-grid-empty > span:not(.spinner-border) { display:grid; width:42px; height:42px; place-items:center; border-radius:50%; color:#378253; background:#eaf5ed; font-size:20px; }
+.part-request-grid-empty b { color:#344a3a; font-size:15px; }
+.part-request-grid-empty small { font-size:12px; }
+.part-request-action-modal { width:min(100%,570px); }
+.part-request-action-modal h2 { margin:7px 0; color:#233c2c; font-size:20px; }
+.part-request-action-modal p { margin:0 0 14px; color:#65746a; font-size:13px; line-height:1.85; }
+.part-request-dialog-label,.part-request-delivery-fields label { display:flex; flex-direction:column; gap:7px; color:#4d6254; font-size:12px; font-weight:800; }
+.part-request-dialog-label .form-control,.part-request-delivery-fields .form-control,.part-request-delivery-fields .form-select { min-height:43px; font-size:13px; }
+.part-request-delivery-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.part-request-delivery-fields label:first-child { grid-column:1/-1; }
+@media(max-width:760px) {
+ .part-request-grid-heading { align-items:flex-start; flex-direction:column; }
+ .part-request-grid-toolbar { width:100%; justify-content:space-between; }
+ .part-request-car-label { align-items:flex-start; flex-wrap:wrap; }
+ .part-request-car-label > a { margin-inline-start:0; }
+ .part-request-grid-foot { font-size:10px; }
+}
+@media(max-width:560px) {
+ .part-request-delivery-fields { grid-template-columns:1fr; }
+ .part-request-delivery-fields label:first-child { grid-column:auto; }
+ .part-request-modal-actions { flex-wrap:wrap; }
+ .part-request-modal-actions > button { flex:1; }
+}
+.part-request-row-meta { display:block; margin-top:5px; color:#78877e; font-size:11px; }
+.part-request-row-meta a { color:#367751; text-decoration:none; font-weight:750; }
+.part-request-row-meta a:hover { text-decoration:underline; }
+.warehouse-request-shortcut { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-bottom:16px; padding:22px; border:1px solid #dbe8df; border-radius:16px; background:linear-gradient(110deg,#fff,#f2f8f4); }
+.warehouse-request-shortcut h2 { margin:5px 0; color:#274231; font-size:20px; }
+.warehouse-request-shortcut p { max-width:740px; margin:0; color:#6d7c72; font-size:13px; line-height:1.8; }
+.warehouse-request-summary { display:flex; gap:18px; margin-top:12px; color:#6c7c71; font-size:12px; }
+.warehouse-request-summary b { color:#2e714b; font-size:16px; }
+.warehouse-request-shortcut > a { flex:0 0 auto; padding:11px 16px; text-decoration:none; }
+@media(max-width:720px) { .warehouse-request-shortcut { align-items:stretch; flex-direction:column; } .warehouse-request-shortcut > a { width:100%; text-align:center; } }

@@ -350,6 +350,8 @@ public class PartRequestDto
     public int ConsumedQuantity { get; set; }
     public int ReturnedQuantity { get; set; }
     public decimal UnitPrice { get; set; }
+    public int? TotallIssueDocumentId { get; set; }
+    public string? TotallIssueDocumentNumber { get; set; }
     public int AvailableToConsume => Quantity - ConsumedQuantity - ReturnedQuantity;
 }
 

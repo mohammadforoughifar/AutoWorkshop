@@ -258,6 +258,9 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
 
         b.Entity<Totall.InvDocLine>().ToTable("TotallInvDocLines");
         b.Entity<Totall.InvDocLine>().HasIndex(l => l.ProductId);
+        b.Entity<Totall.InvDocLine>().HasIndex(l => l.PartRequestId);
+        b.Entity<Totall.InvDocLine>().HasOne<PartRequest>().WithMany()
+            .HasForeignKey(l => l.PartRequestId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Totall.InvDocLine>().Property(l => l.Quantity).HasPrecision(18, 3);
         b.Entity<Totall.InvDocLine>().Property(l => l.UnitPrice).HasPrecision(18, 2);
         b.Entity<Totall.InvDocLine>().Property(l => l.Discount).HasPrecision(18, 2);

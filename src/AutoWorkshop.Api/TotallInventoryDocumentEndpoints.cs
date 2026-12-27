@@ -129,6 +129,26 @@ public static class TotallInventoryDocumentEndpoints
             var products = await db.TotallProducts.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
             if (products.Count != productIds.Length) return Results.BadRequest(new { message = "یکی از کالاهای سند پیدا نشد." });
             if (products.Values.Any(p => p.IsService)) return Results.BadRequest(new { message = "خدمت را نمی‌توان به سند موجودی افزود." });
+            var linkedRequestIds = lines.Where(l => l.PartRequestId.HasValue).Select(l => l.PartRequestId!.Value).Distinct().ToArray();
+            if (linkedRequestIds.Length > 0)
+            {
+                if (type.Nature != StockNature.Decrease || type.IsTransfer)
+                    return Results.BadRequest(new { message = "پیوند درخواست تعمیرگاه فقط برای سند حوالهٔ خروج مجاز است." });
+                if (await db.TotallInvDocLines.AnyAsync(l => l.PartRequestId.HasValue && linkedRequestIds.Contains(l.PartRequestId.Value) && (input.Id == 0 || l.DocId != input.Id)))
+                    return Results.Conflict(new { message = "این درخواست قبلاً به حوالهٔ توتال دیگری پیوند خورده است." });
+                var linkedRequests = await db.PartRequests.Include(r => r.Part).Where(r => linkedRequestIds.Contains(r.Id)).ToListAsync();
+                if (linkedRequests.Count != linkedRequestIds.Length)
+                    return Results.BadRequest(new { message = "یکی از درخواست‌های پیوندشده پیدا نشد." });
+                foreach (var line in lines.Where(l => l.PartRequestId.HasValue))
+                {
+                    var request = linkedRequests.First(r => r.Id == line.PartRequestId!.Value);
+                    var product = products[line.ProductId];
+                    static string? Key(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToUpperInvariant();
+                    var matches = (Key(request.Part?.Code) is string code && code == Key(product.Code))
+                        || (Key(request.Part?.Barcode) is string barcode && barcode == Key(product.Barcode));
+                    if (!matches) return Results.BadRequest(new { message = "کالای سطر سند با کالای درخواست پیوندشده یکی نیست." });
+                }
+            }
             if (lines.Any(l => l.DiscountInput < 0 || l.Discount < 0)) return Results.BadRequest(new { message = "تخفیف نمی‌تواند منفی باشد." });
             if (lines.Any(l => l.VatRate < 0 || l.VatRate > 100)) return Results.BadRequest(new { message = "نرخ مالیات هر سطر باید بین صفر تا صد باشد." });
             if (input.Date == default) input.Date = DateTime.Today;
@@ -168,7 +188,7 @@ public static class TotallInventoryDocumentEndpoints
                 if (row is null) { row = new InvDocLine { Doc = entity }; entity.Lines.Add(row); }
                 var gross = line.Quantity * line.UnitPrice;
                 var discount = DiscountFor(line, gross);
-                row.RowNo = rowNo++; row.ProductId = line.ProductId; row.Quantity = line.Quantity;
+                row.RowNo = rowNo++; row.ProductId = line.ProductId; row.PartRequestId = line.PartRequestId; row.Quantity = line.Quantity;
                 row.UnitPrice = line.UnitPrice; row.Discount = discount;
                 row.IsVatIncluded = line.IsVatIncluded; row.VatRate = line.VatRate;
                 row.VatAmount = line.IsVatIncluded && line.VatRate > 0 ? Math.Round(Math.Max(0, gross - discount) * line.VatRate / 100m, 0) : 0m;
@@ -262,7 +282,7 @@ public static class TotallInventoryDocumentEndpoints
                 products.TryGetValue(l.ProductId, out var p);
                 return new InvDocLineDto
                 {
-                    Id = l.Id, RowNo = l.RowNo, ProductId = l.ProductId, ProductCode = p?.Code ?? "",
+                    Id = l.Id, RowNo = l.RowNo, ProductId = l.ProductId, PartRequestId = l.PartRequestId, ProductCode = p?.Code ?? "",
                     ProductName = p?.Name ?? "—", Unit = p?.Unit ?? "", Quantity = l.Quantity,
                     UnitPrice = l.UnitPrice, Discount = l.Discount, IsVatIncluded = l.IsVatIncluded, VatRate = l.VatRate, VatAmount = l.VatAmount,
                     BatchNo = l.BatchNo, SerialNo = l.SerialNo, ExpiryDate = l.ExpiryDate, Description = l.Description,

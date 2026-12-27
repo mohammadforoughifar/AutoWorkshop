@@ -107,7 +107,9 @@ app.Use(async (ctx, next) =>
 {
     var path = ctx.Request.Path;
     var isInventoryEndpoint = path.StartsWithSegments("/api/inventory")
-        || path.StartsWithSegments("/api/totall-inventory");
+        || path.StartsWithSegments("/api/totall-inventory")
+        || (path.StartsWithSegments("/api/partrequests")
+            && path.Value?.EndsWith("/totall-delivery", StringComparison.OrdinalIgnoreCase) == true);
     var isPartMasterMutation = path.Equals("/api/parts", StringComparison.OrdinalIgnoreCase)
         && HttpMethods.IsPost(ctx.Request.Method)
         || path.StartsWithSegments("/api/parts")
@@ -140,6 +142,7 @@ app.Use(async (ctx, next) =>
         || (ctx.Request.Path.StartsWithSegments("/api/parts") && path.Contains("/stock-adjustment", StringComparison.OrdinalIgnoreCase));
     var isRequestPostingMutation = ctx.Request.Path.StartsWithSegments("/api/partrequests")
         && (path.EndsWith("/deliver", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith("/totall-delivery", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith("/consume", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith("/return", StringComparison.OrdinalIgnoreCase));
     var isDocumentPosting = ctx.Request.Path.StartsWithSegments("/api/inventory/documents")
@@ -1797,7 +1800,23 @@ app.MapGet("/api/partrequests", async (PartRequestStatus? status, int? workOrder
             || pr.WorkOrder.Reception.ReceptionNumber.Contains(q));
     }
     var list = await query.OrderByDescending(pr => pr.RequestedAt).Take(300).ToListAsync();
-    return Results.Ok(list.Select(pr => ToPartRequest(pr)).ToList());
+    var result = list.Select(pr => ToPartRequest(pr)).ToList();
+    var requestIds = result.Select(r => r.Id).ToArray();
+    if (requestIds.Length > 0)
+    {
+        var linkedDocs = await db.TotallInvDocLines.AsNoTracking()
+            .Where(line => line.PartRequestId.HasValue && requestIds.Contains(line.PartRequestId.Value))
+            .Select(line => new { RequestId = line.PartRequestId!.Value, line.DocId, Number = line.Doc!.Number })
+            .ToListAsync();
+        foreach (var group in linkedDocs.GroupBy(x => x.RequestId))
+        {
+            var link = group.OrderBy(x => x.DocId).First();
+            var dto = result.First(x => x.Id == group.Key);
+            dto.TotallIssueDocumentId = link.DocId;
+            dto.TotallIssueDocumentNumber = link.Number;
+        }
+    }
+    return Results.Ok(result);
 });
 
 // جزئیات کامل یک درخواست برای پنل انباردار
@@ -1811,6 +1830,10 @@ app.MapGet("/api/partrequests/{id:int}", async (int id, WorkshopDbContext db) =>
         .FirstOrDefaultAsync(x => x.Id == id);
     if (pr is null) return Results.NotFound();
     var b = ToPartRequest(pr);
+    var issueLink = await db.TotallInvDocLines.AsNoTracking().Where(line => line.PartRequestId == id)
+        .OrderBy(line => line.DocId).Select(line => new { line.DocId, Number = line.Doc!.Number }).FirstOrDefaultAsync();
+    b.TotallIssueDocumentId = issueLink?.DocId;
+    b.TotallIssueDocumentNumber = issueLink?.Number;
     return Results.Ok(new PartRequestDetailDto
     {
         Id = b.Id, WorkOrderId = b.WorkOrderId, ReceptionId = b.ReceptionId, ReceptionNumber = b.ReceptionNumber,
@@ -1818,6 +1841,7 @@ app.MapGet("/api/partrequests/{id:int}", async (int id, WorkshopDbContext db) =>
         PartId = b.PartId, PartCode = b.PartCode, PartName = b.PartName, Quantity = b.Quantity, Priority = b.Priority, RequestNote = b.RequestNote, Status = b.Status,
         WarehouseNote = b.WarehouseNote, RequestedAt = b.RequestedAt, DecidedAt = b.DecidedAt, DeliveredAt = b.DeliveredAt,
         ConsumedQuantity = b.ConsumedQuantity, ReturnedQuantity = b.ReturnedQuantity, UnitPrice = b.UnitPrice,
+        TotallIssueDocumentId = b.TotallIssueDocumentId, TotallIssueDocumentNumber = b.TotallIssueDocumentNumber,
         OwnerName = pr.WorkOrder?.Reception?.ReceivedByCustomer?.FullName ?? "",
         OwnerMobile = pr.WorkOrder?.Reception?.ReceivedByCustomer?.Mobile ?? "",
         TechnicianName = pr.WorkOrder?.TechnicianName,
@@ -3071,6 +3095,7 @@ app.MapTotallInventoryReportingEndpoints();
 app.MapTotallInventorySettingsEndpoints();
 app.MapTotallInventoryPartyEndpoints();
 app.MapTotallProductUnificationEndpoints();
+app.MapTotallPartRequestDeliveryEndpoints();
 
 app.Run();
 

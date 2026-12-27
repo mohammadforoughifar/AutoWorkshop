@@ -208,6 +208,8 @@ public sealed class InvDocLine
     public int RowNo { get; set; }
     public int ProductId { get; set; }
     public Product? Product { get; set; }
+    /// <summary>Direct link from a workshop part request to its Totall issue-voucher line.</summary>
+    public int? PartRequestId { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Discount { get; set; }
@@ -456,6 +458,7 @@ public class InvDocLineInput
     public int Id { get; set; }
     public int RowNo { get; set; }
     public int ProductId { get; set; }
+    public int? PartRequestId { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Discount { get; set; }

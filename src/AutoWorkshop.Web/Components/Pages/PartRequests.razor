@@ -1,164 +1,157 @@
 @page "/part-requests"
 @attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
 @rendermode InteractiveServer
+@using Totall = AutoWorkshop.Domain.TotallInventory
 @inject WorkshopApiClient Api
 
 <PageTitle>صندوق درخواست قطعه | اتوپرو</PageTitle>
 
 <main class="part-request-inbox">
     <header class="part-request-hero">
-        <div class="part-request-hero-copy">
-            <span class="part-request-eyebrow">اتوپرو · کارتابل انباردار</span>
-            <h1>صندوق درخواست قطعه</h1>
-            <p>درخواست‌های قطعه را سریع اولویت‌بندی کنید؛ موارد در انتظار تصمیم را یکجا تأیید کنید و تحویل هر قطعه را با جزئیات و کنترل موجودی ثبت کنید.</p>
+        <div>
+            <span class="part-request-eyebrow">اتوپرو · کارتابل انبار</span>
+            <h1>درخواست‌های قطعه</h1>
+            <p>درخواست‌ها بر اساس خودروی پذیرش گروه‌بندی شده‌اند؛ هر سطر یک درخواست مستقل است. تحویل قطعی، حوالهٔ خروج توتال می‌سازد و به همین درخواست پیوند می‌خورد.</p>
         </div>
-        <div class="part-request-hero-note"><span class="part-request-hero-icon">▣</span><div><b>جریان درخواست</b><small>ثبت سرپرست ← تصمیم انبار ← تحویل قطعه</small></div></div>
+        <div class="part-request-hero-note"><span class="part-request-hero-icon">▣</span><div><b>فرآیند</b><small>درخواست ← تصمیم انبار ← حوالهٔ توتال</small></div></div>
     </header>
 
     @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
     @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
     <section class="part-request-kpis" aria-label="خلاصه درخواست‌ها">
-        <div class="part-request-kpi kpi-pending"><span>در انتظار تصمیم</span><b>@_summary.Pending</b><small>همه درخواست‌های ثبت‌شده</small></div>
-        <div class="part-request-kpi kpi-approved"><span>تأییدشده، منتظر تحویل</span><b>@_summary.Approved</b><small>نیازمند اقدام انبار</small></div>
-        <div class="part-request-kpi kpi-visible"><span>در این فهرست</span><b>@FilteredRequests.Count()</b><small>از @_requests.Count درخواست اخیر بارگذاری‌شده</small></div>
+        <div class="part-request-kpi kpi-pending"><span>در انتظار تصمیم</span><b>@_summary.Pending</b><small>در کل صندوق</small></div>
+        <div class="part-request-kpi kpi-approved"><span>تأییدشده · منتظر حواله</span><b>@_summary.Approved</b><small>آمادهٔ تحویل از توتال</small></div>
+        <div class="part-request-kpi kpi-visible"><span>نتیجهٔ فیلتر</span><b>@FilteredRequests.Count()</b><small>درخواست بارگذاری‌شده</small></div>
         <div class="part-request-kpi kpi-urgent"><span>فوری / خیلی فوری</span><b>@FilteredRequests.Count(r => r.Priority != PartRequestPriority.Normal && (r.Status is PartRequestStatus.Pending or PartRequestStatus.Approved))</b><small>با فیلترهای فعلی</small></div>
     </section>
 
     <section class="part-request-filter-panel">
-        <div class="part-request-filter-title"><div><b>پیدا کردن درخواست</b><small>جست‌وجو و فیلترها فقط همین فهرست را محدود می‌کنند.</small></div><button type="button" class="part-request-reset" @onclick="ResetFilters">پاک‌کردن فیلترها</button></div>
+        <div class="part-request-filter-title">
+            <div><b>جست‌وجو و فیلتر</b><small>فیلترها روی خودروها و درخواست‌های داخل جدول اعمال می‌شوند.</small></div>
+            <button type="button" class="part-request-reset" @onclick="ResetFilters">پاک‌کردن فیلترها</button>
+        </div>
         <div class="part-request-filters">
             <label class="part-request-search-field">جست‌وجو
-                <span class="part-request-search-box"><span>⌕</span><input class="form-control" @bind="_query" @bind:event="oninput" placeholder="پلاک، شماره پذیرش، قطعه، کد یا ایستگاه" /></span>
+                <span class="part-request-search-box"><span>⌕</span><input class="form-control" @bind="_query" @bind:event="oninput" placeholder="پلاک، پذیرش، قطعه، کد یا ایستگاه" /></span>
             </label>
             <label>وضعیت<select class="form-select" @bind="_statusFilter"><option value="attention">نیازمند اقدام</option><option value="">همه وضعیت‌ها</option>@foreach (var status in Enum.GetValues<PartRequestStatus>()) { <option value="@status">@Labels.PartRequestStatus(status)</option> }</select></label>
-            <label>ایستگاه<select class="form-select" @bind="_stationFilter"><option value="0">همه ایستگاه‌ها</option>@foreach (var station in _stations) { <option value="@station.Id">@station.Name</option> }</select></label>
-            <label>اولویت<select class="form-select" @bind="_priorityFilter"><option value="">همه اولویت‌ها</option>@foreach (var priority in Enum.GetValues<PartRequestPriority>()) { <option value="@priority">@Labels.Priority(priority)</option> }</select></label>
-            <label>مرتب‌سازی<select class="form-select" @bind="_sortMode"><option value="urgent">فوری‌ها اول</option><option value="newest">جدیدترین</option><option value="oldest">قدیمی‌ترین</option></select></label>
+            <label>ایستگاه<select class="form-select" @bind="_stationFilter"><option value="0">همهٔ ایستگاه‌ها</option>@foreach (var station in _stations) { <option value="@station.Id">@station.Name</option> }</select></label>
+            <label>اولویت<select class="form-select" @bind="_priorityFilter"><option value="">همهٔ اولویت‌ها</option>@foreach (var priority in Enum.GetValues<PartRequestPriority>()) { <option value="@priority">@Labels.Priority(priority)</option> }</select></label>
+            <label>ترتیب<select class="form-select" @bind="_sortMode"><option value="urgent">فوری‌ها اول</option><option value="newest">جدیدترین</option><option value="oldest">قدیمی‌ترین</option></select></label>
         </div>
-        <div class="part-request-filter-foot"><span>در حال نمایش @_requests.Count درخواست اخیر · حداکثر ۳۰۰ مورد آخر</span><span>@FilteredRequests.Count() نتیجه</span></div>
+        <div class="part-request-filter-foot"><span>@_requests.Count درخواست بارگذاری‌شده · حداکثر ۳۰۰ مورد اخیر</span><span>@FilteredRequests.Count() نتیجه</span></div>
     </section>
 
-    <div class="part-request-workspace">
-        <section class="part-request-list-panel" aria-label="فهرست جداگانه درخواست‌ها">
-            <div class="part-request-list-header">
-                <div><span class="part-request-eyebrow">فهرست انبار</span><h2>درخواست‌ها</h2><small>برای دیدن جزئیات، روی هر ردیف بزنید.</small></div>
-                <div class="part-request-list-tools">
-                    <span class="part-request-list-count">@FilteredRequests.Count() مورد</span>
-                    <button type="button" class="part-request-bulk-button" disabled="@(_busy || !PendingFilteredRequests.Any())" @onclick="OpenBulkApprove">
-                        ✓ تأیید همه <b>@PendingFilteredRequests.Count()</b>
-                    </button>
-                </div>
+    <section class="part-request-grid-panel" aria-label="درخواست‌های قطعه گروه‌بندی‌شده بر اساس خودرو">
+        <div class="part-request-grid-heading">
+            <div><span class="part-request-eyebrow">کارتابل انبار</span><h2>خودروها و درخواست‌هایشان</h2><small>هر ردیف یک درخواست قطعه است؛ جزئیات جداگانه باز نمی‌شود.</small></div>
+            <div class="part-request-grid-toolbar"><span class="part-request-list-count">@FilteredRequests.Count() درخواست</span>
+                <button type="button" class="part-request-bulk-button" disabled="@(_busy || !PendingFilteredRequests.Any())" @onclick="OpenBulkApprove">تأیید همهٔ درخواست‌های در انتظار <b>@PendingFilteredRequests.Count()</b></button>
             </div>
-            @if (_loading) { <div class="part-request-empty"><b>در حال دریافت درخواست‌ها…</b><small>اطلاعات صندوق انبار در حال بارگذاری است.</small></div> }
-            else if (!FilteredRequests.Any()) { <div class="part-request-empty"><b>درخواستی مطابق این فیلتر نیست</b><small>وضعیت یا عبارت جست‌وجو را تغییر دهید.</small></div> }
-            else
-            {
-                <div class="part-request-list">
-                    @foreach (var request in FilteredRequests)
+        </div>
+        @if (_loading)
+        {
+            <div class="part-request-grid-empty"><span class="spinner-border spinner-border-sm"></span><b>در حال دریافت درخواست‌ها…</b></div>
+        }
+        else if (!FilteredRequests.Any())
+        {
+            <div class="part-request-grid-empty"><span>✓</span><b>درخواستی برای نمایش نیست</b><small>عبارت جست‌وجو یا فیلترها را تغییر دهید.</small></div>
+        }
+        else
+        {
+            <div class="part-request-table-wrap">
+                <table class="part-request-table">
+                    <thead><tr><th>قطعه و شرح</th><th>ایستگاه</th><th>تعداد</th><th>اولویت</th><th>زمان ثبت</th><th>وضعیت / حواله</th><th>اقدام</th></tr></thead>
+                    <tbody>
+                    @foreach (var carGroup in FilteredRequests.GroupBy(r => new { r.PlateNumber, r.VehicleTitle }))
                     {
-                        <button type="button" class="part-request-card @(_selectedId == request.Id ? "selected" : "")" aria-pressed="@(_selectedId == request.Id)" @onclick="() => SelectRequestAsync(request)">
-                            <span class="part-request-card-top"><span class="plate">@request.PlateNumber</span><span class="badge @Labels.PartRequestCss(request.Status)">@Labels.PartRequestStatus(request.Status)</span></span>
-                            <span class="part-request-card-part"><b>@request.PartName</b><small>@request.PartCode</small></span>
-                            <span class="part-request-card-context"><span>@request.VehicleTitle · پذیرش @request.ReceptionNumber</span><span>@request.WorkStationName</span></span>
-                            <span class="part-request-card-bottom"><span>تعداد <b>@request.Quantity</b></span><span class="badge @Labels.PriorityCss(request.Priority)">@Labels.Priority(request.Priority)</span><small>@Labels.ToFa(request.RequestedAt)</small></span>
-                        </button>
+                        <tr class="part-request-car-group"><td colspan="7">
+                            <div class="part-request-car-label"><span class="part-request-car-icon">🚘</span><div><b class="plate">@carGroup.Key.PlateNumber</b><span>@carGroup.Key.VehicleTitle</span></div><small>@carGroup.Count() درخواست برای این خودرو</small></div>
+                        </td></tr>
+                        @foreach (var request in carGroup)
+                        {
+                            var part = _parts.FirstOrDefault(p => p.Id == request.PartId);
+                            <tr class="part-request-data-row" @key="request.Id">
+                                <td><div class="part-request-cell-part"><b>@request.PartName</b><small>@request.PartCode</small></div><small class="part-request-row-meta"><a href="/receptions/@request.ReceptionId">پذیرش @request.ReceptionNumber</a>@if (!string.IsNullOrWhiteSpace(request.RequestNote)){<span> · @request.RequestNote</span>}</small></td>
+                                <td><span class="part-request-station">@request.WorkStationName</span></td>
+                                <td><b class="part-request-quantity">@request.Quantity</b> <small>@part?.Unit</small></td>
+                                <td><span class="badge @Labels.PriorityCss(request.Priority)">@Labels.Priority(request.Priority)</span></td>
+                                <td><span class="part-request-date">@Labels.ToFa(request.RequestedAt)</span></td>
+                                <td><div class="part-request-status-cell"><span class="badge @Labels.PartRequestCss(request.Status)">@Labels.PartRequestStatus(request.Status)</span>
+                                    @if (request.TotallIssueDocumentId is int docId && !string.IsNullOrWhiteSpace(request.TotallIssueDocumentNumber))
+                                    { <a class="part-request-voucher-link" href="/inv/documents?search=PART-REQUEST-@request.Id" title="بازکردن فهرست اسناد توتال">حواله @request.TotallIssueDocumentNumber</a> }
+                                    else if (request.Status == PartRequestStatus.Delivered) { <small class="part-request-no-voucher">تحویل قدیمی · بدون پیوند توتال</small> }
+                                </div></td>
+                                <td><div class="part-request-row-actions">
+                                    @if (request.Status == PartRequestStatus.Pending)
+                                    {
+                                        <button type="button" class="row-action row-approve" disabled="@_busy" @onclick="() => ApproveAsync(request)">تأیید</button>
+                                        <button type="button" class="row-action row-reject" disabled="@_busy" @onclick="() => OpenReject(request)">رد</button>
+                                        <button type="button" class="row-action row-shortage" disabled="@_busy" @onclick="() => CreateShortageAsync(request)">کسری</button>
+                                    }
+                                    else if (request.Status == PartRequestStatus.Approved)
+                                    {
+                                        <button type="button" class="row-action row-deliver" disabled="@_busy" @onclick="() => OpenDelivery(request)">ثبت حوالهٔ خروج</button>
+                                        <button type="button" class="row-action row-shortage" disabled="@_busy" @onclick="() => CreateShortageAsync(request)">کسری</button>
+                                    }
+                                    else if (request.Status == PartRequestStatus.Delivered && request.TotallIssueDocumentId is int)
+                                    {
+                                        <a class="row-action row-voucher" href="/inv/documents?search=PART-REQUEST-@request.Id">سند توتال</a>
+                                    }
+                                    else { <span class="part-request-no-action">—</span> }
+                                </div></td>
+                            </tr>
+                        }
                     }
-                </div>
-            }
-        </section>
+                    </tbody>
+                </table>
+            </div>
+        }
+        <div class="part-request-grid-foot"><span>تعداد خودروها: @FilteredRequests.Select(r => r.PlateNumber).Distinct(StringComparer.OrdinalIgnoreCase).Count()</span><span>تعداد درخواست‌ها: @FilteredRequests.Count()</span></div>
+    </section>
 
-        <section class="part-request-detail-panel" aria-label="جزئیات درخواست انتخاب‌شده">
-            @if (_detailLoading)
-            {
-                <div class="part-request-detail-empty"><span>…</span><b>در حال بارگذاری جزئیات</b><small>اطلاعات کامل درخواست در حال دریافت است.</small></div>
-            }
-            else if (_detail is null)
-            {
-                <div class="part-request-detail-empty"><span>▤</span><b>یک درخواست را انتخاب کنید</b><small>هر درخواست کارت جداگانه دارد. با انتخاب آن، مشخصات کامل و اقدام‌های مجاز اینجا نمایش داده می‌شود.</small></div>
-            }
-            else
-            {
-                var d = _detail;
-                @if (_selectedId.HasValue && !FilteredRequests.Any(r => r.Id == _selectedId.Value))
-                { <div class="part-request-filtered-notice">این درخواست با فیلترهای فعلی در فهرست نیست؛ جزئیات انتخاب‌شده همچنان باز مانده است.</div> }
-                <div class="part-request-detail-head"><div><span class="part-request-eyebrow">جزئیات کامل · درخواست #@d.Id</span><h2>@d.PartName</h2><span class="part-request-code">کد قطعه: @d.PartCode</span></div><span class="badge @Labels.PartRequestCss(d.Status)">@Labels.PartRequestStatus(d.Status)</span></div>
-                <div class="part-request-detail-vehicle"><div class="part-request-detail-plate"><small>خودرو</small><b class="plate">@d.PlateNumber</b></div><div class="part-request-detail-vehicle-main"><b>@d.VehicleTitle</b><span>@d.OwnerName · @d.OwnerMobile</span><a href="/receptions/@d.ReceptionId">پذیرش @d.ReceptionNumber ←</a></div></div>
-
-                <div class="part-request-fact-grid">
-                    <div><small>ایستگاه</small><b>@d.WorkStationName</b></div>
-                    <div><small>تکنسین</small><b>@(string.IsNullOrWhiteSpace(d.TechnicianName) ? "تخصیص‌نیافته" : d.TechnicianName)</b></div>
-                    <div><small>درخواست‌شده</small><b>@d.Quantity @(_parts.FirstOrDefault(p => p.Id == d.PartId)?.Unit)</b></div>
-                    <div><small>موجودی فعلی</small><b>@d.CurrentPartStock</b></div>
-                    <div><small>اولویت</small><span class="badge @Labels.PriorityCss(d.Priority)">@Labels.Priority(d.Priority)</span></div>
-                    <div><small>وضعیت کار</small><b>@Labels.WorkOrderStatus(d.WorkOrderStatus)</b></div>
-                </div>
-
-                @if (!string.IsNullOrWhiteSpace(d.RequestNote)) { <div class="part-request-note"><small>توضیح سرپرست</small><p>@d.RequestNote</p></div> }
-                @if (!string.IsNullOrWhiteSpace(d.CustomerDescription)) { <div class="part-request-note"><small>شرح ثبت‌شده برای خودرو</small><p>@d.CustomerDescription</p></div> }
-                @if (!string.IsNullOrWhiteSpace(d.WarehouseNote)) { <div class="part-request-note warehouse-note"><small>یادداشت انبار</small><p>@d.WarehouseNote</p></div> }
-
-                <div class="part-request-timeline">
-                    <div class="@(true ? "complete" : "")"><span>۱</span><b>ثبت درخواست</b><small>@Labels.ToFa(d.RequestedAt)</small></div>
-                    <div class="@(d.DecidedAt is not null ? "complete" : "")"><span>۲</span><b>تصمیم انبار</b><small>@(d.DecidedAt is null ? "در انتظار" : Labels.ToFa(d.DecidedAt.Value))</small></div>
-                    <div class="@(d.DeliveredAt is not null ? "complete" : "")"><span>۳</span><b>تحویل قطعه</b><small>@(d.DeliveredAt is null ? "تحویل نشده" : Labels.ToFa(d.DeliveredAt.Value))</small></div>
-                    <div class="@(d.ConsumedQuantity > 0 ? "complete" : "")"><span>۴</span><b>مصرف در تعمیر</b><small>@d.ConsumedQuantity از @d.Quantity</small></div>
-                </div>
-
-                @if (d.Services.Count > 0)
+    @if (_dialogMode is not null && _actionRequest is not null)
+    {
+        <div class="part-request-modal-backdrop">
+            <section class="part-request-bulk-modal part-request-action-modal" role="dialog" aria-modal="true">
+                @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+                @if (_dialogMode == "reject")
                 {
-                    <details class="part-request-services"><summary>خدمات ثبت‌شده برای همین کار <span>@d.Services.Count</span></summary>
-                        @foreach (var service in d.Services) { <div class="part-request-service"><b>@service.ServiceTitle</b><span>@Labels.Money(service.LaborCost) · @service.DurationMinutes دقیقه</span></div> }
-                    </details>
+                    <span class="part-request-eyebrow">رد درخواست · @_actionRequest.PlateNumber</span>
+                    <h2>رد درخواست «@_actionRequest.PartName»</h2>
+                    <p>دلیل رد برای سرپرست کارگاه ثبت می‌شود.</p>
+                    <label class="part-request-dialog-label">دلیل رد *<textarea class="form-control" rows="3" maxlength="500" @bind="_dialogNote" placeholder="دلیل رد را بنویسید"></textarea></label>
+                    <div class="part-request-modal-actions"><button class="btn-ghost" disabled="@_busy" @onclick="CloseDialog">بازگشت</button><button class="row-action row-reject" disabled="@_busy || string.IsNullOrWhiteSpace(_dialogNote)" @onclick="RejectAsync">ثبت رد درخواست</button></div>
                 }
-
-                @if (d.Status == PartRequestStatus.Pending)
+                else if (_dialogMode == "delivery")
                 {
-                    <section class="part-request-action-card action-decision"><span class="part-request-action-kicker">اقدام انبار · مرحله ۱</span><h3>تصمیم درباره درخواست</h3><p>تأیید فقط وضعیت درخواست را عوض می‌کند؛ موجودی هنگام تحویل کسر می‌شود.</p>
-                        <label>یادداشت برای سرپرست / علت رد <textarea class="form-control" rows="2" maxlength="500" @bind="_decisionNote" placeholder="اختیاری برای تأیید؛ برای رد، دلیل را بنویسید"></textarea></label>
-                        <div class="part-request-action-buttons"><button type="button" class="btn-main" disabled="@_busy" @onclick="() => DecideAsync(true)">تأیید درخواست</button><button type="button" class="btn-danger-soft" disabled="@_busy" @onclick="() => DecideAsync(false)">رد درخواست</button></div>
-                    </section>
+                    var part = _parts.FirstOrDefault(p => p.Id == _actionRequest.PartId);
+                    <span class="part-request-eyebrow">حوالهٔ خروج توتال · خودرو @_actionRequest.PlateNumber</span>
+                    <h2>ثبت تحویل «@_actionRequest.PartName»</h2>
+                    <p>با ثبت، سند حواله در توتال قطعی می‌شود، موجودی همان انبار کسر و سند به این درخواست پیوند می‌خورد. کالا با کد/بارکد دقیق تطبیق داده می‌شود و واحد و تنظیمات رهگیری باید با کاتالوگ کارگاه یکسان باشد. <a href="/inv/doc-types">تعریف نوع سند حواله</a></p>
+                    @if (_warehouses.Count == 0) { <div class="alert-err">انبار فعالی در توتال ندارید؛ ابتدا از <a href="/inv/warehouses">تعریف انبارها</a> یک انبار فعال و پیش‌فرض انتخاب کنید.</div> }
+                    <div class="part-request-delivery-fields">
+                        <label>انبار خروج *<select class="form-select" @bind="_totallWarehouseId"><option value="0">انتخاب انبار</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name @(warehouse.IsDefault ? "· پیش‌فرض" : "")</option> }</select></label>
+                        @if (part?.TrackBatch == true) { <label>شماره بچ *<input class="form-control" maxlength="50" @bind="_batchNumber" /></label> }
+                        @if (part?.TrackSerial == true) { <label>سریال‌ها *<textarea class="form-control" rows="3" @bind="_serialNumbersText" placeholder="هر شماره در یک خط؛ به تعداد درخواست"></textarea></label> }
+                        @if (part?.TrackExpiry == true) { <label>تاریخ انقضا *<input class="form-control" type="date" @bind="_expiryDate" /></label> }
+                    </div>
+                    <div class="part-request-modal-actions"><button class="btn-ghost" disabled="@_busy" @onclick="CloseDialog">انصراف</button><button class="row-action row-deliver" disabled="@(_busy || _totallWarehouseId <= 0)" @onclick="DeliverToTotallAsync">ایجاد و قطعی‌کردن حواله</button></div>
                 }
-                else if (d.Status == PartRequestStatus.Approved)
-                {
-                    var requestPart = _parts.FirstOrDefault(p => p.Id == d.PartId);
-                    <section class="part-request-action-card action-delivery"><span class="part-request-action-kicker">اقدام انبار · مرحله ۲</span><h3>ثبت تحویل به ایستگاه</h3><p>با ثبت تحویل، موجودی انبار کسر و قیمت واحد برای فاکتور قفل می‌شود.</p>
-                        @if (requestPart?.TrackBatch == true) { <label>شماره بچ *<input class="form-control" maxlength="50" @bind="_batchNumber" placeholder="شناسه بچ تحویلی" /></label> }
-                        @if (requestPart?.TrackSerial == true) { <label>شماره سریال‌ها *<textarea class="form-control" rows="3" @bind="_serialNumbersText" placeholder="هر شماره در یک خط؛ تعداد سریال‌ها باید برابر مقدار درخواست باشد"></textarea></label> }
-                        @if (requestPart?.TrackExpiry == true) { <label>تاریخ انقضا *<input class="form-control" type="date" @bind="_expiryDate" /></label> }
-                        <button type="button" class="btn-main" disabled="@_busy" @onclick="DeliverAsync">ثبت تحویل و کسر از موجودی</button>
-                    </section>
-                }
-                @if (d.Status is PartRequestStatus.Pending or PartRequestStatus.Approved)
-                {
-                    <div class="part-request-shortage"><div><b>موجودی کافی نیست؟</b><small>درخواست کسری را برای پیگیری خرید و تأیید مشتری بسازید.</small></div><button type="button" class="btn-ghost" disabled="@_busy" @onclick="CreateShortageAsync">ثبت پروندهٔ کسری</button><a href="/shortages">مشاهدهٔ پرونده‌های کسری</a></div>
-                }
-                @if (d.Status == PartRequestStatus.Delivered)
-                { <div class="part-request-delivered-note">تحویل ثبت شده · تعداد مصرف‌شده @d.ConsumedQuantity · تعداد برگشتی @d.ReturnedQuantity · قابل مصرف/برگشت @d.AvailableToConsume @if (d.UnitPrice > 0){<span> · قیمت واحد @Labels.Money(d.UnitPrice)</span>}</div> }
-            }
-        </section>
-    </div>
+            </section>
+        </div>
+    }
 
     @if (_showBulkApproveConfirm)
     {
-        <div class="part-request-modal-backdrop" role="presentation">
-            <section class="part-request-bulk-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-approve-title">
-                <div class="part-request-modal-icon">✓</div>
-                <span class="part-request-eyebrow">تأیید گروهی</span>
-                <h2 id="bulk-approve-title">تأیید @PendingFilteredRequests.Count() درخواست؟</h2>
-                <p>فقط درخواست‌های «در انتظار تصمیم» که با جست‌وجو و فیلترهای فعلی در فهرست هستند تأیید می‌شوند. این کار موجودی را کم نمی‌کند؛ کسر موجودی فقط هنگام ثبت تحویل انجام می‌شود.</p>
-                @if (_bulkProgressTotal > 0)
-                {
-                    <div class="part-request-bulk-progress">در حال پردازش @_bulkProgress از @_bulkProgressTotal درخواست…</div>
-                }
-                <div class="part-request-modal-actions">
-                    <button type="button" class="btn-ghost" disabled="@_busy" @onclick="() => _showBulkApproveConfirm = false">بازگشت</button>
-                    <button type="button" class="part-request-bulk-button" disabled="@_busy || !PendingFilteredRequests.Any()" @onclick="ApproveAllFilteredAsync">
-                        @(_busy ? "در حال تأیید…" : "تأیید درخواست‌ها")
-                    </button>
-                </div>
-            </section>
-        </div>
+        <div class="part-request-modal-backdrop"><section class="part-request-bulk-modal" role="dialog" aria-modal="true">
+            <div class="part-request-modal-icon">✓</div><span class="part-request-eyebrow">تأیید گروهی</span>
+            <h2>تأیید @(_bulkProgressTotal > 0 ? _bulkProgressTotal : PendingFilteredRequests.Count()) درخواست؟</h2>
+            <p>فقط موارد «در انتظار تصمیم» مطابق فیلتر فعلی تأیید می‌شوند. تأیید، موجودی را کم نمی‌کند؛ حوالهٔ توتال هنگام تحویل هر درخواست ثبت خواهد شد.</p>
+            @if (_bulkProgressTotal > 0) { <div class="part-request-bulk-progress">در حال پردازش @_bulkProgress از @_bulkProgressTotal درخواست…</div> }
+            <div class="part-request-modal-actions"><button type="button" class="btn-ghost" disabled="@_busy" @onclick="() => _showBulkApproveConfirm = false">بازگشت</button><button type="button" class="part-request-bulk-button" disabled="@_busy || !PendingFilteredRequests.Any()" @onclick="ApproveAllFilteredAsync">@(_busy ? "در حال تأیید…" : "تأیید همه")</button></div>
+        </section></div>
     }
 </main>
 
@@ -166,45 +159,41 @@
     private List<PartRequestDto> _requests = new();
     private List<PartDto> _parts = new();
     private List<WorkStationDto> _stations = new();
+    private List<Totall.WarehouseDto> _warehouses = new();
     private PartRequestSummaryDto _summary = new();
-    private PartRequestDto? _selected;
-    private PartRequestDetailDto? _detail;
-    private int? _selectedId;
-    private int _stationFilter;
+    private int _stationFilter, _totallWarehouseId, _bulkProgress, _bulkProgressTotal;
     private string _query = "", _statusFilter = "attention", _priorityFilter = "", _sortMode = "urgent";
-    private string _decisionNote = "", _batchNumber = "", _serialNumbersText = "";
+    private string _dialogNote = "", _batchNumber = "", _serialNumbersText = "";
+    private string? _error, _message, _dialogMode;
     private DateTime? _expiryDate;
-    private string? _error, _message;
-    private bool _loading, _busy, _detailLoading, _showBulkApproveConfirm;
-    private int _bulkProgress, _bulkProgressTotal;
-
-    private IEnumerable<PartRequestDto> PendingFilteredRequests => FilteredRequests.Where(r => r.Status == PartRequestStatus.Pending);
+    private PartRequestDto? _actionRequest;
+    private bool _loading, _busy, _showBulkApproveConfirm;
 
     private IEnumerable<PartRequestDto> FilteredRequests
     {
         get
         {
-            IEnumerable<PartRequestDto> result = _requests;
-            if (_stationFilter > 0) result = result.Where(r => GetStationId(r) == _stationFilter);
-            if (_statusFilter == "attention") result = result.Where(r => r.Status is PartRequestStatus.Pending or PartRequestStatus.Approved);
-            else if (Enum.TryParse<PartRequestStatus>(_statusFilter, out var status)) result = result.Where(r => r.Status == status);
-            if (Enum.TryParse<PartRequestPriority>(_priorityFilter, out var priority)) result = result.Where(r => r.Priority == priority);
+            IEnumerable<PartRequestDto> rows = _requests;
+            if (_stationFilter > 0) rows = rows.Where(r => r.WorkStationId == _stationFilter);
+            if (_statusFilter == "attention") rows = rows.Where(r => r.Status is PartRequestStatus.Pending or PartRequestStatus.Approved);
+            else if (Enum.TryParse<PartRequestStatus>(_statusFilter, out var status)) rows = rows.Where(r => r.Status == status);
+            if (Enum.TryParse<PartRequestPriority>(_priorityFilter, out var priority)) rows = rows.Where(r => r.Priority == priority);
             var q = _query.Trim();
-            if (q.Length > 0) result = result.Where(r => Contains(r.PlateNumber, q) || Contains(r.ReceptionNumber, q)
+            if (q.Length > 0) rows = rows.Where(r => Contains(r.PlateNumber, q) || Contains(r.ReceptionNumber, q)
                 || Contains(r.VehicleTitle, q) || Contains(r.WorkStationName, q) || Contains(r.PartName, q)
-                || Contains(r.PartCode, q) || Contains(r.RequestNote, q) || Contains(r.WarehouseNote, q));
+                || Contains(r.PartCode, q) || Contains(r.RequestNote, q) || Contains(r.TotallIssueDocumentNumber, q));
             return _sortMode switch
             {
-                "oldest" => result.OrderBy(r => r.RequestedAt),
-                "newest" => result.OrderByDescending(r => r.RequestedAt),
-                _ => result.OrderBy(r => r.Status == PartRequestStatus.Pending ? 0 : r.Status == PartRequestStatus.Approved ? 1 : 2)
+                "oldest" => rows.OrderBy(r => r.RequestedAt),
+                "newest" => rows.OrderByDescending(r => r.RequestedAt),
+                _ => rows.OrderBy(r => r.Status == PartRequestStatus.Pending ? 0 : r.Status == PartRequestStatus.Approved ? 1 : 2)
                     .ThenByDescending(r => r.Priority).ThenBy(r => r.RequestedAt)
             };
         }
     }
 
-    private static int GetStationId(PartRequestDto request) => request.WorkStationId;
-    private static bool Contains(string? source, string query) => !string.IsNullOrWhiteSpace(source) && source.Contains(query, StringComparison.OrdinalIgnoreCase);
+    private IEnumerable<PartRequestDto> PendingFilteredRequests => FilteredRequests.Where(r => r.Status == PartRequestStatus.Pending);
+    private static bool Contains(string? value, string query) => !string.IsNullOrWhiteSpace(value) && value.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {
@@ -215,25 +204,14 @@
             var summaryTask = Api.GetPartRequestSummaryAsync();
             var partsTask = Api.GetPartsAsync();
             var stationsTask = Api.GetWorkStationsAsync();
-            await Task.WhenAll(requestsTask, summaryTask, partsTask, stationsTask);
-            _requests = await requestsTask;
-            _summary = await summaryTask;
-            _parts = await partsTask;
-            _stations = await stationsTask;
-            var first = FilteredRequests.FirstOrDefault();
-            if (first is not null) await SelectRequestAsync(first);
+            var warehousesTask = Api.GetTotallWarehousesAsync(activeOnly: true);
+            await Task.WhenAll(requestsTask, summaryTask, partsTask, stationsTask, warehousesTask);
+            _requests = await requestsTask; _summary = await summaryTask; _parts = await partsTask;
+            _stations = await stationsTask; _warehouses = await warehousesTask;
+            _totallWarehouseId = _warehouses.FirstOrDefault(w => w.IsDefault)?.Id ?? (_warehouses.Count == 1 ? _warehouses[0].Id : 0);
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _loading = false; }
-    }
-
-    private async Task SelectRequestAsync(PartRequestDto request)
-    {
-        _selected = request; _selectedId = request.Id; _detail = null; _detailLoading = true;
-        _decisionNote = ""; _batchNumber = ""; _serialNumbersText = ""; _expiryDate = null; _error = null;
-        try { _detail = await Api.GetPartRequestDetailAsync(request.Id); }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _detailLoading = false; }
     }
 
     private void ResetFilters()
@@ -241,132 +219,135 @@
         _query = ""; _stationFilter = 0; _statusFilter = "attention"; _priorityFilter = ""; _sortMode = "urgent";
     }
 
+    private void OpenReject(PartRequestDto request)
+    {
+        _actionRequest = request; _dialogMode = "reject"; _dialogNote = ""; _error = null;
+    }
+
+    private void OpenDelivery(PartRequestDto request)
+    {
+        _actionRequest = request; _dialogMode = "delivery"; _error = null;
+        _batchNumber = ""; _serialNumbersText = ""; _expiryDate = null;
+        _totallWarehouseId = _warehouses.FirstOrDefault(w => w.IsDefault)?.Id ?? (_warehouses.Count == 1 ? _warehouses[0].Id : 0);
+    }
+
+    private void CloseDialog()
+    {
+        if (_busy) return;
+        _dialogMode = null; _actionRequest = null;
+    }
+
+    private async Task ApproveAsync(PartRequestDto request)
+    {
+        if (_busy) return;
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, err) = await Api.DecidePartRequestAsync(request.Id, true, null);
+            if (!ok) { _error = PrettyError(err); return; }
+            _message = $"درخواست «{request.PartName}» برای خودروی {request.PlateNumber} تأیید شد؛ تحویل با حوالهٔ خروج توتال انجام می‌شود.";
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task RejectAsync()
+    {
+        if (_actionRequest is null || string.IsNullOrWhiteSpace(_dialogNote)) return;
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, err) = await Api.DecidePartRequestAsync(_actionRequest.Id, false, _dialogNote.Trim());
+            if (!ok) { _error = PrettyError(err); return; }
+            _message = $"درخواست { _actionRequest.PartName } رد شد و دلیل برای سرپرست ثبت شد.";
+            _dialogMode = null; _actionRequest = null;
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task CreateShortageAsync(PartRequestDto request)
+    {
+        if (_busy) return;
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, err) = await Api.CreateShortageAsync(request.Id);
+            if (!ok) { _error = PrettyError(err); return; }
+            _message = $"پروندهٔ کسری برای «{request.PartName}» و خودروی {request.PlateNumber} ثبت شد.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task DeliverToTotallAsync()
+    {
+        if (_actionRequest is null) return;
+        var part = _parts.FirstOrDefault(p => p.Id == _actionRequest.PartId);
+        var serials = _serialNumbersText.Split(new[] { '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        if (part?.TrackBatch == true && string.IsNullOrWhiteSpace(_batchNumber)) { _error = "شماره بچ الزامی است."; return; }
+        if (part?.TrackSerial == true && serials.Count != _actionRequest.Quantity) { _error = $"دقیقاً {_actionRequest.Quantity} شماره سریال لازم است."; return; }
+        if (part?.TrackExpiry == true && !_expiryDate.HasValue) { _error = "تاریخ انقضا الزامی است."; return; }
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, err, result) = await Api.DeliverPartRequestToTotallAsync(_actionRequest.Id, new PartRequestDeliveryInput
+            {
+                TotallWarehouseId = _totallWarehouseId, BatchNumber = _batchNumber.Trim(), SerialNumbers = serials, ExpiryDate = _expiryDate
+            });
+            if (!ok || result is null) { _error = PrettyError(err); return; }
+            _message = $"تحویل قطعی شد؛ حوالهٔ توتال {result.DocumentNumber} ساخته و به درخواست #{result.PartRequestId} پیوند خورد.";
+            _dialogMode = null; _actionRequest = null;
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
     private void OpenBulkApprove()
     {
         if (PendingFilteredRequests.Any())
         {
-            _bulkProgress = 0;
-            _bulkProgressTotal = 0;
-            _showBulkApproveConfirm = true;
-            _error = _message = null;
+            _bulkProgress = 0; _bulkProgressTotal = 0; _showBulkApproveConfirm = true; _error = _message = null;
         }
     }
 
     private async Task ApproveAllFilteredAsync()
     {
-        var pending = PendingFilteredRequests.Select(r => r.Id).ToList();
-        if (pending.Count == 0) { _showBulkApproveConfirm = false; return; }
-
-        _busy = true;
-        _error = _message = null;
-        _bulkProgress = 0;
-        _bulkProgressTotal = pending.Count;
+        var ids = PendingFilteredRequests.Select(r => r.Id).ToList();
+        if (ids.Count == 0) { _showBulkApproveConfirm = false; return; }
+        _busy = true; _error = _message = null; _bulkProgress = 0; _bulkProgressTotal = ids.Count;
         var failed = new List<string>();
         try
         {
-            foreach (var id in pending)
+            foreach (var id in ids)
             {
-                try
-                {
-                    var (ok, err) = await Api.DecidePartRequestAsync(id, true, null);
-                    if (!ok) failed.Add($"#{id}: {PrettyError(err)}");
-                }
+                try { var (ok, err) = await Api.DecidePartRequestAsync(id, true, null); if (!ok) failed.Add($"#{id}: {PrettyError(err)}"); }
                 catch (Exception ex) { failed.Add($"#{id}: {ex.Message}"); }
-                _bulkProgress++;
-                await InvokeAsync(StateHasChanged);
+                _bulkProgress++; await InvokeAsync(StateHasChanged);
             }
-
-            await ReloadRequestsAsync(keepDetail: true);
-            var approved = pending.Count - failed.Count;
-            _message = failed.Count == 0
-                ? $"هر {approved} درخواست با موفقیت تأیید شد. برای کسر موجودی، تحویل هر درخواست را ثبت کنید."
-                : $"{approved} درخواست تأیید شد و {failed.Count} مورد ناموفق ماند. فهرست را بررسی و موارد باقی‌مانده را دوباره رسیدگی کنید. " + string.Join(" · ", failed.Take(3));
+            await ReloadAsync();
+            var count = ids.Count - failed.Count;
+            _message = failed.Count == 0 ? $"{count} درخواست تأیید شد؛ تحویل هرکدام با حوالهٔ خروج توتال ثبت می‌شود."
+                : $"{count} درخواست تأیید شد و {failed.Count} مورد ناموفق ماند. " + string.Join(" · ", failed.Take(3));
             _showBulkApproveConfirm = false;
         }
-        catch (Exception ex) { _error = $"به‌روزرسانی صندوق کامل نشد: {ex.Message}"; }
-        finally
-        {
-            _busy = false;
-            _bulkProgressTotal = 0;
-        }
-    }
-
-    private List<string> ParseSerials() => _serialNumbersText.Split(new[] { '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-
-    private async Task DecideAsync(bool approve)
-    {
-        if (_detail is null) return;
-        if (!approve && string.IsNullOrWhiteSpace(_decisionNote)) { _error = "برای رد درخواست، دلیل را در یادداشت وارد کنید."; return; }
-        _busy = true; _error = _message = null;
-        try
-        {
-            var (ok, err) = await Api.DecidePartRequestAsync(_detail.Id, approve, _decisionNote.Trim());
-            if (!ok) { _error = PrettyError(err); return; }
-            _message = approve ? "درخواست تأیید شد. برای کسر موجودی، مرحلهٔ تحویل را هم ثبت کنید." : "درخواست رد شد و یادداشت برای سرپرست ثبت شد.";
-            await ReloadRequestsAsync(keepDetail: true);
-        }
         catch (Exception ex) { _error = ex.Message; }
-        finally { _busy = false; }
+        finally { _busy = false; _bulkProgressTotal = 0; }
     }
 
-    private async Task DeliverAsync()
+    private async Task ReloadAsync()
     {
-        if (_detail is null) return;
-        var part = _parts.FirstOrDefault(p => p.Id == _detail.PartId);
-        if (part?.TrackBatch == true && string.IsNullOrWhiteSpace(_batchNumber)) { _error = "شماره بچ برای این کالا الزامی است."; return; }
-        var serials = ParseSerials();
-        if (part?.TrackSerial == true && serials.Count != _detail.Quantity) { _error = $"برای تحویل این کالا، دقیقاً {_detail.Quantity} شماره سریال لازم است."; return; }
-        if (part?.TrackExpiry == true && !_expiryDate.HasValue) { _error = "تاریخ انقضا برای این کالا الزامی است."; return; }
-        _busy = true; _error = _message = null;
-        try
-        {
-            var (ok, err) = await Api.DeliverPartRequestAsync(_detail.Id, new PartRequestDeliveryInput { BatchNumber = _batchNumber, SerialNumbers = serials, ExpiryDate = _expiryDate });
-            if (!ok) { _error = PrettyError(err); return; }
-            _message = "تحویل ثبت شد و موجودی انبار کسر شد.";
-            await ReloadRequestsAsync(keepDetail: true);
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _busy = false; }
-    }
-
-    private async Task CreateShortageAsync()
-    {
-        if (_detail is null) return;
-        _busy = true; _error = _message = null;
-        try
-        {
-            var (ok, err) = await Api.CreateShortageAsync(_detail.Id);
-            if (!ok) { _error = PrettyError(err); return; }
-            _message = "پروندهٔ کسری برای این درخواست ساخته شد.";
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _busy = false; }
-    }
-
-    private async Task ReloadRequestsAsync(bool keepDetail)
-    {
-        var id = _selectedId;
         _requests = await Api.GetPartRequestsAsync();
         _summary = await Api.GetPartRequestSummaryAsync();
-        if (keepDetail && id.HasValue)
-        {
-            _selected = _requests.FirstOrDefault(r => r.Id == id.Value);
-            _detail = await Api.GetPartRequestDetailAsync(id.Value);
-        }
-        else if (_selectedId.HasValue && !_requests.Any(r => r.Id == _selectedId.Value))
-        {
-            _selectedId = null; _selected = null; _detail = null;
-        }
     }
 
     private static string PrettyError(string? error)
     {
         if (string.IsNullOrWhiteSpace(error)) return "خطای نامشخص";
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(error);
-            if (doc.RootElement.TryGetProperty("message", out var message)) return message.GetString() ?? error;
-        }
+        try { using var doc = System.Text.Json.JsonDocument.Parse(error); if (doc.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? error; }
         catch { }
         return error;
     }

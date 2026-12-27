@@ -7,7 +7,7 @@
 <PageTitle>انبار | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>📦 انبار حرفه‌ای</h1><p>صندوق درخواست‌ها به تفکیک خودرو و ایستگاه، و جزئیات کامل هر درخواست — درخواست موجودی را کم نمی‌کند؛ تحویل کم می‌کند و مصرف در فاکتور می‌نشیند.</p></div>
+    <div><h1>📦 انبار حرفه‌ای</h1><p>مدیریت کالا و گزارش‌های انبار. رسیدگی به درخواست‌های قطعه در کارتابل یکپارچه و گروه‌بندی‌شده بر اساس خودرو انجام می‌شود.</p></div>
 </div>
 
 @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
@@ -292,129 +292,16 @@
     <div class="card stat"><div class="icon">⚠️</div><div><div class="num">@_parts.Count(p => p.IsLowStock)</div><div class="lbl">کالای زیر حداقل موجودی</div></div></div>
 </div>
 
-<div class="card" style="margin-bottom:16px">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-        <h3 style="margin:0">📥 صندوق درخواست‌های قطعه</h3>
-        <span class="badge badge-amber">@SelectedVehicleRequests.Count() درخواست برای خودروی انتخاب‌شده</span>
+<section class="card warehouse-request-shortcut">
+    <div>
+        <span class="part-request-eyebrow">کارتابل مستقل انبار</span>
+        <h2>صندوق درخواست قطعه</h2>
+        <p>درخواست‌ها به تفکیک خودرو و در قالب جدول تک‌سطره نمایش داده می‌شوند؛ تأیید، رد، کسری و ساخت حوالهٔ خروج توتال از همان ردیف انجام می‌شود.</p>
+        <div class="warehouse-request-summary"><span><b>@PendingCount</b> در انتظار تصمیم</span><span><b>@ApprovedCount</b> آمادهٔ حواله</span></div>
     </div>
-    <div class="wh-filters">
-        <input class="form-control" style="max-width:280px" @bind="_reqQ" @bind:event="oninput" placeholder="🔎 پلاک / قطعه / کد / شماره پذیرش…" />
-        <select class="form-select" style="max-width:210px" @bind="_stationFilter">
-            <option value="0">همه ایستگاه‌ها</option>
-            @foreach (var s in _stations) { <option value="@s.Id">🔧 @s.Name</option> }
-        </select>
-        <select class="form-select" style="max-width:260px" @bind="_selectedPlate" @bind:after="VehicleChangedAsync" aria-label="انتخاب خودرو برای نمایش درخواست‌ها">
-            @if (_requests.Count == 0) { <option value="">خودروها پس از اعمال فیلتر نمایش داده می‌شوند</option> }
-            @foreach (var vehicle in AvailableRequestVehicles)
-            { <option value="@vehicle.Plate">@vehicle.Plate · @vehicle.Vehicle (@vehicle.Count درخواست)</option> }
-        </select>
-        <select class="form-select" style="max-width:190px" @bind="_statusFilter">
-            <option value="">همه وضعیت‌ها</option>
-            @foreach (var s in Enum.GetValues<PartRequestStatus>()) { <option value="@s">@Labels.PartRequestStatus(s)</option> }
-        </select>
-        <button class="btn-main" @onclick="ApplyFiltersAsync">اعمال فیلتر</button>
-        <button class="btn-ghost" @onclick="ClearFiltersAsync">حذف فیلتر</button>
-    </div>
+    <a class="btn-main" href="/part-requests">بازکردن صندوق درخواست‌ها ←</a>
+</section>
 
-    <div class="grid" style="grid-template-columns:1.25fr .75fr;align-items:start;margin-top:14px">
-        <div>
-            @if (_requests.Count == 0) { <div class="empty">درخواستی با این فیلتر نیست.</div> }
-            @foreach (var group in GroupedRequests)
-            {
-                <div class="req-group">
-                    <div class="req-group-head">
-                        <span class="plate">@group.Key.Plate</span>
-                        <b>@group.Key.Vehicle</b>
-                        <span>🔧 @group.Key.Station</span>
-                        <span style="color:var(--muted)">@group.Key.Reception</span>
-                        <span class="badge badge-amber" style="margin-inline-start:auto">@group.Count(r => r.Status == PartRequestStatus.Pending) در انتظار</span>
-                        <span class="badge badge-slate">@group.Count() درخواست</span>
-                    </div>
-                    @foreach (var r in group)
-                    {
-                        <div class="req-row @(_selected?.Id == r.Id ? "selected" : "")" @onclick="() => SelectRequestAsync(r)">
-                            <div style="flex:1">
-                                <b>@r.PartName</b> <span class="mono" style="color:var(--muted)">@r.PartCode</span>
-                                <span>× @r.Quantity</span>
-                                <span class="badge @Labels.PriorityCss(r.Priority)">@Labels.Priority(r.Priority)</span>
-                                <div style="font-size:12px;color:var(--muted)">@Labels.ToFa(r.RequestedAt) · مصرف @r.ConsumedQuantity · برگشت @r.ReturnedQuantity</div>
-                            </div>
-                            <span class="badge @Labels.PartRequestCss(r.Status)">@Labels.PartRequestStatus(r.Status)</span>
-                            <span>جزئیات ←</span>
-                        </div>
-                    }
-                </div>
-            }
-        </div>
-
-        <div class="card" style="box-shadow:none">
-            <h3>🧾 جزئیات درخواست</h3>
-            @if (SelectedOutsideCurrentFilter)
-            { <div class="empty" style="padding:8px">این درخواست با فیلتر فعلی در فهرست نیست؛ جزئیات تازهٔ آن نمایش داده می‌شود.</div> }
-            @if (_detail is null) { <div class="empty">از فهرست گروه‌بندی‌شده، یک درخواست را انتخاب کنید.</div> }
-            else
-            {
-                var d = _detail;
-                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                    <span class="plate">@d.PlateNumber</span>
-                    <span class="badge @Labels.PartRequestCss(d.Status)">@Labels.PartRequestStatus(d.Status)</span>
-                </div>
-                <table class="table-w" style="margin-top:10px"><tbody>
-                    <tr><td>خودرو</td><td><b>@d.VehicleTitle</b></td></tr>
-                    <tr><td>مشتری</td><td>@d.OwnerName <span class="mono">@d.OwnerMobile</span></td></tr>
-                    <tr><td>پذیرش / وضعیت خودرو</td><td><a href="/receptions/@d.ReceptionId">@d.ReceptionNumber</a> · @Labels.Status(d.ReceptionStatus)</td></tr>
-                    <tr><td>ایستگاه / تکنسین</td><td>🔧 @d.WorkStationName · @(d.TechnicianName ?? "—") · کار: @Labels.WorkOrderStatus(d.WorkOrderStatus)</td></tr>
-                    <tr><td>قطعه</td><td><b>@d.PartName</b> <span class="mono">@d.PartCode</span></td></tr>
-                    <tr><td>تعداد / مصرف / برگشت</td><td>@d.Quantity · @d.ConsumedQuantity · @d.ReturnedQuantity (قابل مصرف/برگشت: @d.AvailableToConsume)</td></tr>
-                    <tr><td>اولویت درخواست</td><td><span class="badge @Labels.PriorityCss(d.Priority)">@Labels.Priority(d.Priority)</span> @d.RequestNote</td></tr>
-                    <tr><td>موجودی فعلی قطعه</td><td><b>@d.CurrentPartStock</b></td></tr>
-                    @if (d.UnitPrice > 0) { <tr><td>قیمت قفل‌شده تحویل</td><td>@Labels.Money(d.UnitPrice)</td></tr> }
-                    @if (!string.IsNullOrWhiteSpace(d.CustomerDescription)) { <tr><td>شرح مشتری</td><td>@d.CustomerDescription</td></tr> }
-                </tbody></table>
-
-                <div class="req-timeline">
-                    <span class="@(true ? "done" : "")">۱ درخواست @Labels.ToFa(d.RequestedAt)</span>
-                    <span class="@(d.DecidedAt is not null ? "done" : "")">۲ تصمیم انبار @(d.DecidedAt is null ? "" : Labels.ToFa(d.DecidedAt.Value))</span>
-                    <span class="@(d.DeliveredAt is not null ? "done" : "")">۳ تحویل @(d.DeliveredAt is null ? "" : Labels.ToFa(d.DeliveredAt.Value))</span>
-                    <span class="@(d.ConsumedQuantity > 0 ? "done" : "")">۴ مصرف @d.ConsumedQuantity از @d.Quantity</span>
-                </div>
-                @if (!string.IsNullOrWhiteSpace(d.WarehouseNote)) { <div class="alert-ok">یادداشت انبار: @d.WarehouseNote</div> }
-
-                @if (d.Status == PartRequestStatus.Pending)
-                {
-                    <input class="form-control" style="margin-bottom:8px" placeholder="یادداشت انبار (علت رد یا توضیح)" @bind="_detailNote" />
-                    <div style="display:flex;gap:8px">
-                        <button class="btn-main" @onclick="() => DecideAsync(true)">✔ تأیید درخواست</button>
-                        <button class="btn-danger-soft" style="padding:10px 16px" @onclick="() => DecideAsync(false)">✖ رد درخواست</button>
-                    </div>
-                }
-                else if (d.Status == PartRequestStatus.Approved)
-                {
-                    var requestPart = _parts.FirstOrDefault(p => p.Id == d.PartId);
-                    if (requestPart?.TrackBatch == true) { <input class="form-control" style="margin:8px 0" @bind="_requestBatchNumber" placeholder="شماره بچ برای تحویل" /> }
-                    if (requestPart?.TrackSerial == true) { <textarea class="form-control" style="margin:8px 0" @bind="_requestSerialNumbersText" placeholder="شماره‌های سریال؛ هر شماره در یک خط (به تعداد درخواست)" rows="3"></textarea> }
-                    if (requestPart?.TrackExpiry == true) { <input class="form-control" style="margin:8px 0" type="date" @bind="_requestExpiryDate" title="تاریخ انقضا" /> }
-                    <button class="btn-main" @onclick="DeliverAsync">🚚 تحویل به ایستگاه (کسر از موجودی)</button>
-                }
-                @if (d.Status is PartRequestStatus.Pending or PartRequestStatus.Approved)
-                {
-                    <div style="margin-top:12px;border-top:1px dashed var(--line);padding-top:12px">
-                        <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">اگر این کالا موجود نیست یا کافی نیست، پرونده کسری بسازید تا فرایند خرید و تصمیم مشتری شروع شود:</div>
-                        <a class="btn-ghost" href="/shortages">🧾 رفتن به پرونده‌های کسری</a>
-                        <button class="btn-main" style="margin-inline-start:8px" @onclick="CreateShortageAsync">🧾 ثبت کسری و شروع خرید</button>
-                    </div>
-                }
-
-                @if (d.Services.Count > 0)
-                {
-                    <h3 style="margin-top:18px">🛠️ خدمات همین کار (@d.Services.Count)</h3>
-                    @foreach (var s in d.Services)
-                    { <div class="marker-row"><div style="flex:1"><b>@s.ServiceTitle</b><div style="font-size:12px;color:var(--muted)">@Labels.Money(s.LaborCost) · @s.DurationMinutes دقیقه</div></div></div> }
-                }
-            }
-        </div>
-    </div>
-</div>
 
 
 

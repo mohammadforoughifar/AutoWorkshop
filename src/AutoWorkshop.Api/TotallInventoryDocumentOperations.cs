@@ -1,4 +1,6 @@
 using System.Data;
+using System.Globalization;
+using AutoWorkshop.Domain;
 using AutoWorkshop.Domain.TotallInventory;
 using AutoWorkshop.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -60,27 +62,7 @@ public sealed class TotallInventoryDocumentOperations(WorkshopDbContext db)
         {
             var doc = await db.TotallInvDocs.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id)
                 ?? throw new InvalidOperationException("سند یافت نشد.");
-            if (doc.Status == InvDocStatus.Confirmed) throw new InvalidOperationException("این سند قبلاً قطعی شده است.");
-            if (doc.Status == InvDocStatus.Cancelled) throw new InvalidOperationException("سند ابطال‌شده قابل قطعی‌سازی نیست.");
-            if (doc.Lines.Count == 0) throw new InvalidOperationException("سند بدون سطر کالا قابل قطعی‌سازی نیست.");
-            var type = await db.TotallInvDocTypes.FirstOrDefaultAsync(x => x.Id == doc.DocTypeId)
-                ?? throw new InvalidOperationException("نوع سند پیدا نشد.");
-            if (!type.IsActive) throw new InvalidOperationException("نوع سند غیرفعال است.");
-            if (type.IsTransfer && (doc.CounterWarehouseId is not > 0 || doc.CounterWarehouseId == doc.WarehouseId))
-                throw new InvalidOperationException("انبار مقصد انتقال معتبر نیست.");
-            if (type.RequiresParty && doc.PartyId is not > 0) throw new InvalidOperationException("طرف حساب برای این نوع سند الزامی است.");
-            if (doc.PartyId is > 0 && !await db.TotallParties.AnyAsync(p => p.Id == doc.PartyId && p.IsActive))
-                throw new InvalidOperationException("طرف حساب سند فعال نیست یا پیدا نشد.");
-            if (doc.Lines.Any(l => l.Quantity <= 0)) throw new InvalidOperationException("مقدار هر سطر باید بیشتر از صفر باشد.");
-            if (type.RequiresPrice && doc.Lines.Any(l => l.UnitPrice <= 0)) throw new InvalidOperationException("مبلغ واحد برای همهٔ سطرها الزامی است.");
-
-            await ValidateTrackingAsync(doc, type);
-            await ValidateAvailableStockAsync(doc, type);
-            doc.Status = InvDocStatus.Confirmed;
-            doc.ConfirmedBy = Trim(user, 80);
-            doc.ConfirmedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync();
-            await RebuildManyAsync(await CollectAffectedAsync(doc));
+            await ConfirmWithinTransactionAsync(doc, user);
             await tx.CommitAsync();
             return doc;
         }
@@ -90,6 +72,170 @@ public sealed class TotallInventoryDocumentOperations(WorkshopDbContext db)
             db.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    /// <summary>Creates and confirms a Totall issue voucher atomically with the workshop request status.</summary>
+    public async Task<InvDoc> DeliverPartRequestAsync(int requestId, PartRequestDeliveryInput input, string? user)
+    {
+        input.SerialNumbers ??= new();
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try
+        {
+            var request = await db.PartRequests.Include(r => r.Part)
+                .Include(r => r.WorkOrder!).ThenInclude(w => w.Reception!).ThenInclude(r => r.Vehicle)
+                .FirstOrDefaultAsync(r => r.Id == requestId)
+                ?? throw new InvalidOperationException("درخواست قطعه پیدا نشد.");
+            if (request.Status == PartRequestStatus.Delivered)
+            {
+                var priorLine = await db.TotallInvDocLines.Include(l => l.Doc)
+                    .Where(l => l.PartRequestId == requestId).OrderBy(l => l.Id).FirstOrDefaultAsync();
+                if (priorLine?.Doc is not null) { await tx.CommitAsync(); return priorLine.Doc; }
+            }
+            if (request.Status != PartRequestStatus.Approved)
+                throw new InvalidOperationException("فقط درخواست تأییدشده قابل تحویل است.");
+
+            var prior = await db.TotallInvDocLines.Include(l => l.Doc)
+                .Where(l => l.PartRequestId == requestId).OrderBy(l => l.Id).FirstOrDefaultAsync();
+            if (prior is not null)
+                throw new InvalidOperationException($"برای این درخواست قبلاً حوالهٔ {prior.Doc?.Number ?? "پیش‌نویس"} ساخته شده است؛ از ثبت دوباره جلوگیری شد.");
+
+            var part = request.Part ?? throw new InvalidOperationException("کالای درخواست پیدا نشد.");
+            static string? Key(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToUpperInvariant();
+            var partCode = Key(part.Code);
+            var partBarcode = Key(part.Barcode);
+            var products = await db.TotallProducts.AsNoTracking().Where(p => p.IsActive && !p.IsService).ToListAsync();
+            var mapped = products.Where(p => (partCode is not null && Key(p.Code) == partCode)
+                || (partBarcode is not null && Key(p.Barcode) == partBarcode)).DistinctBy(p => p.Id).ToList();
+            if (mapped.Count == 0)
+                throw new InvalidOperationException($"کالای «{part.Name}» هنوز به کالای متناظر در کاتالوگ توتال وصل نشده است؛ کد/بارکد را تطبیق دهید.");
+            if (mapped.Count > 1)
+                throw new InvalidOperationException($"تطبیق کالای «{part.Name}» در توتال مبهم است؛ چند کالای هم‌کد/هم‌بارکد پیدا شد.");
+            var product = mapped[0];
+
+            var productKeys = new[] { Key(product.Code), Key(product.Barcode) }.Where(k => k is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var otherParts = await db.Parts.AsNoTracking().Where(p => p.Id != part.Id).ToListAsync();
+            if (otherParts.Any(p => new[] { Key(p.Code), Key(p.Barcode) }.Any(k => k is not null && productKeys.Contains(k))))
+                throw new InvalidOperationException($"کالای توتال «{product.Name}» با بیش از یک کالای تعمیرگاه هم‌کد/هم‌بارکد است؛ اتصال باید یکتا شود.");
+            if (!string.Equals(Key(part.Unit), Key(product.Unit), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"واحد کالای تعمیرگاه ({part.Unit}) با واحد توتال ({product.Unit}) برابر نیست؛ قبل از حواله، واحدها را یکسان کنید.");
+            if (part.TrackBatch != product.TrackBatch || part.TrackSerial != product.TrackSerial || part.TrackExpiry != product.TrackExpiry)
+                throw new InvalidOperationException("تنظیمات رهگیری بچ/سریال/انقضا در کاتالوگ تعمیرگاه و توتال یکسان نیست.");
+
+            var serials = input.SerialNumbers.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList();
+            if (serials.Count != serials.Distinct(StringComparer.OrdinalIgnoreCase).Count())
+                throw new InvalidOperationException("شماره سریال تکراری است.");
+            if (product.TrackSerial && serials.Count != request.Quantity)
+                throw new InvalidOperationException($"برای این کالا دقیقاً {request.Quantity} شماره سریال لازم است.");
+            if (!product.TrackSerial && serials.Count > 0)
+                throw new InvalidOperationException("این کالا سریال‌دار نیست.");
+            if (product.TrackBatch && string.IsNullOrWhiteSpace(input.BatchNumber))
+                throw new InvalidOperationException("شماره بچ برای این کالا الزامی است.");
+            if (product.TrackExpiry && !input.ExpiryDate.HasValue)
+                throw new InvalidOperationException("تاریخ انقضا برای این کالا الزامی است.");
+
+            var issueTypes = await db.TotallInvDocTypes.Where(t => t.IsActive && !t.IsTransfer && !t.RequiresParty && t.Nature == StockNature.Decrease)
+                .ToListAsync();
+            var issueType = issueTypes.FirstOrDefault(t => string.Equals(t.Code, "ISSUE", StringComparison.OrdinalIgnoreCase) && !t.RequiresParty)
+                ?? issueTypes.FirstOrDefault(t => t.Name.Contains("حواله", StringComparison.OrdinalIgnoreCase)
+                    && t.Name.Contains("خروج", StringComparison.OrdinalIgnoreCase));
+            if (issueType is null)
+                throw new InvalidOperationException("نوع سند فعال «حواله خروج» بدون طرف‌حساب در توتال تعریف نشده است.");
+            var warehouses = await db.TotallWarehouses.Where(w => w.IsActive).ToListAsync();
+            var warehouse = input.TotallWarehouseId is > 0
+                ? warehouses.FirstOrDefault(w => w.Id == input.TotallWarehouseId.Value)
+                : warehouses.SingleOrDefault(w => w.IsDefault);
+            if (warehouse is null)
+                throw new InvalidOperationException("انبار توتال را انتخاب کنید یا یک انبار پیش‌فرض فعال تعیین کنید.");
+
+            var refNumber = $"PART-REQUEST-{request.Id}";
+            var existingDoc = await db.TotallInvDocs.FirstOrDefaultAsync(d => d.RefNumber == refNumber);
+            if (existingDoc is not null)
+                throw new InvalidOperationException($"سند مرجع {refNumber} از قبل وجود دارد؛ برای جلوگیری از کسر دوباره موجودی رسیدگی دستی لازم است.");
+            var doc = new InvDoc
+            {
+                DocTypeId = issueType.Id,
+                WarehouseId = warehouse.Id,
+                Date = DateTime.UtcNow,
+                RefNumber = refNumber,
+                Description = $"حواله درخواست قطعه #{request.Id} · {request.WorkOrder?.Reception?.Vehicle?.PlateNumber} · پذیرش {request.WorkOrder?.Reception?.ReceptionNumber}",
+                CreatedBy = Trim(user, 80),
+                Number = await NextTotallNumberAsync(db, issueType)
+            };
+            if (product.TrackSerial)
+            {
+                foreach (var serial in serials)
+                    doc.Lines.Add(new InvDocLine
+                    {
+                        RowNo = doc.Lines.Count + 1, ProductId = product.Id, PartRequestId = request.Id,
+                        Quantity = 1, UnitPrice = product.PurchasePrice, BatchNo = input.BatchNumber?.Trim(),
+                        SerialNo = serial, ExpiryDate = input.ExpiryDate, Description = $"درخواست قطعه #{request.Id}"
+                    });
+            }
+            else
+            {
+                doc.Lines.Add(new InvDocLine
+                {
+                    RowNo = 1, ProductId = product.Id, PartRequestId = request.Id,
+                    Quantity = request.Quantity, UnitPrice = product.PurchasePrice, BatchNo = input.BatchNumber?.Trim(),
+                    ExpiryDate = input.ExpiryDate, Description = $"درخواست قطعه #{request.Id}"
+                });
+            }
+            doc.TotalQuantity = request.Quantity;
+            doc.TotalValue = request.Quantity * product.PurchasePrice;
+            db.TotallInvDocs.Add(doc);
+            await db.SaveChangesAsync();
+
+            await ConfirmWithinTransactionAsync(doc, user);
+            request.UnitPrice = part.SalePrice;
+            request.Status = PartRequestStatus.Delivered;
+            request.DeliveredAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return doc;
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private async Task ConfirmWithinTransactionAsync(InvDoc doc, string? user)
+    {
+        if (doc.Status == InvDocStatus.Confirmed) throw new InvalidOperationException("این سند قبلاً قطعی شده است.");
+        if (doc.Status == InvDocStatus.Cancelled) throw new InvalidOperationException("سند ابطال‌شده قابل قطعی‌سازی نیست.");
+        if (doc.Lines.Count == 0) throw new InvalidOperationException("سند بدون سطر کالا قابل قطعی‌سازی نیست.");
+        var type = await db.TotallInvDocTypes.FirstOrDefaultAsync(x => x.Id == doc.DocTypeId)
+            ?? throw new InvalidOperationException("نوع سند پیدا نشد.");
+        if (!type.IsActive) throw new InvalidOperationException("نوع سند غیرفعال است.");
+        if (type.IsTransfer && (doc.CounterWarehouseId is not > 0 || doc.CounterWarehouseId == doc.WarehouseId))
+            throw new InvalidOperationException("انبار مقصد انتقال معتبر نیست.");
+        if (type.RequiresParty && doc.PartyId is not > 0) throw new InvalidOperationException("طرف حساب برای این نوع سند الزامی است.");
+        if (doc.PartyId is > 0 && !await db.TotallParties.AnyAsync(p => p.Id == doc.PartyId && p.IsActive))
+            throw new InvalidOperationException("طرف حساب سند فعال نیست یا پیدا نشد.");
+        if (doc.Lines.Any(l => l.Quantity <= 0)) throw new InvalidOperationException("مقدار هر سطر باید بیشتر از صفر باشد.");
+        if (type.RequiresPrice && doc.Lines.Any(l => l.UnitPrice <= 0)) throw new InvalidOperationException("مبلغ واحد برای همهٔ سطرها الزامی است.");
+
+        await ValidateTrackingAsync(doc, type);
+        await ValidateAvailableStockAsync(doc, type);
+        doc.Status = InvDocStatus.Confirmed;
+        doc.ConfirmedBy = Trim(user, 80);
+        doc.ConfirmedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await RebuildManyAsync(await CollectAffectedAsync(doc));
+    }
+
+    private static async Task<string> NextTotallNumberAsync(WorkshopDbContext db, InvDocType type)
+    {
+        var prefix = string.IsNullOrWhiteSpace(type.NumberPrefix) ? type.Code : type.NumberPrefix!;
+        var year = new PersianCalendar().GetYear(DateTime.Today) % 100;
+        var head = $"{prefix}-{year:00}-";
+        var values = await db.TotallInvDocs.Where(d => d.Number.StartsWith(head)).Select(d => d.Number).ToListAsync();
+        var max = 0;
+        foreach (var value in values)
+            if (value.Length > head.Length && int.TryParse(value[head.Length..], out var n) && n > max) max = n;
+        return $"{head}{max + 1:0000}";
     }
 
     public async Task<InvDoc> UnconfirmAsync(int id)
