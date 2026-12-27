@@ -1244,19 +1244,18 @@ input[type=range] { width: 100%; accent-color: var(--teal); }
 .plate-live { border: 1.5px dashed #d9e2ec; border-radius: 13px; background: #fcfdff; padding: 8px 12px 13px; text-align: center; margin-bottom: 14px; }
 .plate-live-cap { font-size: 11px; color: #98a7b9; margin-bottom: 7px; }
 
-/* پلاک با نسبت‌های پلاک واقعی ایران: پرچم بالا و I.R. IRAN پایینِ نوار آبی،
-   ارقام درشت با فاصله، و بلوک «ایران» باریک با ایران بالا و کد پایین. */
-.ir-plate { display: inline-flex; align-items: stretch; direction: ltr; width: 296px; height: 62px; max-width: 100%; background: #fff; border: 3px solid #16232f; border-radius: 11px; overflow: hidden; box-shadow: 0 4px 14px rgba(15,23,42,.12); }
-.ir-plate-flag { width: 37px; flex: 0 0 37px; background: #1a3fa0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 5px 2px 4px; }
-.ir-flag { position: relative; width: 27px; height: 17px; border-radius: 1.5px; background: linear-gradient(#1fa242 0 33.4%, #fff 33.4% 66.6%, #db0d0d 66.6% 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); }
-.ir-flag::after { content: ""; position: absolute; inset: 0; margin: auto; width: 4px; height: 6px; background: #db0d0d; border-radius: 46% 46% 42% 42%; }
-.ir-plate-country { width: 100%; color: #fff; font-size: 8.5px; font-weight: 700; line-height: 1.1; text-align: left; padding-left: 2px; }
-.ir-plate-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 18px; }
-.ir-plate-digit { font-size: 37px; font-weight: 800; color: #101c28; line-height: 1; letter-spacing: 4px; }
-.ir-plate-letter { font-size: 37px; font-weight: 800; color: #101c28; line-height: 1; }
-.ir-plate-prov { width: 55px; flex: 0 0 55px; border-left: 3px solid #16232f; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 5px 3px 4px; }
-.ir-plate-prov-word { font-size: 11px; font-weight: 800; color: #101c28; line-height: 1; }
-.ir-plate-prov-code { font-size: 24px; font-weight: 800; color: #101c28; line-height: 1; letter-spacing: 4px; padding-left: 4px; }
+/* پلاک با نسبت‌ها و چیدمان پلاک واقعی ایران: پرچم سه‌رنگ در بالای نوار آبی و
+   I.R. IRAN پایین آن، ارقام درشت و باریک، حرف در میانه و بلوک «ایران» باریک با کد درشت. */
+.ir-plate { display: inline-flex; align-items: stretch; direction: ltr; width: 310px; height: 62px; max-width: 100%; background: #fff; border: 3px solid #16232f; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 14px rgba(15,23,42,.12); }
+.ir-plate-flag { width: 33px; flex: 0 0 33px; background: #1a3fa0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 4px 2px 4px; }
+.ir-flag { display: block; width: 24px; height: 21px; }
+.ir-plate-country { width: 100%; color: #fff; font-size: 8.5px; font-weight: 700; line-height: 1.05; text-align: left; padding-left: 1px; }
+.ir-plate-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 13px; }
+.ir-plate-digit { display: inline-block; transform: scaleX(.9); font-size: 46px; font-weight: 900; color: #0b1420; line-height: 1; letter-spacing: 2px; -webkit-text-stroke: .6px currentColor; }
+.ir-plate-letter { display: inline-block; font-size: 42px; font-weight: 900; color: #0b1420; line-height: 1; -webkit-text-stroke: .6px currentColor; }
+.ir-plate-prov { width: 52px; flex: 0 0 52px; border-left: 3px solid #16232f; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 5px 2px 4px; }
+.ir-plate-prov-word { font-size: 11.5px; font-weight: 900; color: #0b1420; line-height: 1; -webkit-text-stroke: .3px currentColor; }
+.ir-plate-prov-code { font-size: 27px; font-weight: 900; color: #0b1420; line-height: 1; letter-spacing: 3px; padding-left: 3px; -webkit-text-stroke: .4px currentColor; }
 .ir-plate .is-empty { color: #cbd5e1; }
 
 .plate-input { position: relative; display: flex; align-items: center; gap: 5px; direction: ltr; border: 1.5px solid #bce3d8; background: #fff; border-radius: 12px; padding: 5px 6px; transition: border-color .15s, box-shadow .15s; }
