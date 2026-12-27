@@ -172,11 +172,11 @@
         {
             case "ArrowDown":
                 if (!_letterOpen) await OpenPickerAsync();
-                else MoveHighlight(1);
+                else { MoveHighlight(1); await ScrollHighlightAsync(); }
                 break;
             case "ArrowUp":
                 if (!_letterOpen) await OpenPickerAsync();
-                else MoveHighlight(-1);
+                else { MoveHighlight(-1); await ScrollHighlightAsync(); }
                 break;
             case "Enter":
             case " ":
@@ -279,6 +279,14 @@
         _letterOpen = true;
         StateHasChanged();
         await JS.InvokeVoidAsync("autoworkshopPlate.focusAndSelect", _letterEl);
+        await ScrollHighlightAsync();
+    }
+
+    /// <summary>گزینهٔ فعال لیست حروف را در دید نگه می‌دارد (لیست تک‌ستونی و اسکرول‌دار است).</summary>
+    private async Task ScrollHighlightAsync()
+    {
+        if (!_letterOpen) return;
+        await JS.InvokeVoidAsync("autoworkshopPlate.scrollOption", _hi);
     }
 
     private async Task TogglePickerAsync()

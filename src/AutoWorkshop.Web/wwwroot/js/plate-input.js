@@ -28,5 +28,17 @@ window.autoworkshopPlate = (() => {
     }
   }, true);
 
-  return { focusAndSelect, syncValue };
+  // گزینهٔ فعال لیست حروف را داخل همان لیست اسکرول می‌کند (بدون اسکرول صفحه)
+  function scrollOption(index) {
+    const pop = document.querySelector('.pi-letter-pop');
+    if (!pop) return;
+    const item = pop.children[index];
+    if (!item) return;
+    const top = item.offsetTop;
+    const bottom = top + item.offsetHeight;
+    if (top < pop.scrollTop) pop.scrollTop = top - 4;
+    else if (bottom > pop.scrollTop + pop.clientHeight) pop.scrollTop = bottom - pop.clientHeight + 4;
+  }
+
+  return { focusAndSelect, syncValue, scrollOption };
 })();
