@@ -43,11 +43,11 @@
         <label>شرح<textarea class="form-control" rows="2" maxlength="2000" @bind="_form.Description"></textarea></label>
         @if (_form.ValueType == AttributeValueType.List)
         {
-            <div style="margin-top:14px"><div style="display:flex;justify-content:space-between"><b>گزینه‌های مجاز *</b><button class="btn-ghost" data-shortcut="add" @onclick="AddOption">＋ گزینه <kbd>F2</kbd></button></div>
+            <div style="margin-top:14px"><div style="display:flex;justify-content:space-between"><b>گزینه‌های مجاز *</b><button class="btn-ghost" data-shortcut="add" @onclick="AddOption">＋ گزینه <span class="btn-key">(F2)</span></button></div>
             @foreach (var o in _form.Options) { <div @key="o" style="display:flex;gap:8px;margin-top:7px"><input class="form-control" maxlength="150" @bind="o.Title" placeholder="عنوان گزینه" /><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _form.Options.Remove(o))" /></div> }
             </div>
         }
-        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره ویژگی") <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button></div>
+        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره ویژگی") <span class="btn-key">(F1)</span></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button></div>
 </TotallModal>
 </TotallInventoryShell>
 

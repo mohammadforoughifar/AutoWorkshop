@@ -30,7 +30,7 @@
         </div>
         <label style="display:block;margin-top:10px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
         <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsDefault" /> انبار پیش‌فرض</label><label><input type="checkbox" @bind="_form.AllowNegative" /> اجازهٔ موجودی منفی</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
-        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">ذخیرهٔ انبار <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button></div>
+        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">ذخیرهٔ انبار <span class="btn-key">(F1)</span></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button></div>
 </TotallModal>
 </TotallInventoryShell>
 

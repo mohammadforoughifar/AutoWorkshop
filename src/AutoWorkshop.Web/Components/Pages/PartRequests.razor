@@ -86,14 +86,14 @@
                                 <td><div class="part-request-row-actions">
                                     @if (request.Status == PartRequestStatus.Pending)
                                     {
-                                        <button type="button" class="row-action row-approve" disabled="@_busy" @onclick="() => ApproveAsync(request)">تأیید</button>
-                                        <button type="button" class="row-action row-reject" disabled="@_busy" @onclick="() => OpenReject(request)">رد</button>
-                                        <button type="button" class="row-action row-shortage" disabled="@_busy" @onclick="() => CreateShortageAsync(request)">کسری</button>
+                                        <RowActionButton IconName="check" Label="تأیید" Tone="success" Disabled="@_busy" OnClick="@(() => ApproveAsync(request))" />
+                                        <RowActionButton IconName="x" Label="رد درخواست" Tone="danger" Disabled="@_busy" OnClick="@(() => OpenReject(request))" />
+                                        <RowActionButton IconName="warning" Label="ثبت کسری" Tone="warn" Disabled="@_busy" OnClick="@(() => CreateShortageAsync(request))" />
                                     }
                                     else if (request.Status == PartRequestStatus.Approved)
                                     {
-                                        <button type="button" class="row-action row-deliver" disabled="@_busy" @onclick="() => OpenDelivery(request)">ثبت حوالهٔ خروج</button>
-                                        <button type="button" class="row-action row-shortage" disabled="@_busy" @onclick="() => CreateShortageAsync(request)">کسری</button>
+                                        <RowActionButton IconName="truck" Label="ثبت حوالهٔ خروج" Disabled="@_busy" OnClick="@(() => OpenDelivery(request))" />
+                                        <RowActionButton IconName="warning" Label="ثبت کسری" Tone="warn" Disabled="@_busy" OnClick="@(() => CreateShortageAsync(request))" />
                                     }
                                     else if (request.Status == PartRequestStatus.Delivered && request.TotallIssueDocumentId is int)
                                     {

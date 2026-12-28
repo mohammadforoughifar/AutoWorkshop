@@ -24,9 +24,9 @@
                 <td>@(u.LastLoginAt is null ? "—" : Labels.ToFa(u.LastLoginAt.Value))</td>
                 <td>@if (u.IsActive) { <span class="badge badge-green">فعال</span> } else { <span class="badge badge-red">غیرفعال</span> }</td>
                 <td><div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <button class="btn-ghost" style="padding:6px 12px" @onclick="() => ToggleActiveAsync(u)">@(u.IsActive ? "غیرفعال‌کردن" : "فعال‌کردن")</button>
+                    <RowActionButton IconName="@(u.IsActive ? "ban" : "check")" Label="@(u.IsActive ? "غیرفعال‌کردن" : "فعال‌کردن")" Tone="@(u.IsActive ? "danger" : "success")" OnClick="@(() => ToggleActiveAsync(u))" />
                     <input class="form-control" type="password" style="max-width:150px;padding:6px 10px" placeholder="رمز جدید" @bind="_newPasswords[u.Id]" />
-                    <button class="btn-ghost" style="padding:6px 12px" @onclick="() => ResetAsync(u)">تغییر رمز</button>
+                    <RowActionButton IconName="key" Label="تغییر رمز" OnClick="@(() => ResetAsync(u))" />
                 </div></td>
             </tr>
         }</tbody></table>

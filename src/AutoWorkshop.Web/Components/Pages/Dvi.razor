@@ -69,7 +69,7 @@ else
                         @if (saved is not null && saved.Photos.Count > 0) { <div style="font-size:11px;color:var(--muted);margin-top:5px"><Icon Name="camera" /> @saved.Photos.Count عکس</div> }
                         @if (saved?.EstimateLineId is not null) { <span class="badge badge-green" style="margin-top:5px">در برآورد #@saved.EstimateLineId</span> }
                     </td>
-                    <td><button type="button" class="btn-ghost" style="padding:6px 9px" @onclick="() => SelectItem(item.Id > 0 ? item.Id : 0)">انتخاب</button>
+                    <td><RowActionButton IconName="pointer" Label="انتخاب" OnClick="@(() => SelectItem(item.Id > 0 ? item.Id : 0))" />
                         @if (item.Id == 0) { <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _items.Remove(item))" /> }</td>
                 </tr>
             }
@@ -149,7 +149,7 @@ else
                 <tr><td><b>@service.Title</b><div style="font-size:12px;color:var(--muted)">@service.Category · بند #@service.InspectionItemId</div></td>
                     <td><span class="badge @ServiceStatusCss(service.Status)">@ServiceStatusLabel(service.Status)</span><div style="font-size:12px;margin-top:4px">@service.Reason</div></td>
                     <td>@Labels.Qty(service.Quantity) × @Labels.Money(service.UnitPrice)</td>
-                    <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId <Icon Name="arrow-left" /> </a> } else if (service.Status == DviServiceStatus.Deferred) { <button class="btn-ghost" style="padding:5px 9px" @onclick="() => CreateServiceJobAsync(service.Id)">ساخت کار موکول‌شده</button> } else { <span>—</span> }</td></tr>
+                    <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId <Icon Name="arrow-left" /> </a> } else if (service.Status == DviServiceStatus.Deferred) { <RowActionButton IconName="plus" Label="ساخت کار موکول‌شده" OnClick="@(() => CreateServiceJobAsync(service.Id))" /> } else { <span>—</span> }</td></tr>
             }
             </tbody></table>
         }

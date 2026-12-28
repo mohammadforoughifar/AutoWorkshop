@@ -134,7 +134,7 @@
                 <td>@service.ReceptionNumber<br /><span class="plate">@service.PlateNumber</span></td>
                 <td><span class="badge @(service.Status == DviServiceStatus.Deferred ? "badge-amber" : "badge-red")">@(service.Status == DviServiceStatus.Deferred ? "موکول‌شده" : "ردشده")</span><div style="font-size:12px;margin-top:4px">@service.Reason</div></td>
                 <td>@Labels.Qty(service.Quantity) × @Labels.Money(service.UnitPrice)</td>
-                <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId</a> } else if (service.Status == DviServiceStatus.Deferred) { <button class="btn-ghost" style="padding:5px 9px" @onclick="() => CreateDviServiceJobAsync(service.Id)">ساخت کار موکول‌شده</button> } else { <span>—</span> }</td></tr>
+                <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId</a> } else if (service.Status == DviServiceStatus.Deferred) { <RowActionButton IconName="plus" Label="ساخت کار موکول‌شده" OnClick="@(() => CreateDviServiceJobAsync(service.Id))" /> } else { <span>—</span> }</td></tr>
         }
         </tbody></table>
     }

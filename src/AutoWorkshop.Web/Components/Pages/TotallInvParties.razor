@@ -21,7 +21,7 @@
  <label>شناسهٔ مالیاتی<input class="form-control" maxlength="50" @bind="_form.TaxId" /></label><label>کد پستی<input class="form-control" maxlength="20" @bind="_form.PostalCode" /></label>
  </div><label style="display:block;margin-top:8px">نشانی<input class="form-control" maxlength="300" @bind="_form.Address" /></label><label style="display:block;margin-top:8px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
  <label style="display:block;margin-top:8px"><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
- <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-main" data-shortcut="save" @onclick="SaveAsync">ذخیره <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">تازه</button></div>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-main" data-shortcut="save" @onclick="SaveAsync">ذخیره <span class="btn-key">(F1)</span></button><button class="btn-ghost" data-guard-reset @onclick="New">تازه</button></div>
 </TotallModal>
 </TotallInventoryShell>
 

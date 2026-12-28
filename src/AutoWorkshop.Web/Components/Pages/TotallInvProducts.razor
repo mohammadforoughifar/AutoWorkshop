@@ -158,7 +158,7 @@
         <div class="product-wizard-footer">
             <div class="product-wizard-back">
                 @if (_tab > 0) { <button type="button" class="btn-ghost" @onclick="PreviousStep"><Icon Name="arrow-left" /> مرحله قبل</button> }
-                else { <span class="product-wizard-save-note">اطلاعات به‌صورت یکپارچه ذخیره می‌شود · <kbd>F1</kbd> ذخیره</span> }
+                else { <span class="product-wizard-save-note">اطلاعات به‌صورت یکپارچه ذخیره می‌شود · <span class="btn-key">(F1)</span> ذخیره</span> }
             </div>
             <div class="product-wizard-actions">
                 <button type="button" class="btn-ghost" data-guard-reset @onclick="New">فرم تازه</button>
@@ -169,7 +169,7 @@
                 }
                 else
                 {
-                    <button type="button" class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره نهایی کالا") <kbd>F1</kbd></button>
+                    <button type="button" class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره نهایی کالا") <span class="btn-key">(F1)</span></button>
                 }
             </div>
         </div>

@@ -10,7 +10,7 @@
                     <h2 id="@_titleId">@Title</h2>
                     @if (!string.IsNullOrWhiteSpace(Subtitle)) { <p>@Subtitle</p> }
                 </div>
-                <button type="button" class="totall-standard-modal-close" aria-label="بستن پنجره" @onclick="CloseAsync">×</button>
+                <button type="button" class="totall-standard-modal-close" title="بستن پنجره (Esc)" aria-label="بستن پنجره (Esc)" @onclick="CloseAsync">×</button>
             </header>
             <div class="totall-standard-modal-body" data-validate data-form-guard="@_guardId">@ChildContent</div>
         </section>

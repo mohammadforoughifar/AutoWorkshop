@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>پیش‌نمایش فرم سند انبار — توتال</title>
-<link rel="stylesheet" href="app.css?v=35" />
+<link rel="stylesheet" href="app.css?v=38" />
 <style>
     /* فقط برای این صفحهٔ پیش‌نمایش (در اپ واقعی وجود ندارد) */
     body { margin: 0; background: var(--bg); }
@@ -83,7 +83,7 @@
                         </div>
                         <div class="idoc-section-tools">
                             <label class="idoc-check"><input type="checkbox" /><span>نمایش همهٔ کالاها</span></label>
-                            <button type="button" class="btn-ghost idoc-add">＋ افزودن ردیف <kbd>F2</kbd></button>
+                            <button type="button" class="btn-ghost idoc-add">＋ افزودن ردیف <span class="btn-key">(F2)</span></button>
                         </div>
                     </header>
 
@@ -274,14 +274,6 @@
                     <p>این سند پیش‌نویس است؛ تا «ثبت نهایی» در گردش موجودی اثری ندارد.</p>
                     <span class="idoc-stamp">پس از اولین ذخیره، زمان ثبت نمایش داده می‌شود.</span>
                 </div>
-                <div class="idoc-aside-block idoc-keys">
-                    <span class="idoc-aside-title">کلیدهای میانبر</span>
-                    <ul>
-                        <li><kbd>F1</kbd><span>ثبت نهایی</span></li>
-                        <li><kbd>F2</kbd><span>افزودن ردیف</span></li>
-                        <li><kbd>Enter</kbd><span>فیلد بعدی</span></li>
-                    </ul>
-                </div>
             </aside>
         </div>
 
@@ -293,7 +285,7 @@
             <div class="idoc-dock-actions">
                 <button type="button" class="btn-ghost">سند تازه</button>
                 <button type="button" class="btn-ghost">ذخیرهٔ پیش‌نویس</button>
-                <button type="button" class="btn-main">ثبت نهایی <kbd>F1</kbd></button>
+                <button type="button" class="btn-main">ثبت نهایی <span class="btn-key">(F1)</span></button>
             </div>
         </footer>
     </div>
