@@ -41,6 +41,7 @@
    <label>ترتیب نمایش<input class="form-control" type="number" min="0" data-label="ترتیب نمایش" @bind="_form.SortOrder" /></label>
   </div>
   <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsTransfer" /> انتقال بین انبار</label><label><input type="checkbox" @bind="_form.RequiresParty" /> طرف حساب الزامی</label><label><input type="checkbox" @bind="_form.RequiresPrice" /> مبلغ واحد الزامی</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
+  <small class="field-hint">«طرف حساب الزامی» فقط ذخیرهٔ سند را سخت‌گیر می‌کند؛ فیلد طرف‌حساب در فرم سند همیشه نمایش داده می‌شود (برای رسید: تأمین‌کننده، برای حواله: مشتری). اگر لازم نیست، می‌توانید خاموشش کنید.</small>
   <label>توضیحات<textarea class="form-control" rows="2" @bind="_form.Description"></textarea></label>
   <div style="display:flex;gap:8px;margin-top:14px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">ذخیره <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن</button></div>
 </TotallModal>
@@ -148,7 +149,7 @@
  protected override async Task OnInitializedAsync() => await LoadAsync();
  private async Task LoadAsync() { try { _items = await Api.GetTotallDocTypesAsync(); _error = null; } catch (Exception ex) { _error = ex.Message; } }
  private void CloseModal(){ _modalOpen=false; _paletteOpen=false; _iconOpen=false; }
- private void New() { _form = new(){Color="#19785F"}; _error = _message = null; _paletteOpen = false; _iconOpen = false; _pendingIcon = null; _modalOpen = true; }
+ private void New() { _form = new(){Color="#19785F", RequiresParty=true}; _error = _message = null; _paletteOpen = false; _iconOpen = false; _pendingIcon = null; _modalOpen = true; }
  private void Edit(Totall.InvDocTypeDto x) { _modalOpen = true; _error=_message=null; _form = new() { Id=x.Id, Code=x.Code, Name=x.Name, Nature=x.Nature, IsTransfer=x.IsTransfer, RequiresParty=x.RequiresParty, RequiresPrice=x.RequiresPrice, NumberPrefix=x.NumberPrefix, Color=x.Color, Icon=x.Icon, IsActive=x.IsActive, SortOrder=x.SortOrder, Description=x.Description }; }
  private async Task SaveAsync() { _saving=true; _error=_message=null; try { var (ok,err,saved)=await Api.SaveTotallDocTypeAsync(_form); if(!ok){_error=err;return;} _form.Id=saved?.Id??_form.Id; _message="نوع سند ذخیره شد."; _modalOpen=false; await LoadAsync(); } catch(Exception ex){_error=ex.Message;} finally{_saving=false;} }
  private async Task DeleteAsync(Totall.InvDocTypeDto x) { if(!await JS.InvokeAsync<bool>("confirm",$"نوع سند «{x.Name}» حذف شود؟")) return; var (ok,err)=await Api.DeleteTotallDocTypeAsync(x.Id); if(!ok){_error=err;return;} _message="نوع سند حذف شد."; if(_form.Id==x.Id) _form=new(); _modalOpen=false; await LoadAsync(); }

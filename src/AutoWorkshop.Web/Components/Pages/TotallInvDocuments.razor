@@ -33,7 +33,14 @@
    <label>نوع سند *<select class="form-select" data-required data-label="نوع سند" data-empty="0" @bind="_form.DocTypeId" @bind:after="TypeChanged"><option value="0">انتخاب کنید</option>@foreach(var t in _types.Where(x=>x.IsActive)){<option value="@t.Id">@t.Icon @t.Name</option>}</select>@if(_currentType is not null){<small><span class="totall-doc-type-icon">@_currentType.Icon</span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(_currentType.Color)"></span>@_currentType.NatureTitle</small>}</label>
    <label>انبار مبدأ *<select class="form-select" data-required data-label="انبار مبدأ" data-empty="0" @bind="_form.WarehouseId" @bind:after="WarehouseChangedAsync"><option value="0">انتخاب کنید</option>@foreach(var w in _warehouses){<option value="@w.Id">@w.Name</option>}</select></label>
    @if(_currentType?.IsTransfer==true){<label>انبار مقصد *<select class="form-select" data-required data-label="انبار مقصد" @bind="_form.CounterWarehouseId"><option value="">انتخاب کنید</option>@foreach(var w in _warehouses.Where(x=>x.Id!=_form.WarehouseId)){<option value="@w.Id">@w.Name</option>}</select></label>}
-   @if(_currentType?.RequiresParty==true){<label>طرف حساب *<select class="form-select" data-required data-label="طرف حساب" @bind="_form.PartyId"><option value="">انتخاب کنید</option>@foreach(var p in _parties.Where(x=>x.IsActive)){<option value="@p.Id">@p.Name · @(p.Type==Totall.TotallPartyType.Supplier?"تأمین‌کننده":"مشتری")</option>}</select></label>}
+   <label>طرف حساب@(_currentType?.RequiresParty==true ? " *" : " (اختیاری)")
+    <select class="form-select" data-label="طرف حساب" data-required="@(_currentType?.RequiresParty == true ? "true" : null)" @bind="_form.PartyId">
+     <option value="">@(ActivePartyCount == 0 ? "طرف‌حسابی تعریف نشده است" : "انتخاب کنید")</option>
+     @foreach(var p in PartyOptions){<option value="@p.Id">@p.Name · @(p.Type==Totall.TotallPartyType.Supplier?"تأمین‌کننده":"مشتری")</option>}
+    </select>
+    <small class="field-hint">@PartyHint</small>
+    @if (ActivePartyCount == 0) { <a class="btn-ghost totall-doc-party-add" href="/inv/parties" target="_blank" rel="noopener">＋ تعریف طرف‌حساب</a> }
+   </label>
    <label>تاریخ سند شمسی *<JalaliDateInput Value="@_form.Date" ValueChanged="DocumentDateChanged" /></label>
    <label>شماره مرجع<input class="form-control" maxlength="50" @bind="_form.RefNumber" placeholder="شماره فاکتور یا حوالهٔ مرجع" /></label>
    <label style="grid-column:1/-1">شرح سند<textarea class="form-control" rows="2" maxlength="2000" @bind="_form.Description" placeholder="توضیحات تکمیلی (اختیاری)"></textarea></label>
@@ -111,6 +118,21 @@
  [SupplyParameterFromQuery(Name = "search")] public string? SearchFromQuery { get; set; }
  private Totall.InvDocInput _form=new(); private Totall.InvDocStatus _currentStatus=Totall.InvDocStatus.Draft; private DateTime? _createdAt; private int _typeFilter, _statusFilter=-1, _pageNo=1, _pageSize=30; private bool _modalOpen; private string? _search,_error,_message; private bool _saving;
  private Totall.InvDocTypeDto? _currentType=>_types.FirstOrDefault(x=>x.Id==_form.DocTypeId);
+ // طرف‌حساب مرتبط با ماهیت سند اول فهرست می‌شود: رسید → تأمین‌کننده، حواله → مشتری.
+ private IEnumerable<Totall.TotallPartyDto> PartyOptions => _currentType?.Nature switch
+ {
+  Totall.StockNature.Increase => _parties.Where(x=>x.IsActive).OrderBy(x=>x.Type==Totall.TotallPartyType.Supplier?0:1).ThenBy(x=>x.Name),
+  Totall.StockNature.Decrease => _parties.Where(x=>x.IsActive).OrderBy(x=>x.Type==Totall.TotallPartyType.Customer?0:1).ThenBy(x=>x.Name),
+  _ => _parties.Where(x=>x.IsActive).OrderBy(x=>x.Name)
+ };
+ private int ActivePartyCount => _parties.Count(x=>x.IsActive);
+ private string PartyHint => ActivePartyCount == 0
+  ? (_parties.Count == 0
+     ? "هیچ طرف‌حسابی تعریف نشده است؛ با دکمهٔ زیر (در تب تازه) اضافه کنید و این فرم باز می‌ماند."
+     : "همهٔ طرف‌حساب‌ها غیرفعال‌اند؛ از صفحهٔ طرف‌حساب‌ها فعالشان کنید.")
+  : _currentType?.Nature == Totall.StockNature.Increase ? "برای رسید خرید/برگشت، تأمین‌کننده را انتخاب کنید."
+  : _currentType?.Nature == Totall.StockNature.Decrease ? "برای حوالهٔ خروج/فروش، مشتری را انتخاب کنید."
+  : "برای انتقال بین انبارها لازم نیست.";
  private int TotalPages => Math.Max(1, (int)Math.Ceiling(_page.TotalCount / (double)_pageSize));
  private string ModalTitle => _form.Id == 0 ? "ثبت سند انبار" : $"سند {_form.Number}";
  protected override async Task OnInitializedAsync(){try{_search=SearchFromQuery;_types=await Api.GetTotallDocTypesAsync(true);_warehouses=await Api.GetTotallWarehousesAsync(true);_allProducts=await Api.GetTotallProductsAsync(activeOnly:true);_products=_allProducts;_parties=await Api.GetTotallPartiesAsync(activeOnly:true);_settings=await Api.GetTotallSettingsAsync();await LoadAsync();}catch(Exception ex){_error=ex.Message;}}
