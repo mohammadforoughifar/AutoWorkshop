@@ -626,6 +626,24 @@ public class WorkshopApiClient(HttpClient http)
         return await GetJsonAsync<Totall.TotallInvStockPage>("api/totall-inventory/stocks?" + string.Join("&", qs));
     }
 
+    /// <summary>
+    /// موجودی همهٔ کالاها در یک انبار (ProductId → Quantity). نقطهٔ پایان صفحه‌بندی دارد،
+    /// پس تا تمام‌شدن صفحه‌ها خوانده می‌شود تا فهرست کالاهای انبار کامل باشد.
+    /// </summary>
+    public async Task<Dictionary<int, decimal>> GetTotallWarehouseStockAsync(int warehouseId)
+    {
+        var map = new Dictionary<int, decimal>();
+        if (warehouseId <= 0) return map;
+        const int size = 200;
+        for (var page = 1; page <= 50; page++)
+        {
+            var result = await GetTotallStocksAsync(warehouseId, page: page, pageSize: size);
+            foreach (var row in result.Items) map[row.ProductId] = row.Quantity;
+            if (result.Items.Count < size || page * size >= result.TotalCount) break;
+        }
+        return map;
+    }
+
     public async Task<Totall.TotallInvKardexResult?> GetTotallKardexAsync(int productId, int? warehouseId = null, DateTime? from = null, DateTime? to = null)
     {
         var qs = new List<string> { $"productId={productId}" };

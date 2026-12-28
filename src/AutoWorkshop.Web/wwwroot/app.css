@@ -1477,3 +1477,22 @@ kbd {
     box-shadow: 0 2px 0 rgba(15, 23, 42, .28);
 }
 .totall-doc-shortcuts kbd, .btn-main kbd, .btn-ghost kbd { margin-inline-start: 5px; }
+
+.totall-doc-lines-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.totall-doc-scope-note { display: block; margin-top: 4px; color: var(--teal-dark); font-weight: 600; }
+.totall-doc-scope-note b { font-weight: 800; }
+.totall-doc-scope-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid #dce5e1;
+    border-radius: 9px;
+    background: #f8fafc;
+    font-size: 11px;
+    font-weight: 700;
+    color: #34453f;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.totall-doc-scope-toggle input { accent-color: var(--teal); }
