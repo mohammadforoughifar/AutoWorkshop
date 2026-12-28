@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @using AutoWorkshop.Domain.TotallInventory
 @inject WorkshopApiClient Api
+@inject IJSRuntime JS
 
 <PageTitle>تعریف کالا | انبار توتال</PageTitle>
 <TotallInventoryShell>
@@ -41,13 +42,13 @@
 
 @if (_modalOpen)
 {
-    <div class="totall-product-modal-backdrop" role="presentation" @onclick="CloseModal">
+    <div class="totall-product-modal-backdrop" role="presentation" @onclick="CloseModalAsync">
         <section class="totall-product-modal" role="dialog" aria-modal="true" aria-labelledby="totall-product-modal-title" @onclick:stopPropagation="true">
             <div class="totall-product-modal-topbar">
                 <div><span class="totall-product-modal-kicker">ERP توتال · کاتالوگ کالا</span><h2 id="totall-product-modal-title">@(_form.Id == 0 ? "تعریف کالای جدید" : $"ویرایش کالا · #{_form.Id}")</h2><p>اطلاعات کالا را در مراحل زیر تکمیل کنید.</p></div>
-                <button type="button" class="totall-product-modal-close" aria-label="بستن فرم" @onclick="CloseModal">×</button>
+                <button type="button" class="totall-product-modal-close" aria-label="بستن فرم" @onclick="CloseModalAsync">×</button>
             </div>
-            <div class="totall-product-modal-content">
+            <div class="totall-product-modal-content" data-validate data-form-guard="@_guardId">
                 @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
 
         <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px">@if (_form.Id > 0) { <span class="badge badge-slate">موجودی فعلی: @_currentStock.ToString("N3") @_form.Unit</span> }</div>
@@ -69,32 +70,32 @@
         {
             <div class="grid grid-2">
                 <label>کد کالا<input class="form-control mono" maxlength="50" @bind="_form.Code" /><small style="color:var(--muted)">برای تولید خودکار، در تنظیمات فعال کنید و هنگام ایجاد کالا کد را خالی بگذارید.</small></label>
-                <label>نام کالا *<input class="form-control" maxlength="200" @bind="_form.Name" /></label>
+                <label>نام کالا *<input class="form-control" maxlength="200" data-required data-label="نام کالا" placeholder="مثلاً لنت ترمز جلو" @bind="_form.Name" /></label>
                 <label>نام لاتین<input class="form-control" @bind="_form.EnName" /></label>
                 <label>گروه کالا<select class="form-select" @bind="_form.CategoryId" @bind:after="CategoryChangedAsync"><option value="0">بدون گروه</option>@foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }</select></label>
                 <label>برند<input class="form-control" @bind="_form.Brand" /></label>
                 <label>مدل<input class="form-control" @bind="_form.Model" /></label>
                 <label>شماره قطعه<input class="form-control" @bind="_form.PartNumber" /></label>
                 <label>بارکد<input class="form-control mono" @bind="_form.Barcode" /></label>
-                <label>واحد اصلی<input class="form-control" @bind="_form.Unit" /></label>
+                <label>واحد اصلی *<input class="form-control" maxlength="20" data-required data-label="واحد اصلی" placeholder="عدد، متر، لیتر…" @bind="_form.Unit" /></label>
                 <label>واحد فرعی<input class="form-control" @bind="_form.SecondUnit" /></label>
-                <label>ضریب تبدیل<input class="form-control" type="number" step="0.0001" @bind="_form.UnitFactor" /></label>
+                <label>ضریب تبدیل<input class="form-control" type="number" min="0" step="0.0001" data-label="ضریب تبدیل" @bind="_form.UnitFactor" /><small class="field-hint">هر واحد فرعی معادل چند واحد اصلی است (مثلاً کارتن = ۱۲ عدد).</small></label>
             </div>
             <div style="display:flex;gap:16px;margin-top:12px"><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label><label><input type="checkbox" @bind="_form.IsService" /> خدمت (بدون موجودی)</label></div>
         }
         else if (_tab == 1)
         {
             <div class="grid grid-2">
-                <label>قیمت خرید<input class="form-control" type="number" step="0.01" @bind="_form.PurchasePrice" /></label>
-                <label>قیمت فروش<input class="form-control" type="number" step="0.01" @bind="_form.SalePrice" /></label>
-                <label>قیمت فروش دوم<input class="form-control" type="number" step="0.01" @bind="_form.SalePrice2" /></label>
+                <label>قیمت خرید (ریال)<input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت خرید" value="@Labels.MoneyText(_form.PurchasePrice)" @oninput="e => _form.PurchasePrice = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
+                <label>قیمت فروش (ریال)<input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت فروش" value="@Labels.MoneyText(_form.SalePrice)" @oninput="e => _form.SalePrice = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
+                <label>قیمت فروش دوم (ریال)<input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت فروش دوم" value="@Labels.MoneyText(_form.SalePrice2)" @oninput="e => _form.SalePrice2 = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
                 <label>روش قیمت‌گذاری کالا<select class="form-select" @bind="_form.Valuation"><option value="">پیش‌فرض سراسری</option><option value="Average">میانگین</option><option value="Fifo">FIFO</option><option value="Lifo">LIFO</option></select></label>
                 <label>کد مالیاتی<input class="form-control" @bind="_form.TaxCode" /></label>
                 <label>کد واحد مالیاتی<input class="form-control" @bind="_form.TaxUnitCode" /></label>
-                <label>نرخ ارزش افزوده<input class="form-control" type="number" step="0.01" @bind="_form.VatRate" /></label>
-                <label>ارزش افزوده فاکتور<input class="form-control" type="number" step="0.01" @bind="_form.InvoiceVatValue" /></label>
-                <label>نرخ عوارض<input class="form-control" type="number" step="0.01" @bind="_form.DutyRate" /></label>
-                <label>سایر مالیات‌ها<input class="form-control" type="number" step="0.01" @bind="_form.OtherTaxRate" /></label>
+                <label>نرخ ارزش افزوده (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ ارزش افزوده" @bind="_form.VatRate" /><small class="field-hint">درصد بین ۰ تا ۱۰۰</small></label>
+                <label>ارزش افزوده فاکتور (ریال)<input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="ارزش افزوده فاکتور" value="@Labels.MoneyText(_form.InvoiceVatValue)" @oninput="e => _form.InvoiceVatValue = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
+                <label>نرخ عوارض (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ عوارض" @bind="_form.DutyRate" /><small class="field-hint">درصد بین ۰ تا ۱۰۰</small></label>
+                <label>سایر مالیات‌ها (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="سایر مالیات‌ها" @bind="_form.OtherTaxRate" /><small class="field-hint">درصد بین ۰ تا ۱۰۰</small></label>
                 <label>کد گمرکی<input class="form-control" @bind="_form.CustomsCode" /></label>
                 <label>کشور سازنده<input class="form-control" @bind="_form.CountryOfOrigin" /></label>
             </div><label style="display:block;margin-top:10px"><input type="checkbox" @bind="_form.IsVatIncluded" /> قیمت شامل ارزش افزوده است</label>
@@ -104,10 +105,10 @@
             <div class="grid grid-2">
                 <label>انبار اختصاصی<select class="form-select" @bind="_form.WarehouseId"><option value="0">— انتخاب انبار —</option>@foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }</select></label>
                 <label>کد قفسه<input class="form-control" @bind="_form.ShelfCode" /></label>
-                <label>نقطه سفارش<input class="form-control" type="number" step="0.001" @bind="_form.ReorderPoint" /></label>
-                <label>حداکثر موجودی<input class="form-control" type="number" step="0.001" @bind="_form.MaxStock" /></label>
-                <label>حداقل مقدار سفارش<input class="form-control" type="number" step="0.001" @bind="_form.MinOrderQty" /></label>
-                <label>مدت اعتبار (روز)<input class="form-control" type="number" @bind="_form.ShelfLifeDays" /></label>
+                <label>نقطه سفارش<input class="form-control" type="number" min="0" step="0.001" data-label="نقطه سفارش" @bind="_form.ReorderPoint" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
+                <label>حداکثر موجودی<input class="form-control" type="number" min="0" step="0.001" data-label="حداکثر موجودی" @bind="_form.MaxStock" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
+                <label>حداقل مقدار سفارش<input class="form-control" type="number" min="0" step="0.001" data-label="حداقل مقدار سفارش" @bind="_form.MinOrderQty" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
+                <label>مدت اعتبار (روز)<input class="form-control" type="number" min="0" data-label="مدت اعتبار" @bind="_form.ShelfLifeDays" /><small class="field-hint">تعداد روز</small></label>
             </div>
             <div style="display:flex;gap:18px;flex-wrap:wrap;margin:14px 0"><label><input type="checkbox" @bind="_form.TrackBatch" /> رهگیری بچ</label><label><input type="checkbox" @bind="_form.TrackSerial" /> رهگیری سریال</label><label><input type="checkbox" @bind="_form.TrackExpiry" /> رهگیری انقضا</label></div>
             <div class="alert-ok">موجودی اولیه و گردش‌های واقعی از طریق اسناد انبار ثبت می‌شوند؛ ورود موجودی افتتاحیه در فاز اسناد می‌آید.</div>
@@ -136,25 +137,39 @@
         }
         else
         {
-            <div class="grid grid-2"><label>وزن<input class="form-control" type="number" step="0.001" @bind="_form.Weight" /></label><label>طول<input class="form-control" type="number" step="0.001" @bind="_form.Length" /></label><label>عرض<input class="form-control" type="number" step="0.001" @bind="_form.Width" /></label><label>ارتفاع<input class="form-control" type="number" step="0.001" @bind="_form.Height" /></label></div>
+            <div class="grid grid-2">
+                <label>وزن
+                    <span class="input-with-unit"><input class="form-control" type="number" min="0" step="0.001" data-label="وزن" @bind="_form.Weight" /><span class="input-with-unit-suffix">کیلوگرم</span></span>
+                </label>
+                <label>طول
+                    <span class="input-with-unit"><input class="form-control" type="number" min="0" step="0.001" data-label="طول" @bind="_form.Length" /><span class="input-with-unit-suffix">سانتی‌متر</span></span>
+                </label>
+                <label>عرض
+                    <span class="input-with-unit"><input class="form-control" type="number" min="0" step="0.001" data-label="عرض" @bind="_form.Width" /><span class="input-with-unit-suffix">سانتی‌متر</span></span>
+                </label>
+                <label>ارتفاع
+                    <span class="input-with-unit"><input class="form-control" type="number" min="0" step="0.001" data-label="ارتفاع" @bind="_form.Height" /><span class="input-with-unit-suffix">سانتی‌متر</span></span>
+                </label>
+            </div>
+            <small class="field-hint">وزن به کیلوگرم و ابعاد به سانتی‌متر ثبت می‌شود؛ برای بارنامه و محاسبهٔ هزینهٔ حمل استفاده می‌شود.</small>
             <label style="display:block;margin-top:10px">شرح<textarea class="form-control" rows="3" @bind="_form.Description"></textarea></label>
             <label style="display:block;margin-top:10px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
         }
         <div class="product-wizard-footer">
             <div class="product-wizard-back">
                 @if (_tab > 0) { <button type="button" class="btn-ghost" @onclick="PreviousStep">← مرحله قبل</button> }
-                else { <span class="product-wizard-save-note">اطلاعات به‌صورت یکپارچه ذخیره می‌شود.</span> }
+                else { <span class="product-wizard-save-note">اطلاعات به‌صورت یکپارچه ذخیره می‌شود · <kbd>F1</kbd> ذخیره</span> }
             </div>
             <div class="product-wizard-actions">
-                <button type="button" class="btn-ghost" @onclick="New">فرم تازه</button>
+                <button type="button" class="btn-ghost" data-guard-reset @onclick="New">فرم تازه</button>
                 @if (_form.Id > 0) { <button type="button" class="btn-ghost product-delete-button" @onclick="DeleteAsync">حذف کالا</button> }
                 @if (_tab < Tabs.Length - 1)
                 {
-                    <button type="button" class="btn-main" @onclick="NextStep">مرحله بعد <span aria-hidden="true">←</span></button>
+                    <button type="button" class="btn-main" data-shortcut="next" @onclick="NextStep">مرحله بعد <span aria-hidden="true">←</span></button>
                 }
                 else
                 {
-                    <button type="button" class="btn-main" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره نهایی کالا")</button>
+                    <button type="button" class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره نهایی کالا") <kbd>F1</kbd></button>
                 }
             </div>
         </div>
@@ -179,6 +194,7 @@
     private string _search = "";
     private int _filterCategory, _filterWarehouse, _tab, _pageSkip, _pageTake = 25, _totalCount;
     private bool _loading = true, _saving, _modalOpen;
+    private readonly string _guardId = $"product-guard-{Guid.NewGuid():N}";
     private int CurrentPage => _totalCount == 0 ? 1 : _pageSkip / _pageTake + 1;
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalCount / (double)_pageTake));
     private string? _error, _message;
@@ -206,7 +222,14 @@
     {
         if (int.TryParse(e.Value?.ToString(), out var size)) { _pageTake = Math.Clamp(size, 10, 100); _pageSkip = 0; await LoadProductsAsync(); }
     }
-    private void CloseModal() => _modalOpen = false;
+    private async Task CloseModalAsync()
+    {
+        if (_modalOpen && !await JS.InvokeAsync<bool>("awFormGuard.confirmDiscard", _guardId, _form.Id == 0 ? "تعریف کالای جدید" : "ویرایش کالا"))
+            return;
+        _modalOpen = false;
+    }
+    private static decimal ParseMoney(ChangeEventArgs e)
+        => Labels.TryParseMoney(e.Value?.ToString(), out var value) ? value : 0m;
     private void GoToStep(int target)
     {
         if (target > _tab && _tab == 0 && string.IsNullOrWhiteSpace(_form.Name))

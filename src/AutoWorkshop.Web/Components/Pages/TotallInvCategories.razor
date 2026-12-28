@@ -43,7 +43,7 @@
 <TotallModal Open="@_modalOpen" Title="مدیریت گروه کالا" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
     @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
     <div class="grid grid-2">
-            <label>نام گروه *<input class="form-control" @bind="_form.Name" maxlength="100" /></label>
+            <label>نام گروه *<input class="form-control" data-required data-label="نام گروه" @bind="_form.Name" maxlength="100" /></label>
             <label>کد گروه<input class="form-control mono" @bind="_form.Code" maxlength="30" /></label>
             <label>گروه والد
                 <select class="form-select" @bind="_form.ParentId">
@@ -52,13 +52,13 @@
                     { <option value="@c.Id">@c.FullPath</option> }
                 </select>
             </label>
-            <label>ترتیب نمایش<input class="form-control" type="number" @bind="_form.SortOrder" /></label>
+            <label>ترتیب نمایش<input class="form-control" type="number" min="0" data-label="ترتیب نمایش" @bind="_form.SortOrder" /></label>
             <label>روش ارزش‌گذاری نمایشی
                 <select class="form-select" @bind="_form.Valuation">
                     <option value="">ارث‌بری/پیش‌فرض</option><option value="Average">میانگین</option><option value="Fifo">FIFO</option><option value="Lifo">LIFO</option>
                 </select>
             </label>
-            <label>نرخ ارزش افزوده<input class="form-control" type="number" step="0.01" @bind="_form.VatRate" /></label>
+            <label>نرخ ارزش افزوده (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ ارزش افزوده" @bind="_form.VatRate" /></label>
         </div>
         <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0">
             <label><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
@@ -66,8 +66,8 @@
         </div>
         <label>شرح<textarea class="form-control" rows="3" @bind="_form.Description"></textarea></label>
         <div style="display:flex;gap:8px;margin-top:16px">
-            <button class="btn-main" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیرهٔ گروه")</button>
-            <button class="btn-ghost" @onclick="New">پاک‌کردن فرم</button>
+            <button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیرهٔ گروه") <kbd>F1</kbd></button>
+            <button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button>
         </div>
 </TotallModal>
 </TotallInventoryShell>

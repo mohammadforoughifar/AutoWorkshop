@@ -16,12 +16,12 @@
     @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
     <div class="grid grid-2">
  <label>نوع<select class="form-select" @bind="_form.Type"><option value="Customer">مشتری</option><option value="Supplier">تأمین‌کننده</option></select></label>
- <label>نام *<input class="form-control" maxlength="180" @bind="_form.Name" /></label>
+ <label>نام *<input class="form-control" maxlength="180" data-required data-label="نام" @bind="_form.Name" /></label>
  <label>تلفن<input class="form-control" maxlength="30" @bind="_form.Phone" /></label><label>موبایل<input class="form-control" maxlength="30" @bind="_form.Mobile" /></label>
  <label>شناسهٔ مالیاتی<input class="form-control" maxlength="50" @bind="_form.TaxId" /></label><label>کد پستی<input class="form-control" maxlength="20" @bind="_form.PostalCode" /></label>
  </div><label style="display:block;margin-top:8px">نشانی<input class="form-control" maxlength="300" @bind="_form.Address" /></label><label style="display:block;margin-top:8px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
  <label style="display:block;margin-top:8px"><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
- <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-main" @onclick="SaveAsync">ذخیره</button><button class="btn-ghost" @onclick="New">تازه</button></div>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-main" data-shortcut="save" @onclick="SaveAsync">ذخیره <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">تازه</button></div>
 </TotallModal>
 </TotallInventoryShell>
 
@@ -33,6 +33,6 @@
  private void New(){_form=new();_error=_message=null;_modalOpen=true;}
  private void Edit(Totall.TotallPartyDto p){_modalOpen=true;_error=_message=null;_form=new(){Id=p.Id,Type=p.Type,Name=p.Name,Phone=p.Phone,Mobile=p.Mobile,Address=p.Address,TaxId=p.TaxId,PostalCode=p.PostalCode,Note=p.Note,IsActive=p.IsActive};}
  private async Task SaveAsync(){var(ok,err,p)=await Api.SaveTotallPartyAsync(_form);if(!ok){_error=err;return;}if(p is not null)_form.Id=p.Id;_message="طرف حساب ذخیره شد.";_modalOpen=false;await LoadAsync();}
- private async Task DeleteAsync(Totall.TotallPartyDto p){if(!await JS.InvokeAsync<bool>("confirm",$"طرف حساب «{p.Name}» حذف شود؟"))return;var(ok,err)=await Api.DeleteTotallPartyAsync(p.Id);if(!ok){_error=err;return;}if(_form.Id==p.Id)_form=new();_modalOpen=false;_message="طرف حساب حذف شد.";await LoadAsync();}
+ private async Task DeleteAsync(Totall.TotallPartyDto p){if(!await JS.InvokeAsync<bool>("awFormGuard.confirmAction","حذف طرف حساب",$"طرف حساب «{p.Name}» حذف شود؟ این کار قابل بازگشت نیست.","حذف"))return;var(ok,err)=await Api.DeleteTotallPartyAsync(p.Id);if(!ok){_error=err;return;}if(_form.Id==p.Id)_form=new();_modalOpen=false;_message="طرف حساب حذف شد.";await LoadAsync();}
  private static string PartyTypeName(Totall.TotallPartyType t)=>t==Totall.TotallPartyType.Supplier?"تأمین‌کننده":"مشتری";
 }

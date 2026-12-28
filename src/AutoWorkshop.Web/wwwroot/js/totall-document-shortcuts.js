@@ -5,16 +5,7 @@
             : null;
         if (!root) return;
 
-        if (event.key === 'F1') {
-            event.preventDefault();
-            root.querySelector('[data-doc-register]:not(:disabled)')?.click();
-            return;
-        }
-        if (event.key === 'F2') {
-            event.preventDefault();
-            root.querySelector('[data-doc-add-line]:not(:disabled)')?.click();
-            return;
-        }
+        // F1 (ثبت) و F2 (افزودن ردیف) سراسری در form-ux.js مدیریت می‌شوند.
         if (event.key !== 'Enter') return;
         const current = event.target;
         if (!(current instanceof HTMLInputElement || current instanceof HTMLSelectElement)) return;

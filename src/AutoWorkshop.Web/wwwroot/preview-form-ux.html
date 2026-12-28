@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>آزمایش تجربهٔ فرم | AutoWorkshop</title>
+    <link rel="stylesheet" href="bootstrap/bootstrap.min.css" />
+    <link rel="stylesheet" href="app.css?v=27" />
+    <style>
+        body { padding: 24px; background: var(--bg); }
+        .demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+        .demo-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
+        .demo-card h3 { font-size: 14px; margin: 0 0 10px; }
+        .demo-card label { display: block; font-size: 12.5px; font-weight: 700; margin-bottom: 10px; }
+        .demo-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+        .demo-note { font-size: 11.5px; color: var(--muted); line-height: 1.9; margin-top: 8px; }
+    </style>
+</head>
+<body>
+    <h1 style="font-size:20px;margin:0 0 6px">آزمایش تجربهٔ فرم</h1>
+    <p class="demo-note" style="margin-bottom:18px">
+        این صفحه فقط برای بررسی رفتارهای تازهٔ فرم است و به سرور/دیتابیس وصل نیست.
+        همان فایل‌های واقعی پروژه (<code>js/money.js</code> و <code>js/form-ux.js</code>) اینجا اجرا می‌شوند.
+    </p>
+
+    <div class="demo-grid">
+        <section class="demo-card">
+            <h3>۱) جداکنندهٔ سه‌رقمی زنده + صفر پاک‌شو</h3>
+            <label>قیمت خرید (ریال)
+                <input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off"
+                       data-money-input data-label="قیمت خرید" value="0" />
+                <small class="field-hint" data-money-hint>ورودی به ریال</small>
+            </label>
+            <label>اجرت (تومان)
+                <input class="form-control" style="direction:ltr;text-align:right" type="text" inputmode="numeric" autocomplete="off"
+                       data-money-input value="0" />
+                <small class="field-hint" data-money-hint="toman">ورودی به تومان</small>
+            </label>
+            <label>تعداد (صفر پاک می‌شود)
+                <input class="form-control" type="number" min="0" value="0" />
+            </label>
+            <p class="demo-note">روی فیلدها کلیک کن: صفر پاک می‌شود و با تایپ، جداکننده همان لحظه می‌نشیند.</p>
+        </section>
+
+        <section class="demo-card" data-validate data-form-guard="demo-guard">
+            <h3>۲) اعتبارسنجی فارسی زیر فیلد</h3>
+            <label>نام کالا *
+                <input class="form-control" data-required data-label="نام کالا" placeholder="خالی بگذار و ذخیره بزن" />
+            </label>
+            <label>تعداد *
+                <input class="form-control" type="number" min="1" data-required data-label="تعداد" value="0" />
+            </label>
+            <div class="demo-actions">
+                <button type="button" class="btn-main" data-shortcut="save" id="demo-save">ذخیره <kbd>F1</kbd></button>
+                <button type="button" class="btn-ghost" data-guard-reset onclick="document.getElementById('demo-save-result').textContent='فرم تازه شد'">فرم تازه</button>
+            </div>
+            <p class="demo-note" id="demo-save-result">با کلیک روی «ذخیره» یا کلید F1 پیام خطا زیر همان فیلد می‌آید.</p>
+        </section>
+
+        <section class="demo-card">
+            <h3>۳) بستن فرم دارای تغییر (پیام وسط صفحه)</h3>
+            <div data-form-guard="demo-close-guard" style="border:1px dashed var(--line);border-radius:10px;padding:12px">
+                <label>شرح سند
+                    <input class="form-control" placeholder="چیزی تایپ کن…" />
+                </label>
+                <div class="demo-actions">
+                    <button type="button" class="btn-ghost" id="demo-close">بستن فرم</button>
+                </div>
+            </div>
+            <p class="demo-note" id="demo-close-result">اگر تغییری داده باشی، قبل از بستن پیام تأیید وسط صفحه باز می‌شود.</p>
+        </section>
+
+        <section class="demo-card">
+            <h3>۴) میان‌بر F2</h3>
+            <label>ردیف‌های سند <span class="badge badge-slate" id="demo-rows">۰</span></label>
+            <div class="demo-actions">
+                <button type="button" class="btn-ghost" data-shortcut="add" id="demo-add">＋ افزودن ردیف <kbd>F2</kbd></button>
+            </div>
+            <p class="demo-note">در فرم‌های واقعی (مثل سند انبار) F2 یک ردیف تازه می‌سازد و F1 ثبت می‌کند.</p>
+        </section>
+    </div>
+
+    <script src="js/money.js"></script>
+    <script src="js/form-ux.js"></script>
+    <script>
+        document.getElementById('demo-save').addEventListener('click', () => {
+            // اگر اعتبارسنجی خطا داشت، کلیک بلاک می‌شود و به اینجا نمی‌رسد.
+            document.getElementById('demo-save-result').textContent = 'اعتبارسنجی سبز شد؛ در اپ واقعی اینجا ذخیره انجام می‌شود.';
+        });
+
+        document.getElementById('demo-close').addEventListener('click', async () => {
+            const ok = await window.awFormGuard.confirmDiscard('demo-close-guard', 'سند انبار');
+            document.getElementById('demo-close-result').textContent = ok ? 'کاربر تأیید کرد؛ فرم بسته شد.' : 'کاربر انصراف داد؛ فرم باز ماند.';
+        });
+
+        let rows = 0;
+        document.getElementById('demo-add').addEventListener('click', () => {
+            rows += 1;
+            document.getElementById('demo-rows').textContent = String(rows).replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[+d]);
+        });
+    </script>
+</body>
+</html>

@@ -1147,6 +1147,13 @@ public static class Labels
     public static string Money(decimal v) => FaDigits(v.ToString("N0")) + " تومان";
     /// <summary>مبلغ ورودی با جداکنندهٔ سه‌رقمی، بدون وابستگی به فرهنگ مرورگر.</summary>
     public static string MoneyInput(decimal v) => v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>مقدار فیلد مبلغ؛ برای صفر خالی برمی‌گردد تا کاربر مجبور به پاک‌کردن صفر نباشد.</summary>
+    public static string MoneyText(decimal v) => v == 0 ? string.Empty : v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    public static string MoneyText(decimal? v) => MoneyText(v ?? 0m);
+    /// <summary>مبلغ ریالی با ارقام فارسی و جداکنندهٔ سه‌رقمی.</summary>
+    public static string Rial(decimal v) => FaDigits(v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)) + " ریال";
+    /// <summary>تومان معادل مبلغ ریالی (هر تومان ۱۰ ریال) با ارقام فارسی.</summary>
+    public static string RialToToman(decimal rial) => FaDigits(Math.Floor(rial / 10m).ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
     public static bool TryParseMoney(string? text, out decimal value)
     {
         value = 0;

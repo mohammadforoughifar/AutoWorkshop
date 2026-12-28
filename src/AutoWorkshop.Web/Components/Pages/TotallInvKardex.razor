@@ -11,7 +11,7 @@
 <TotallInventoryShell>
 <div class="page-head"><div><h1>کاردکس مقداری و ریالی</h1><p>گردش کالا و ماندهٔ تجمعی از دفتر مستقل انبار توتال.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">انتخاب کالا و بازه</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="ExportCsvAsync">دانلود CSV</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="PrintAsync">چاپ</button></div></div>
 @if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
-<TotallModal Open="@_filterModalOpen" Title="تنظیم کاردکس" Subtitle="کالا، انبار و بازهٔ زمانی گزارش را انتخاب کنید." OnClose="CloseFilterModal"><div class="grid grid-4" style="align-items:end">
+<TotallModal Open="@_filterModalOpen" Title="تنظیم کاردکس" Subtitle="کالا، انبار و بازهٔ زمانی گزارش را انتخاب کنید." ConfirmOnClose="false" OnClose="CloseFilterModal"><div class="grid grid-4" style="align-items:end">
  <label>کالا *<select class="form-select" @bind="_productId"><option value="0">انتخاب کالا</option>@foreach(var p in _products){<option value="@p.Id">@p.Code · @p.Name</option>}</select></label>
  <label>انبار<select class="form-select" @bind="_warehouseId"><option value="0">همهٔ انبارها</option>@foreach(var w in _warehouses){<option value="@w.Id">@w.Name</option>}</select></label>
  <label>از تاریخ<input type="date" class="form-control" @bind="_from" /></label>
@@ -33,7 +33,7 @@ else if(_result is not null){
  </tbody></table></div>}
  </section>
 }
-<TotallModal Open="@(_selectedEntry is not null)" Title="@(_selectedEntry is null ? "جزئیات گردش" : $"سند {_selectedEntry.Number}")" Subtitle="جزئیات ردیف انتخاب‌شده از کاردکس." OnClose="CloseEntryDetails">
+<TotallModal Open="@(_selectedEntry is not null)" Title="@(_selectedEntry is null ? "جزئیات گردش" : $"سند {_selectedEntry.Number}")" Subtitle="جزئیات ردیف انتخاب‌شده از کاردکس." ConfirmOnClose="false" OnClose="CloseEntryDetails">
  @if (_selectedEntry is not null)
  {
   <div class="grid grid-2">

@@ -1,3 +1,5 @@
+@inject IJSRuntime JS
+
 @if (Open)
 {
     <div class="totall-standard-modal-backdrop" role="presentation" @onclick="CloseAsync">
@@ -10,19 +12,39 @@
                 </div>
                 <button type="button" class="totall-standard-modal-close" aria-label="بستن پنجره" @onclick="CloseAsync">×</button>
             </header>
-            <div class="totall-standard-modal-body">@ChildContent</div>
+            <div class="totall-standard-modal-body" data-validate data-form-guard="@_guardId">@ChildContent</div>
         </section>
     </div>
 }
 
 @code {
     private readonly string _titleId = $"totall-modal-{Guid.NewGuid():N}";
+    private readonly string _guardId = $"totall-guard-{Guid.NewGuid():N}";
+
     [Parameter] public bool Open { get; set; }
     [Parameter] public string Title { get; set; } = "";
     [Parameter] public string? Subtitle { get; set; }
     [Parameter] public string? VariantClass { get; set; }
+
+    /// <summary>پیش از بستن، اگر کاربر چیزی در فرم تغییر داده باشد پیام تأیید وسط صفحه نمایش داده می‌شود.</summary>
+    [Parameter] public bool ConfirmOnClose { get; set; } = true;
+
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    private Task CloseAsync() => OnClose.InvokeAsync();
+    private async Task CloseAsync()
+    {
+        if (ConfirmOnClose && Open)
+        {
+            bool confirmed;
+            try
+            {
+                confirmed = await JS.InvokeAsync<bool>("awFormGuard.confirmDiscard", _guardId, string.IsNullOrWhiteSpace(Title) ? "فرم" : Title);
+            }
+            catch (JSDisconnectedException) { confirmed = true; }   // اتصال بلیزر قطع شده؛ بستن را متوقف نکن.
+            catch (InvalidOperationException) { confirmed = true; } // پیش‌رندر بدون JS
+            if (!confirmed) return;
+        }
+        await OnClose.InvokeAsync();
+    }
 }

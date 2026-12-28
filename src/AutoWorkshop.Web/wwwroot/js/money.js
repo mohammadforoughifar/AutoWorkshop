@@ -37,12 +37,13 @@ window.moneyInput = (() => {
   }
 
   // رویداد input قبل از blur/change اتفاق می‌افتد؛ بنابراین جداکننده همان لحظه تایپ می‌نشیند.
+  // فاز capture استفاده می‌شود تا مقدار قالب‌بندی‌شده پیش از هندلر رویدادِ بلیزر دیده شود.
   document.addEventListener('input', event => {
     const target = event.target;
     if (target instanceof HTMLInputElement && target.matches('[data-money-input]')) {
       formatElement(target);
     }
-  });
+  }, true);
 
   return { format, formatElement };
 })();

@@ -1335,3 +1335,145 @@ input[type=range] { width: 100%; accent-color: var(--teal); }
 .veh-spec .form-control:focus, .veh-spec .form-select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(13,148,136,.12); }
 @media (max-width: 900px) { .veh-grid, .veh-grid-3 { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) { .veh-grid, .veh-grid-3 { grid-template-columns: 1fr; } }
+
+/* ---------- تجربهٔ فرم: راهنمای واحد/تومان، خطای زیر فیلد، تأیید وسط صفحه ---------- */
+.field-hint {
+    display: block;
+    margin-top: 5px;
+    font-size: 11.5px;
+    line-height: 1.7;
+    color: var(--muted);
+    font-weight: 600;
+}
+.field-hint.is-filled { color: var(--teal-dark); }
+.money-field { direction: ltr; text-align: right; letter-spacing: .2px; font-variant-numeric: tabular-nums; }
+.field-unit {
+    display: inline-block;
+    margin-inline-start: 6px;
+    padding: 1px 7px;
+    border-radius: 99px;
+    background: #eef6f4;
+    border: 1px solid #cfe6e0;
+    color: var(--teal-dark);
+    font-size: 10.5px;
+    font-weight: 700;
+}
+.input-with-unit { display: flex; align-items: stretch; gap: 0; }
+.input-with-unit .form-control { flex: 1 1 auto; min-width: 0; border-start-end-radius: 0; border-end-end-radius: 0; }
+.input-with-unit .input-with-unit-suffix {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-inline-start: 0;
+    border-start-end-radius: 10px;
+    border-end-end-radius: 10px;
+    background: #f8fafc;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.aw-invalid,
+.aw-invalid:focus {
+    border-color: #dc2626 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, .14) !important;
+    outline: none;
+}
+.aw-field-error-layer {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 1800;
+    pointer-events: none;
+}
+.aw-field-error {
+    position: absolute;
+    padding: 3px 9px;
+    border-radius: 8px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.65;
+    box-shadow: 0 4px 12px rgba(153, 27, 27, .12);
+    direction: rtl;
+    text-align: right;
+    white-space: normal;
+}
+
+.aw-confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, .55);
+    backdrop-filter: blur(3px);
+    animation: aw-confirm-fade .16s ease-out;
+}
+@keyframes aw-confirm-fade { from { opacity: 0; } to { opacity: 1; } }
+.aw-confirm-card {
+    width: min(440px, 100%);
+    background: #fff;
+    border-radius: 18px;
+    padding: 24px 22px 18px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .32);
+    border: 1px solid #e6ebf2;
+    animation: aw-confirm-pop .18s ease-out;
+}
+@keyframes aw-confirm-pop { from { transform: translateY(8px) scale(.98); } to { transform: none; } }
+.aw-confirm-icon {
+    font-size: 30px;
+    width: 62px;
+    height: 62px;
+    line-height: 62px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: #fef3c7;
+    border: 1px solid #fde68a;
+}
+.aw-confirm-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 800; color: var(--ink); }
+.aw-confirm-card p { margin: 0 0 18px; font-size: 13px; line-height: 1.9; color: #475569; }
+.aw-confirm-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.aw-confirm-actions .btn-ghost { min-height: 42px; padding: 9px 18px; font-size: 12.5px; }
+.aw-confirm-ok {
+    min-height: 42px;
+    padding: 9px 20px;
+    border: 0;
+    border-radius: 12px;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #fff;
+    cursor: pointer;
+    background: linear-gradient(110deg, #137c67, #0e6655);
+    box-shadow: 0 6px 16px rgba(18, 124, 104, .22);
+}
+.aw-confirm-ok.is-danger {
+    background: linear-gradient(110deg, #dc2626, #b91c1c);
+    box-shadow: 0 6px 16px rgba(185, 28, 28, .22);
+}
+.aw-confirm-ok:hover { filter: brightness(1.06); }
+.aw-confirm-hint { display: block; margin-top: 12px; font-size: 10.5px; color: #94a3b8; }
+
+kbd {
+    display: inline-block;
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: #0f172a;
+    color: #f8fafc;
+    font-family: 'Vazirmatn', Tahoma, sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.7;
+    box-shadow: 0 2px 0 rgba(15, 23, 42, .28);
+}
+.totall-doc-shortcuts kbd, .btn-main kbd, .btn-ghost kbd { margin-inline-start: 5px; }
