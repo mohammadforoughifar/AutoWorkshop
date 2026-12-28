@@ -1508,3 +1508,17 @@ kbd {
 .totall-diag-fix { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fff; border: 1px solid #fde68a; font-size: 11.5px; line-height: 1.9; color: #78350f; }
 .totall-diag-fix code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-family: inherit; direction: ltr; display: inline-block; }
 .totall-doc-party-add { display: inline-block; margin-top: 6px; padding: 6px 12px; font-size: 11.5px; }
+
+/* ---------- آیکن‌های ایموجی: نمایش رنگی و بدون مربّع تُخالی ---------- */
+/* چرا: گلیف‌های متنی مثل ▦/⌕/▣ در فونت پروژه گلیف ندارند و به‌صورت مربّع نامفهوم دیده می‌شدند. */
+.station-selector-icon,
+.station-search-icon,
+.station-autocomplete-item-icon,
+.part-request-hero-icon,
+.part-request-search-box > span,
+.totall-jalali-toggle {
+    font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Vazirmatn', Tahoma, sans-serif;
+    font-variant-emoji: emoji;
+    line-height: 1;
+}
+.station-selector-icon { font-size: 19px; }

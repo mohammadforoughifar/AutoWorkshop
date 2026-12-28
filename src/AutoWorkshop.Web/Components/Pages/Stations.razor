@@ -31,7 +31,7 @@ else
             @foreach (var s in _stations)
             {
                 <button type="button" class="station-selector-card @(_selectedStation == s.Id ? "active" : "")" aria-pressed="@(_selectedStation == s.Id)" @onclick="() => SelectStationAsync(s.Id)">
-                    <span class="station-selector-top"><span class="station-selector-icon">▦</span><span class="station-selector-name">@s.Name</span><span class="station-selector-arrow">←</span></span>
+                    <span class="station-selector-top"><span class="station-selector-icon" aria-hidden="true">@UiIcons.Station(s.Name)</span><span class="station-selector-name">@s.Name</span><span class="station-selector-arrow">←</span></span>
                     @if (!string.IsNullOrWhiteSpace(s.Description)) { <span class="station-selector-description">@s.Description</span> }
                     <span class="station-selector-counts"><span class="count-waiting">@s.WaitingCount منتظر / دریافت / برگشتی</span><span class="count-progress">@s.InProgressCount در جریان</span><span class="count-done">@s.DoneCount انجام‌شده</span></span>
                 </button>
@@ -197,7 +197,7 @@ else
                                             <div class="station-request-category-top"><label for="station-part-category">دسته‌بندی کالا</label><select id="station-part-category" class="form-select" @bind="_partCatFilter"><option value="">همهٔ دسته‌ها</option>@foreach (var c in PartCategories) { <option value="@c">@c</option> }</select></div>
                                             <div class="station-product-quantity-row">
                                                 <div class="station-autocomplete-label"><label for="station-part-search">کالا را جست‌وجو و انتخاب کنید</label>
-                                                    <div class="station-autocomplete-box"><span class="station-search-icon">⌕</span><input id="station-part-search" class="form-control" @bind="_partComboText" @bind:event="oninput" @bind:after="PartComboChanged" @onfocus="ShowPartSuggestions" @onblur="HidePartSuggestions" placeholder="نام، کد یا برند کالا…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="station-autocomplete-options" aria-expanded="@_partSearchOpen" /><button type="button" class="station-search-clear" title="پاک‌کردن انتخاب کالا" @onclick="ClearPartSearch">×</button></div>
+                                                    <div class="station-autocomplete-box"><span class="station-search-icon" aria-hidden="true">@UiIcons.Search</span><input id="station-part-search" class="form-control" @bind="_partComboText" @bind:event="oninput" @bind:after="PartComboChanged" @onfocus="ShowPartSuggestions" @onblur="HidePartSuggestions" placeholder="نام، کد یا برند کالا…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="station-autocomplete-options" aria-expanded="@_partSearchOpen" /><button type="button" class="station-search-clear" title="پاک‌کردن انتخاب کالا" @onclick="ClearPartSearch">×</button></div>
                                                 </div>
                                                 <div class="station-request-field station-inline-quantity"><label for="station-req-quantity">تعداد موردنیاز</label><div class="station-quantity-control"><button type="button" aria-label="کاهش تعداد" disabled="@(_reqPartId == 0)" @onclick="() => _reqQty = Math.Max(1, _reqQty - 1)">−</button><input id="station-req-quantity" type="number" min="1" disabled="@(_reqPartId == 0)" @bind="_reqQty" /><button type="button" aria-label="افزایش تعداد" disabled="@(_reqPartId == 0)" @onclick="() => _reqQty++">+</button></div></div>
                                             </div>
@@ -208,7 +208,7 @@ else
                                                     @foreach (var p in FilteredParts.Take(8))
                                                     {
                                                         <button type="button" class="station-autocomplete-option @(_reqPartId == p.Id ? "selected" : "")" role="option" aria-selected="@(_reqPartId == p.Id)" @onmousedown:preventDefault="true" @onclick="() => SelectPart(p)">
-                                                            <span class="station-autocomplete-item-icon">▦</span><span class="station-autocomplete-item-main"><b>@p.Name</b><small>@p.Code · @p.Category @(string.IsNullOrWhiteSpace(p.Brand) ? "" : $"· {p.Brand}") · @Labels.Money(p.SalePrice)</small></span>
+                                                            <span class="station-autocomplete-item-icon" aria-hidden="true">@UiIcons.Part</span><span class="station-autocomplete-item-main"><b>@p.Name</b><small>@p.Code · @p.Category @(string.IsNullOrWhiteSpace(p.Brand) ? "" : $"· {p.Brand}") · @Labels.Money(p.SalePrice)</small></span>
                                                             <span class="station-autocomplete-stock @(p.StockQuantity == 0 ? "out" : p.IsLowStock ? "low" : "available")">@(p.StockQuantity == 0 ? "ناموجود" : $"موجودی {p.StockQuantity}")</span>
                                                         </button>
                                                     }
