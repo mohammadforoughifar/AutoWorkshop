@@ -51,7 +51,7 @@
                 @foreach (var c in _categories)
                 {
                     <tr @key="c.Id"><td style="padding-inline-start:@(10 + c.Depth * 18)px">@c.Name</td><td>@c.Code</td><td>@c.MinStockLevel / @(c.MaxStockLevel?.ToString() ?? "—")</td><td>@(c.IsActive ? "فعال" : "غیرفعال")</td>
-                        <td style="white-space:nowrap"><RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => EditCategory(c))" /> <button class="btn-ghost" @onclick="() => ToggleCategoryActiveAsync(c)">@(c.IsActive ? "غیرفعال" : "فعال")</button> <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => DeleteCategoryAsync(c))" /></td></tr>
+                        <td style="white-space:nowrap"><RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => EditCategory(c))" /> <RowActionButton IconName="power" Label="@(c.IsActive ? "غیرفعال‌کردن گروه" : "فعال‌کردن گروه")" Tone="@(c.IsActive ? "danger" : "success")" OnClick="@(() => ToggleCategoryActiveAsync(c))" /> <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => DeleteCategoryAsync(c))" /></td></tr>
                 }
                 </tbody></table>
             </div>
@@ -71,7 +71,7 @@
         {
             <tr><td>@s.PartCode · @s.PartName</td><td>@s.WarehouseName</td><td>@Labels.Qty(s.Quantity)</td>
                 <td><input class="form-control" type="number" min="0" step="0.0001" @bind="_openingValues[s.Id]" /></td>
-                <td><button class="btn-main" @onclick="() => ReviewOpeningValueAsync(s)">ثبت ارزش افتتاحیه</button></td></tr>
+                <td><RowActionButton IconName="save" Label="ثبت ارزش افتتاحیه" OnClick="@(() => ReviewOpeningValueAsync(s))" /></td></tr>
         }
         </tbody></table>
     }
@@ -105,7 +105,7 @@
                     @if (d.ReversalOfDocumentId.HasValue) { <span class="badge badge-amber">معکوس سند #@d.ReversalOfDocumentId</span> }
                     @if (d.ReversedByDocumentId.HasValue) { <span class="badge badge-amber">سند معکوس #@d.ReversedByDocumentId</span> }
                     @if (d.Status == InventoryDocumentStatus.Draft)
-                    { <button class="btn-ghost" @onclick="() => PostInventoryDraftAsync(d.Id)">قطعی‌سازی</button><button class="btn-ghost" @onclick="() => VoidInventoryDraftAsync(d.Id)">ابطال پیش‌نویس</button> }
+                    { <RowActionButton IconName="check" Label="قطعی‌سازی" Tone="success" OnClick="@(() => PostInventoryDraftAsync(d.Id))" /><RowActionButton IconName="x" Label="ابطال پیش‌نویس" Tone="danger" OnClick="@(() => VoidInventoryDraftAsync(d.Id))" /> }
                     else if (d.Status == InventoryDocumentStatus.Posted && d.Kind != InventoryDocumentKind.Opening
                         && !d.ReversalOfDocumentId.HasValue && !d.ReversedByDocumentId.HasValue && !d.Lines.Any(l => l.PartRequestId.HasValue))
                     { <AuthorizeView Roles="Admin"><button class="btn-ghost" @onclick="() => CreateReversalDraftAsync(d)">ساخت سند معکوس</button></AuthorizeView> }
@@ -188,7 +188,7 @@
                     <td>@row.PartCode · @row.PartName</td><td>@row.Category</td><td>@row.WarehouseName</td><td>@Labels.Qty(row.Quantity)</td>
                     <td>@Labels.Qty(row.ReorderPoint)</td><td>@CostingMethodLabel(row.CostingMethod)</td><td>@row.AverageUnitCost.ToString("N0")</td><td>@row.InventoryValue.ToString("N0")</td>
                     <td>@(row.IsLowStock ? "زیر سفارش" : row.IsAboveMaxStock ? "بالاتر از سقف" : row.IsOpeningValueReviewed ? "عادی" : "ارزش افتتاحیه بازبینی‌نشده")</td>
-                    <td><button class="btn-ghost" @onclick="() => LoadKardexAsync(row)">کاردکس</button></td>
+                    <td><RowActionButton IconName="history" Label="کاردکس" OnClick="@(() => LoadKardexAsync(row))" /></td>
                 </tr>
             }
             </tbody></table>

@@ -179,7 +179,7 @@ else
                                 <td><input class="form-control" style="width:90px" type="number" min="1" @bind="line.Quantity" /></td>
                                 <td><input class="form-control" style="width:170px;direction:ltr;text-align:right" type="text" inputmode="numeric" data-money-input value="@Labels.MoneyInput(line.UnitPrice)" @onchange="e => UpdateEstimateUnitPrice(line, e)" placeholder="۱٬۲۵۰٬۰۰۰" title="عدد را وارد کنید؛ جداکنندهٔ هزارگان خودکار می‌شود" /></td>
                                 <td><b>@Labels.Money(line.Quantity * line.UnitPrice)</b></td>
-                                <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="btn-ghost" style="padding:6px 10px" title="افزودن ردیف بعد از این ردیف" @onclick="() => AddEstimateLineAfter(line)">＋</button><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => RemoveEstimateLine(line))" /></div></td>
+                                <td><div style="display:flex;gap:5px;flex-wrap:wrap"><RowActionButton IconName="plus" Label="افزودن ردیف بعد از این ردیف" OnClick="@(() => AddEstimateLineAfter(line))" /><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => RemoveEstimateLine(line))" /></div></td>
                             </tr>
                         }
                         </tbody></table>

@@ -1585,6 +1585,10 @@ h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; 
 .icon-btn-danger{color:var(--red);border-color:rgba(239,68,68,.3)}
 .icon-btn-danger:hover{background:rgba(239,68,68,.09);color:var(--red);border-color:rgba(239,68,68,.5)}
 .icon-btn-danger-strong{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.55)}
+.icon-btn-success{color:var(--green);border-color:rgba(22,163,74,.28)}
+.icon-btn-success:hover{background:rgba(22,163,74,.09);color:#15803d;border-color:rgba(22,163,74,.5)}
+.icon-btn-warn{color:#b45309;border-color:rgba(245,158,11,.4)}
+.icon-btn-warn:hover{background:rgba(245,158,11,.12);color:#92400e;border-color:rgba(245,158,11,.6)}
 .icon-btn .aw-icon{pointer-events:none}
 .row-actions{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 
@@ -1700,8 +1704,8 @@ h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; 
    و برای صفحه‌خوان‌ها باقی می‌مانند. */
 @media (min-width:861px) {
     .idoc-line-head { display:grid; }
-    .idoc-line .idoc-field .idoc-label,
-    .idoc-line .idoc-amount .idoc-label { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+    .idoc-line-main .idoc-field .idoc-label,
+    .idoc-line-main .idoc-amount .idoc-label { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 }
 
 .idoc-line-meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
@@ -1757,9 +1761,6 @@ h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; 
 .idoc-aside-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
 .idoc-aside-top .idoc-aside-title { margin-bottom:0; }
 .idoc-stamp { display:block; margin-top:7px; padding-top:7px; border-top:1px dashed var(--i-line); font-size:10px; color:var(--i-faint); }
-.idoc-keys ul { display:flex; flex-direction:column; gap:6px; margin:0; padding:0; list-style:none; }
-.idoc-keys li { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; color:var(--i-soft); }
-.idoc kbd { display:inline-grid; place-items:center; min-width:26px; padding:1px 5px; border:1px solid #dfe7e3; border-bottom-width:2px; border-radius:5px; background:#f8faf9; color:#3f5249; font-family:inherit; font-size:10px; font-weight:800; }
 
 /* ── نوار عملیات پایین ────────────────────────────────────────────────── */
 .idoc-dock { position:sticky; bottom:0; z-index:6; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-top:16px; padding:12px 22px; background:#fff; border-top:1px solid var(--i-line); box-shadow:0 -8px 22px -18px rgba(15,23,42,.45); }

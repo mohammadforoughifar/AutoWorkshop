@@ -44,9 +44,9 @@
                     <td><span class="badge @StatusCss(a.Status)">@StatusText(a.Status)</span></td>
                     <td>
                         <div style="display:flex;gap:5px;flex-wrap:wrap">
-                            @if (a.Status == AppointmentStatus.Pending) { <button class="btn-main" disabled="@(_busyIdValue == a.Id)" @onclick="() => ChangeStatusAsync(a.Id, AppointmentStatus.Confirmed)">تأیید نوبت</button> }
-                            @if (a.Status == AppointmentStatus.Confirmed) { <button class="btn-main" disabled="@(_busyIdValue == a.Id)" @onclick="() => ChangeStatusAsync(a.Id, AppointmentStatus.Completed)">ثبت انجام کار</button> }
-                            @if (a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed) { <button class="btn-ghost" disabled="@(_busyIdValue == a.Id)" @onclick="() => ChangeStatusAsync(a.Id, AppointmentStatus.Cancelled)">لغو</button> }
+                            @if (a.Status == AppointmentStatus.Pending) { <RowActionButton IconName="check" Label="تأیید نوبت" Tone="success" Disabled="@(_busyIdValue == a.Id)" OnClick="@(() => ChangeStatusAsync(a.Id, AppointmentStatus.Confirmed))" /> }
+                            @if (a.Status == AppointmentStatus.Confirmed) { <RowActionButton IconName="check-circle" Label="ثبت انجام کار" Tone="success" Disabled="@(_busyIdValue == a.Id)" OnClick="@(() => ChangeStatusAsync(a.Id, AppointmentStatus.Completed))" /> }
+                            @if (a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed) { <RowActionButton IconName="x" Label="لغو نوبت" Tone="danger" Disabled="@(_busyIdValue == a.Id)" OnClick="@(() => ChangeStatusAsync(a.Id, AppointmentStatus.Cancelled))" /> }
                         </div>
                     </td>
                 </tr>
