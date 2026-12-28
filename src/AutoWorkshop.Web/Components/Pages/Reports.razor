@@ -6,35 +6,35 @@
 <PageTitle>گزارش‌ها | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>📊 گزارش‌های مدیریتی</h1><p>درآمد فاکتورها، عملکرد ایستگاه‌ها و وضعیت انبار در بازه انتخابی — تاریخ‌ها شمسی نمایش داده می‌شوند.</p></div>
+    <div><h1><Icon Name="chart" /> گزارش‌های مدیریتی</h1><p>درآمد فاکتورها، عملکرد ایستگاه‌ها و وضعیت انبار در بازه انتخابی — تاریخ‌ها شمسی نمایش داده می‌شوند.</p></div>
 </div>
 
 <div class="card" style="margin-bottom:16px">
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
         <div><label class="lbl">از تاریخ</label><input class="form-control" type="date" @bind="_from" /></div>
         <div><label class="lbl">تا تاریخ</label><input class="form-control" type="date" @bind="_to" /></div>
-        <button class="btn-main" @onclick="LoadAsync">📈 ساخت گزارش</button>
+        <button class="btn-main" @onclick="LoadAsync"><Icon Name="chart-up" /> ساخت گزارش</button>
         <button class="btn-ghost" @onclick="() => SetRangeAsync(7)">۷ روز اخیر</button>
         <button class="btn-ghost" @onclick="() => SetRangeAsync(30)">۳۰ روز اخیر</button>
         <button class="btn-ghost" @onclick="() => SetRangeAsync(90)">۹۰ روز اخیر</button>
     </div>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 else if (_report is null) { <div class="empty">در حال بارگذاری…</div> }
 else
 {
     var r = _report;
     <div class="grid grid-4" style="margin-bottom:16px">
-        <div class="card stat"><div class="icon">💰</div><div><div class="num" style="font-size:21px">@Labels.Money(r.InvoiceGrandTotal)</div><div class="lbl">جمع فاکتورهای بازه (@r.InvoiceCount فاکتور)</div></div></div>
-        <div class="card stat"><div class="icon">✅</div><div><div class="num" style="font-size:21px">@Labels.Money(r.PaidAmount)</div><div class="lbl">دریافت‌شده (@r.PaidInvoices فاکتور)</div></div></div>
-        <div class="card stat"><div class="icon">⏳</div><div><div class="num" style="font-size:21px">@Labels.Money(r.UnpaidAmount)</div><div class="lbl">مطالبات پرداخت‌نشده</div></div></div>
-        <div class="card stat"><div class="icon">🚗</div><div><div class="num">@r.ReceptionsInRange</div><div class="lbl">پذیرش در بازه · @r.DeliveredInRange تحویل</div></div></div>
+        <div class="card stat"><IconChip Name="money" Tone="green" Size="lg" Class="icon" /><div><div class="num" style="font-size:21px">@Labels.Money(r.InvoiceGrandTotal)</div><div class="lbl">جمع فاکتورهای بازه (@r.InvoiceCount فاکتور)</div></div></div>
+        <div class="card stat"><IconChip Name="check-circle" Tone="green" Size="lg" Class="icon" /><div><div class="num" style="font-size:21px">@Labels.Money(r.PaidAmount)</div><div class="lbl">دریافت‌شده (@r.PaidInvoices فاکتور)</div></div></div>
+        <div class="card stat"><IconChip Name="clock" Tone="violet" Size="lg" Class="icon" /><div><div class="num" style="font-size:21px">@Labels.Money(r.UnpaidAmount)</div><div class="lbl">مطالبات پرداخت‌نشده</div></div></div>
+        <div class="card stat"><IconChip Name="car" Tone="blue" Size="lg" Class="icon" /><div><div class="num">@r.ReceptionsInRange</div><div class="lbl">پذیرش در بازه · @r.DeliveredInRange تحویل</div></div></div>
     </div>
 
     <div class="grid grid-2" style="align-items:start">
         <div class="card">
-            <h3>🧾 تفکیک مبلغ فاکتورها</h3>
+            <h3><Icon Name="receipt" /> تفکیک مبلغ فاکتورها</h3>
             <table class="table-w"><tbody>
                 <tr><td>جمع خدمات و قطعات</td><td><b>@Labels.Money(r.InvoiceSubTotal)</b></td></tr>
                 <tr><td>از آن: اجرت خدمات</td><td>@Labels.Money(r.ServicesLaborTotal)</td></tr>
@@ -44,7 +44,7 @@ else
                 <tr><td><b>مبلغ نهایی</b></td><td><b style="color:var(--teal-dark)">@Labels.Money(r.InvoiceGrandTotal)</b></td></tr>
             </tbody></table>
 
-            <h3 style="margin-top:20px">🚦 پذیرش‌ها بر اساس وضعیت فعلی</h3>
+            <h3 style="margin-top:20px"><Icon Name="traffic-light" /> پذیرش‌ها بر اساس وضعیت فعلی</h3>
             @foreach (var kv in r.ReceptionsByStatus.OrderByDescending(x => x.Value))
             {
                 var st = Enum.Parse<ReceptionStatus>(kv.Key);
@@ -58,7 +58,7 @@ else
         </div>
 
         <div class="card">
-            <h3>🔧 عملکرد ایستگاه‌ها (خدمات ثبت‌شده در بازه)</h3>
+            <h3><Icon Name="wrench" /> عملکرد ایستگاه‌ها (خدمات ثبت‌شده در بازه)</h3>
             @if (r.Stations.Count == 0) { <div class="empty" style="padding:14px">در این بازه خدمتی ثبت نشده است.</div> }
             else
             {
@@ -70,7 +70,7 @@ else
                 }</tbody></table>
             }
 
-            <h3 style="margin-top:20px">📦 درخواست‌های قطعه در بازه: @Labels.FaDigits(r.PartRequestsTotal.ToString())</h3>
+            <h3 style="margin-top:20px"><Icon Name="box" /> درخواست‌های قطعه در بازه: @Labels.FaDigits(r.PartRequestsTotal.ToString())</h3>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
                 @foreach (var kv in r.PartRequestsByStatus)
                 {
@@ -84,7 +84,7 @@ else
 
     <div class="grid grid-2" style="margin-top:16px;align-items:start">
         <div class="card">
-            <h3>🏆 قطعات پرمصرف (تحویل و مصرف‌شده در بازه)</h3>
+            <h3><Icon Name="trophy" /> قطعات پرمصرف (تحویل و مصرف‌شده در بازه)</h3>
             @if (r.TopParts.Count == 0) { <div class="empty" style="padding:14px">مصرفی در این بازه ثبت نشده است.</div> }
             else
             {
@@ -97,8 +97,8 @@ else
             }
         </div>
         <div class="card">
-            <h3>⚠️ موجودی کم (۵ و کمتر)</h3>
-            @if (r.LowStock.Count == 0) { <div class="empty" style="padding:14px">قطعه‌ای در آستانه اتمام نیست. 🎉</div> }
+            <h3><Icon Name="warning" /> موجودی کم (۵ و کمتر)</h3>
+            @if (r.LowStock.Count == 0) { <div class="empty" style="padding:14px">قطعه‌ای در آستانه اتمام نیست. <Icon Name="sparkle" /> </div> }
             else
             {
                 <table class="table-w"><thead><tr><th>قطعه</th><th>کد</th><th>موجودی</th></tr></thead>

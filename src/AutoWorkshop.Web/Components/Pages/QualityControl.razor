@@ -7,16 +7,16 @@
 <PageTitle>کنترل کیفیت | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>✅ کنترل کیفیت (QC)</h1><p>ثبت چک‌لیست پایان کار ایستگاه‌ها و بازرسی نهایی QC در این بخش انجام می‌شود. تا تأییدهای لازم کامل نشوند، خودرو آماده تحویل نمی‌شود.</p></div>
+    <div><h1><Icon Name="check-circle" /> کنترل کیفیت (QC)</h1><p>ثبت چک‌لیست پایان کار ایستگاه‌ها و بازرسی نهایی QC در این بخش انجام می‌شود. تا تأییدهای لازم کامل نشوند، خودرو آماده تحویل نمی‌شود.</p></div>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_msg is not null) { <div class="alert-ok">@_msg</div> }
 
 <AuthorizeView Roles="Admin,Technician">
     <Authorized>
         <div class="card" style="margin-bottom:16px">
-            <h3>🧰 چک‌لیست پایان کار ایستگاه‌ها</h3>
+            <h3><Icon Name="box" /> چک‌لیست پایان کار ایستگاه‌ها</h3>
             <p style="font-size:12.5px;color:var(--muted)">چک‌لیست‌های تعریف‌شده توسط مدیر فقط در این بخش ثبت می‌شوند. تکنسین نتیجه و شرح موارد را پس از انجام کار ذخیره می‌کند؛ سپس از بخش ایستگاه کاری می‌تواند اتمام کار را تأیید کند.</p>
             @if (_checklistQueue.Count == 0)
             { <div class="empty">کار در حال انجامی با چک‌لیست ثبت‌شده برای ایستگاه شما پیدا نشد.</div> }
@@ -68,7 +68,7 @@
                                     @if (item.Result == WorkChecklistResult.Fail)
                                     {
                                         <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
-                                            <label class="btn-ghost" style="padding:6px 10px;cursor:pointer" for="@photoInputId">📷 افزودن عکس مدرک</label>
+                                            <label class="btn-ghost" style="padding:6px 10px;cursor:pointer" for="@photoInputId"><Icon Name="camera" /> افزودن عکس مدرک</label>
                                             <InputFile id="@photoInputId" class="file-hidden" accept="image/jpeg,image/png,image/webp" capture="environment" disabled="@(_uploadingQcChecklistPhotoId == item.Id)" OnChange="e => UploadQcChecklistPhotoAsync(item, e)" />
                                             <span style="font-size:11px;color:var(--muted)">@item.Photos.Count از ۵ عکس</span>
                                         </div>
@@ -81,12 +81,12 @@
                             { <div class="alert-err">برای اتمام ایستگاه، همهٔ موارد اجباری را بررسی کنید.</div> }
                             @if (_qcChecklistItems.Any(x => x.Result == WorkChecklistResult.Fail))
                             { <div class="alert-err">مورد مردود نیازمند شرح اصلاح است و باید پیش از اتمام کار پیگیری شود.</div> }
-                            <button type="button" class="btn-main" disabled="@_savingQcChecklist" @onclick="SaveQcChecklistAsync">💾 ذخیرهٔ چک‌لیست</button>
+                            <button type="button" class="btn-main" disabled="@_savingQcChecklist" @onclick="SaveQcChecklistAsync"><Icon Name="save" /> ذخیرهٔ چک‌لیست</button>
                             <a class="btn-ghost" style="margin-inline-start:8px" href="/stations">بازگشت به ایستگاه کاری</a>
                             @if (_qcChecklistMessage is not null) { <div class="alert-ok" style="margin-top:8px">@_qcChecklistMessage</div> }
                             @if (_qcChecklistHistory.Count > 0)
                             {
-                                <details style="margin-top:10px;font-size:11.5px"><summary style="cursor:pointer;color:var(--teal);font-weight:700">🕘 امضا و تاریخچهٔ تغییرات</summary>
+                                <details style="margin-top:10px;font-size:11.5px"><summary style="cursor:pointer;color:var(--teal);font-weight:700"><Icon Name="history" /> امضا و تاریخچهٔ تغییرات</summary>
                                     @foreach (var entry in _qcChecklistHistory)
                                     {
                                         <div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>@entry.Action</b> · @(entry.FullName ?? entry.Username) · @Labels.ToFa(entry.CreatedAt)<div style="overflow-wrap:anywhere;color:var(--muted)">@entry.Description</div></div>
@@ -105,14 +105,14 @@
     <Authorized>
 <div class="grid" style="grid-template-columns:.9fr 1.1fr;align-items:start">
     <div class="card">
-        <h3>🚗 صف کنترل کیفیت (@_queue.Count)</h3>
+        <h3><Icon Name="car" /> صف کنترل کیفیت (@_queue.Count)</h3>
         @if (_queue.Count == 0) { <div class="empty">خودرویی در صف QC نیست. با اتمام کار همه ایستگاه‌های یک پذیرش، خودرو خودکار وارد این صف می‌شود.</div> }
         @foreach (var r in _queue)
         {
             <div class="marker-row" style="cursor:pointer;@(_selected?.Id == r.Id ? "border-color:var(--teal);background:#f0fdfa" : "")" @onclick="() => SelectAsync(r)">
                 <div style="flex:1">
                     <span class="plate">@r.PlateNumber</span> <b>@r.VehicleTitle</b>
-                    <div style="color:var(--muted);font-size:12.5px">@r.ReceptionNumber · @r.OwnerName · ورود: @Labels.ToFa(r.EntryAt) · 📍 @r.MarkerCount آسیب بدنه</div>
+                    <div style="color:var(--muted);font-size:12.5px">@r.ReceptionNumber · @r.OwnerName · ورود: @Labels.ToFa(r.EntryAt) · <Icon Name="pin" /> @r.MarkerCount آسیب بدنه</div>
                 </div>
                 <span class="badge badge-violet">در صف QC</span>
             </div>
@@ -120,27 +120,27 @@
 
         @if (_history.Count > 0)
         {
-            <h3 style="margin-top:20px">🕘 سوابق QC این خودرو</h3>
+            <h3 style="margin-top:20px"><Icon Name="history" /> سوابق QC این خودرو</h3>
             @foreach (var q in _history)
             {
                 <div class="marker-row"><div style="flex:1">
                     <b>@Labels.QcResult(q.Result)</b> — @q.InspectorName
                     <span class="badge @(q.Result == QcResult.Approved ? "badge-green" : "badge-red")">@Labels.QcResult(q.Result)</span>
                     <div style="color:var(--muted);font-size:12.5px">@Labels.ToFa(q.InspectedAt) · @q.Notes</div>
-                    <div style="font-size:12px">@string.Join(" · ", q.Checklist.Select(c => $"{(c.Value ? "✔" : "✖")} {c.Key}"))</div>
+                    <div style="font-size:12px">@string.Join(" · ", q.Checklist.Select(c => $"{(c.Value ? "قبول" : "رد")} {c.Key}"))</div>
                 </div></div>
             }
         }
     </div>
 
     <div class="card">
-        <h3>🔍 فرم بازرسی کارشناس</h3>
+        <h3><Icon Name="search" /> فرم بازرسی کارشناس</h3>
         @if (_selected is null) { <div class="empty">از صف سمت راست، یک خودرو را انتخاب کنید.</div> }
         else
         {
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
                 <span class="plate">@_selected.PlateNumber</span>
-                <a class="btn-ghost" style="padding:6px 12px" href="/receptions/@_selected.Id">جزئیات پذیرش ←</a>
+                <a class="btn-ghost" style="padding:6px 12px" href="/receptions/@_selected.Id">جزئیات پذیرش <Icon Name="arrow-left" /> </a>
             </div>
             <div class="field"><label class="lbl">نام کارشناس QC *</label>
                 <input class="form-control" @bind="_inspector" placeholder="نام کارشناس تأییدکننده" /></div>
@@ -182,9 +182,9 @@
                                         <input class="form-control" @bind="_stationReviewNotes[order.Id]" placeholder="برای رد، دلیل اصلاح را بنویسید" maxlength="2000" />
                                     </div>
                                     <button class="btn-main" disabled="@(string.IsNullOrWhiteSpace(_inspector) || !CanApproveStationChecklist(order) || _reviewingWorkOrderId == order.Id)"
-                                            @onclick="() => ReviewStationChecklistAsync(order, true)">✔ تأیید این ایستگاه</button>
+                                            @onclick="() => ReviewStationChecklistAsync(order, true)"><Icon Name="check" /> تأیید این ایستگاه</button>
                                     <button class="btn-danger-soft" disabled="@(string.IsNullOrWhiteSpace(_inspector) || string.IsNullOrWhiteSpace(_stationReviewNotes[order.Id]) || _reviewingWorkOrderId == order.Id)"
-                                            @onclick="() => ReviewStationChecklistAsync(order, false)">↩ رد و بازگشت به همین ایستگاه</button>
+                                            @onclick="() => ReviewStationChecklistAsync(order, false)"><Icon Name="arrow-left" /> رد و بازگشت به همین ایستگاه</button>
                                 </div>
                                 @if (!CanApproveStationChecklist(order))
                                 { <div class="alert-err" style="margin-top:7px">برای تأیید، هیچ بند مردودی نباشد و همهٔ موارد اجباری توسط تکنسین بررسی شده باشند. در غیر این صورت کار را برای اصلاح برگردانید.</div> }
@@ -192,7 +192,7 @@
                             @if (_stationChecklistAudit.TryGetValue(order.Id, out var auditEvents) && auditEvents.Count > 0)
                             {
                                 <details style="margin-top:8px;font-size:11.5px">
-                                    <summary style="cursor:pointer;color:var(--teal);font-weight:700">🕘 امضا و تاریخچهٔ ثبت/اصلاح</summary>
+                                    <summary style="cursor:pointer;color:var(--teal);font-weight:700"><Icon Name="history" /> امضا و تاریخچهٔ ثبت/اصلاح</summary>
                                     @foreach (var audit in auditEvents)
                                     {
                                         <div style="padding:6px 0;border-bottom:1px solid var(--line)">
@@ -214,15 +214,15 @@
                 @foreach (var item in ChecklistItems)
                 {
                     <span class="check-chip @(_checklist[item] ? "on" : "")" @onclick="() => _checklist[item] = !_checklist[item]">
-                        @(_checklist[item] ? "✔" : "○") @item</span>
+                        @if (_checklist[item]) { <Icon Name="check-circle" Size="sm" /> } else { <Icon Name="circle" Size="sm" /> } <text> @item</text></span>
                 }
             </div>
             <div class="field"><label class="lbl">یادداشت کارشناس</label>
                 <textarea class="form-control" rows="3" @bind="_notes" placeholder="نتیجه تست رانندگی، ایرادهای باقی‌مانده و…"></textarea></div>
 
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button class="btn-main" disabled="@(!StationChecklistReviewsPassed)" @onclick="() => SubmitAsync(true)">✅ قبول QC → آماده تحویل</button>
-                <button class="btn-danger-soft" style="padding:11px 18px" @onclick="() => SubmitAsync(false)">✖ رد QC → برگشت به تعمیر</button>
+                <button class="btn-main" disabled="@(!StationChecklistReviewsPassed)" @onclick="() => SubmitAsync(true)"><Icon Name="check-circle" /> قبول QC <Icon Name="arrow-right" /> آماده تحویل</button>
+                <button class="btn-danger-soft" style="padding:11px 18px" @onclick="() => SubmitAsync(false)"><Icon Name="x" /> رد QC <Icon Name="arrow-right" /> برگشت به تعمیر</button>
             </div>
             <p style="color:var(--muted);font-size:12.5px;margin-top:10px">در صورت رد، وضعیت خودرو به «در حال تعمیر» برمی‌گردد و از صفحه جزئیات پذیرش می‌توانید آن را دوباره به ایستگاه ارجاع دهید.</p>
         }
@@ -436,8 +436,8 @@
         if (!ok) { _error = PrettyErr(err); return; }
         _error = null;
         _msg = approved
-            ? "🎉 QC قبول شد؛ خودرو «آماده تحویل» است و از جزئیات پذیرش می‌توانید فاکتور بسازید."
-            : "↩ QC رد شد؛ خودرو به چرخه تعمیر برگشت.";
+            ? "QC قبول شد؛ خودرو «آماده تحویل» است و از جزئیات پذیرش می‌توانید فاکتور بسازید."
+            : "QC رد شد؛ خودرو به چرخه تعمیر برگشت.";
         _history = await Api.GetQcHistoryAsync(_selected.Id);
         _selected = null; _notes = ""; _stationOrders = new(); _stationChecklistAudit = new();
         await LoadQueueAsync();
@@ -459,8 +459,8 @@
 
     private static string StationChecklistLabel(WorkChecklistResult result) => result switch
     {
-        WorkChecklistResult.Pass => "✔ قبول",
-        WorkChecklistResult.Fail => "✖ مردود",
+        WorkChecklistResult.Pass => "قبول",
+        WorkChecklistResult.Fail => "مردود",
         WorkChecklistResult.NotApplicable => "— قابل‌اعمال نیست",
         _ => "○ بررسی‌نشده"
     };

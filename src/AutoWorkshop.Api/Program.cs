@@ -907,8 +907,8 @@ app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderC
         {
             var action = previousResult == WorkChecklistResult.NotChecked && input.Result != WorkChecklistResult.NotChecked
                 ? "ثبت نتیجهٔ چک‌لیست ایستگاه" : "اصلاح نتیجهٔ چک‌لیست ایستگاه";
-            var description = $"کار #{wo.Id}، بند #{item.Id} «{item.Title}»: {ChecklistResultLabel(previousResult)} ← {ChecklistResultLabel(input.Result)}؛ " +
-                $"توضیح قبلی: {previousNotes ?? "—"}؛ توضیح جدید: {note ?? "—"}؛ تکنسین: {previousTechnician ?? "—"} ← {nextTechnician ?? "—"}";
+            var description = $"کار #{wo.Id}، بند #{item.Id} «{item.Title}»: {ChecklistResultLabel(previousResult)} به {ChecklistResultLabel(input.Result)}؛ " +
+                $"توضیح قبلی: {previousNotes ?? "—"}؛ توضیح جدید: {note ?? "—"}؛ تکنسین: {previousTechnician ?? "—"} به {nextTechnician ?? "—"}";
             AddChecklistAuditEntry(db, wo.Id, auditActor, action, description, now);
         }
         item.Result = input.Result;

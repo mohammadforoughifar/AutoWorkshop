@@ -9,7 +9,7 @@
 <PageTitle>موجودی انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>موجودی انبار توتال</h1><p>ماندهٔ مقداری و ریالی بر اساس اسناد قطعی؛ کاملاً جدا از قطعات تعمیرگاه AutoPro.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">فیلترها</button><button class="btn-ghost" disabled="@(_page.Items.Count==0)" @onclick="ExportCsvAsync">CSV صفحه</button><a class="btn-main" href="/inv/documents">＋ سند انبار</a></div></div>
-@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+@if(_error is not null){<div class="alert-err"><Icon Name="warning" /> @_error</div>}
 <div class="grid grid-4" style="margin-bottom:14px">
  <section class="card"><small>کل ردیف‌های فیلتر</small><div style="font-size:1.35rem;font-weight:800">@_page.TotalCount</div></section>
  <section class="card"><small>جمع تعداد صفحه</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Sum(x=>x.Quantity).ToString("N3")</div></section>

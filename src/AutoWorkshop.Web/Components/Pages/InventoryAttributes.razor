@@ -7,11 +7,11 @@
 <PageTitle>ویژگی‌های کالا | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>🏷️ ویژگی‌های کالا</h1><p>تعریف ویژگی‌های نوع‌دار و گزینه‌های فهرستی برای گروه‌های کالایی؛ این مرحله مدیریت تعریف‌ها را اضافه می‌کند و هنوز فرم ثبت مقدار ویژگی روی هر کالا در فاز بعد تکمیل می‌شود.</p></div>
+    <div><h1><Icon Name="tag" /> ویژگی‌های کالا</h1><p>تعریف ویژگی‌های نوع‌دار و گزینه‌های فهرستی برای گروه‌های کالایی؛ این مرحله مدیریت تعریف‌ها را اضافه می‌کند و هنوز فرم ثبت مقدار ویژگی روی هر کالا در فاز بعد تکمیل می‌شود.</p></div>
     <button class="btn-ghost" @onclick="New">＋ ویژگی تازه</button>
 </div>
 
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert-err">⚠️ @_error</div> }
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (!string.IsNullOrWhiteSpace(_message)) { <div class="alert-ok">@_message</div> }
 
 <div class="grid grid-2" style="align-items:start">

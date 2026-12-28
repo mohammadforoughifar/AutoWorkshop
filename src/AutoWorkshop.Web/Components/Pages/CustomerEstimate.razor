@@ -14,17 +14,17 @@
 else if (_gate is null)
 {
     <div class="card" style="padding:28px;text-align:center">
-        <div style="font-size:42px">🔒</div><h2>پیوند معتبر نیست</h2>
+        <div style="font-size:42px"><Icon Name="lock" /> </div><h2>پیوند معتبر نیست</h2>
         <p style="color:#65758b">این برآورد پیدا نشد یا پیوند آن باطل شده است. برای دریافت پیوند تازه با تعمیرگاه تماس بگیرید.</p>
     </div>
 }
 else if (_estimate is null)
 {
     <div class="card" style="padding:24px;border-radius:18px;box-shadow:0 12px 36px #122b4612">
-        <div style="font-size:38px">🛡️</div><h1 style="font-size:23px">تأیید شمارهٔ همراه</h1>
+        <div style="font-size:38px"><Icon Name="shield" /> </div><h1 style="font-size:23px">تأیید شمارهٔ همراه</h1>
         <p style="line-height:1.9;color:#65758b">برای حفاظت از مبلغ برآورد و اطلاعات خودرو، ابتدا کد یک‌بارمصرف را تأیید کنید. کد به شمارهٔ ثبت‌شده در تعمیرگاه ارسال می‌شود: <b>@_gate.MaskedMobile</b></p>
         @if (_gate.ExpiresAt is not null) { <p style="font-size:13px">مهلت پاسخ‌گویی به برآورد: @Labels.ToFa(_gate.ExpiresAt.Value)</p> }
-        @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+        @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
         @if (_message is not null) { <div class="alert-ok">@_message</div> }
         <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:14px 0">
             <button class="btn-main" disabled="@_busy" @onclick="SendOtpAsync">@(_otpSent ? "ارسال دوبارهٔ کد" : "ارسال کد پیامکی")</button>
@@ -42,7 +42,7 @@ else
 {
     <div class="card" style="padding:24px;border-radius:18px;box-shadow:0 12px 36px #122b4612">
         <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
-            <div><h1 style="font-size:24px;margin:0 0 8px">🧾 @_estimate.Title · نسخهٔ @_estimate.Revision</h1><div style="color:#65758b">پذیرش @_estimate.ReceptionNumber</div></div>
+            <div><h1 style="font-size:24px;margin:0 0 8px"><Icon Name="receipt" /> @_estimate.Title · نسخهٔ @_estimate.Revision</h1><div style="color:#65758b">پذیرش @_estimate.ReceptionNumber</div></div>
             <span style="background:@StatusColor;padding:8px 12px;border-radius:30px;font-weight:700;color:#17324f">@StatusText</span>
         </div>
         <div style="background:#f5f8fb;border-radius:12px;padding:14px;margin:18px 0;line-height:2">
@@ -64,7 +64,7 @@ else
             <div style="font-size:20px;color:#087c78;border-top:1px solid #dce5ee;padding-top:7px">مبلغ نهایی: <b>@Labels.Money(_estimate.GrandTotal)</b> تومان</div>
         </div>
 
-        @if (_error is not null) { <div class="alert-err" style="margin-top:14px">⚠️ @_error</div> }
+        @if (_error is not null) { <div class="alert-err" style="margin-top:14px"><Icon Name="warning" /> @_error</div> }
         @if (_message is not null) { <div class="alert-ok" style="margin-top:14px">@_message</div> }
         @if (_estimate.Status == EstimateStatus.Sent && _gate.CanRespond)
         {
@@ -84,14 +84,14 @@ else
                 <span>اینجانب برآورد هزینه و شرح خدمات بالا را مطالعه و تأیید می‌کنم و اجازهٔ شروع تعمیرات مندرج در این برآورد را می‌دهم. می‌دانم هر کار اضافه یا افزایش هزینه باید جداگانه به تأیید من برسد.</span>
             </label>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
-                <button class="btn-main" disabled="@_busy" @onclick="() => RespondAsync(true)">✅ تأیید برآورد و امضای الکترونیکی</button>
+                <button class="btn-main" disabled="@_busy" @onclick="() => RespondAsync(true)"><Icon Name="check-circle" /> تأیید برآورد و امضای الکترونیکی</button>
                 <button class="btn-ghost" disabled="@_busy" @onclick="() => RespondAsync(false)">رد برآورد</button>
             </div>
             <p style="font-size:11px;color:#718097;line-height:1.8;margin-top:12px">با تأیید، نام، شمارهٔ تأییدشده، زمان، IP و اثرانگشت فایل امضا ثبت می‌شود. این امضای الکترونیکی درون‌سامانه‌ای است و گواهی امضای دیجیتال مرجع صدور نیست.</p>
         }
         else if (_estimate.Status == EstimateStatus.Approved)
         {
-            <div class="alert-ok" style="margin-top:18px">✅ این برآورد در @Labels.ToFa(_estimate.RespondedAt ?? _estimate.SentAt) با نام <b>@_estimate.RespondedName</b> تأیید و امضا شده است.</div>
+            <div class="alert-ok" style="margin-top:18px"><Icon Name="check-circle" /> این برآورد در @Labels.ToFa(_estimate.RespondedAt ?? _estimate.SentAt) با نام <b>@_estimate.RespondedName</b> تأیید و امضا شده است.</div>
         }
         else if (_estimate.Status == EstimateStatus.Rejected)
         {

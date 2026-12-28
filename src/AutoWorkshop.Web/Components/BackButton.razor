@@ -1,7 +1,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 
-<button type="button" class="btn-ghost" @onclick="GoBackAsync">↩ @Text</button>
+<button type="button" class="btn-ghost" @onclick="GoBackAsync"><Icon Name="arrow-left" /> @Text</button>
 
 @code {
     [Parameter] public string Text { get; set; } = "برگشت به صفحه قبل";

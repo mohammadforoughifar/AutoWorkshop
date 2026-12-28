@@ -9,17 +9,17 @@
 
 <div class="page-head">
     <div>
-        <h1>🚗 کارتابل تحویل خودرو</h1>
+        <h1><Icon Name="car" /> کارتابل تحویل خودرو</h1>
         <p>فاکتور، گزارش کار انجام‌شده، تأیید QC و تسویه را یک‌جا بررسی کنید. تحویل فقط بعد از تأیید همهٔ چک‌لیست‌ها و پرداخت کامل فاکتور ممکن است.</p>
     </div>
 </div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 @if (_shareMessage is not null) { <div class="alert-ok">@_shareMessage</div> }
 
 <div class="grid" style="grid-template-columns:.9fr 1.1fr;align-items:start">
     <section class="card">
-        <h3>⏳ آمادهٔ تحویل (@_ready.Count)</h3>
+        <h3><Icon Name="clock" /> آمادهٔ تحویل (@_ready.Count)</h3>
         @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
         else if (_ready.Count == 0) { <div class="empty">خودرویی در صف تحویل نیست.</div> }
         @foreach (var r in _ready)
@@ -36,7 +36,7 @@
             </button>
         }
 
-        <h3 style="margin-top:24px">✅ تحویل‌شده‌های اخیر (@_delivered.Count)</h3>
+        <h3 style="margin-top:24px"><Icon Name="check-circle" /> تحویل‌شده‌های اخیر (@_delivered.Count)</h3>
         @foreach (var r in _delivered.Take(30))
         {
             <button type="button" class="marker-row" style="width:100%;text-align:right;cursor:pointer" @onclick="() => SelectAsync(r)">
@@ -50,7 +50,7 @@
     <section class="card">
         @if (_selected is null)
         {
-            <h3>📋 فاکتور و گزارش کار</h3>
+            <h3><Icon Name="clipboard" /> فاکتور و گزارش کار</h3>
             <div class="empty">از صف، خودرویی را انتخاب کنید تا فاکتور و خلاصهٔ خدمات و تأییدهای آن نمایش داده شود.</div>
         }
         else
@@ -62,26 +62,26 @@
 
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
                 @if (_invoice is not null)
-                { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank">🧾 چاپ فاکتور</a> }
+                { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank"><Icon Name="receipt" /> چاپ فاکتور</a> }
                 @if (_selected.Status is ReceptionStatus.ReadyForDelivery or ReceptionStatus.Delivered)
                 {
-                    <a class="btn-ghost" href="/print/work-report/@_selected.Id" target="_blank">🖨 گزارش کار</a>
-                    <button class="btn-ghost" @onclick="ShareReportAsync">🔗 کپی پیوند گزارش مشتری</button>
+                    <a class="btn-ghost" href="/print/work-report/@_selected.Id" target="_blank"><Icon Name="printer" /> گزارش کار</a>
+                    <button class="btn-ghost" @onclick="ShareReportAsync"><Icon Name="link" /> کپی پیوند گزارش مشتری</button>
                 }
             </div>
 
-            <h4>🛠️ گزارش کار انجام‌شده</h4>
+            <h4><Icon Name="wrench" /> گزارش کار انجام‌شده</h4>
             @if (_orders.Count == 0) { <div class="empty">کار ایستگاهی ثبت نشده است.</div> }
             @foreach (var order in _orders.OrderBy(x => x.WorkStationName))
             {
                 <div class="marker-row"><div style="flex:1">
                     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                        <b>🔧 @order.WorkStationName · @order.TechnicianName</b>
+                        <b><Icon Name="wrench" /> @order.WorkStationName · @order.TechnicianName</b>
                         <span class="badge @Labels.WorkOrderCss(order.Status)">@Labels.WorkOrderStatus(order.Status)</span>
                     </div>
                     @if (order.StationChecklist.Count > 0)
                     {
-                        <div style="font-size:12px;margin:5px 0">تأیید چک‌لیست QC: <b>@(order.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved ? "✅ تأییدشده" : "⏳ در انتظار")</b>
+                        <div style="font-size:12px;margin:5px 0">تأیید چک‌لیست QC: <b>@if (order.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved) { <Icon Name="check-circle" /> <text>تأییدشده</text> } else { <Icon Name="clock" /> <text>در انتظار</text> }</b>
                             @if (order.ChecklistQcReviewedAt is not null) { <span> · @order.ChecklistQcReviewedBy · @Labels.ToFa(order.ChecklistQcReviewedAt.Value)</span> }
                         </div>
                     }
@@ -95,7 +95,7 @@
             @if (_qcHistory.LastOrDefault() is { } lastQc)
             { <div class="alert-ok">کنترل کیفیت نهایی: @Labels.QcResult(lastQc.Result) · @lastQc.InspectorName · @Labels.ToFa(lastQc.InspectedAt)</div> }
 
-            <h4 style="margin-top:18px">🧾 فاکتور</h4>
+            <h4 style="margin-top:18px"><Icon Name="receipt" /> فاکتور</h4>
             @if (_invoice is null && _selected.Status == ReceptionStatus.ReadyForDelivery)
             {
                 <div class="grid grid-2">
@@ -117,9 +117,9 @@
                     <div style="text-align:left;line-height:2;margin-top:8px">جمع: @Labels.Money(_invoice.SubTotal)<br />تخفیف: − @Labels.Money(_invoice.Discount)<br />مالیات: @Labels.Money(_invoice.TaxAmount)<br /><b style="font-size:17px">قابل پرداخت: @Labels.Money(_invoice.GrandTotal)</b></div>
                 </div></div>
                 @if (!_invoice.IsPaid && _selected.Status == ReceptionStatus.ReadyForDelivery)
-                { <button class="btn-ghost" disabled="@_working" @onclick="MarkPaidAsync">💰 ثبت تسویهٔ کامل</button> }
+                { <button class="btn-ghost" disabled="@_working" @onclick="MarkPaidAsync"><Icon Name="money" /> ثبت تسویهٔ کامل</button> }
                 @if (_invoice.IsPaid && _selected.Status == ReceptionStatus.ReadyForDelivery)
-                { <button class="btn-main" disabled="@_working" @onclick="DeliverAsync">🚗 تأیید تحویل خودرو</button> }
+                { <button class="btn-main" disabled="@_working" @onclick="DeliverAsync"><Icon Name="car" /> تأیید تحویل خودرو</button> }
                 @if (_selected.Status == ReceptionStatus.Delivered)
                 { <div class="alert-ok">خودرو تحویل شده است. گزارش و فاکتور همچنان قابل مشاهده و چاپ‌اند.</div> }
             }

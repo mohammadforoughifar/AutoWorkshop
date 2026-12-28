@@ -8,7 +8,7 @@
 <PageTitle>مدیریت انبارها | انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>مدیریت انبارها</h1><p>انبارهای ماژول توتال مستقل از انبارهای فعلی AutoPro نگه‌داری می‌شوند.</p></div><button class="btn-ghost" @onclick="New">＋ انبار تازه</button></div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
     <section class="card"><h3>انبارها (@_items.Count)</h3>
@@ -19,7 +19,7 @@
         </tbody></table></div>}
     </section>
 <TotallModal Open="@_modalOpen" Title="مشخصات انبار" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
     <div class="grid grid-2">
             <label>نام انبار *<input class="form-control" maxlength="150" data-required data-label="نام انبار" @bind="_form.Name" /></label>
             <label>کد انبار<input class="form-control mono" maxlength="30" @bind="_form.Code" /></label>

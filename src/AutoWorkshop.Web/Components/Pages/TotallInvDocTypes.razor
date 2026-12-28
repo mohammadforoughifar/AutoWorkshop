@@ -8,17 +8,17 @@
 <PageTitle>انواع سند | انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>انواع سند انبار</h1><p>تعریف رسید، حواله و انتقال؛ کدها و تنظیمات این کاتالوگ مستقل از موجودیت‌های انبار AutoPro هستند.</p></div><button class="btn-main" @onclick="New">＋ نوع سند جدید</button></div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
  <section class="card"><h3>انواع سند (@_items.Count)</h3>
   @if (_items.Count == 0) { <div class="empty">نوع سندی تعریف نشده است.</div> }
   else { <div style="overflow:auto"><table class="table-w"><thead><tr><th>کد / عنوان</th><th>ماهیت</th><th>اسناد</th><th>وضعیت</th><th></th></tr></thead><tbody>
-   @foreach (var x in _items) { <tr @key="x.Id"><td><b><span class="totall-doc-type-icon">@x.Icon</span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(x.Color)"></span>@x.Name</b><small style="display:block;color:var(--muted)">@x.Code · پیشوند @x.NumberPrefix</small></td><td>@x.NatureTitle @(x.RequiresParty ? " · طرف حساب لازم" : "")</td><td>@x.DocCount</td><td>@(x.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(x)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(x)">حذف</button></td></tr> }
+   @foreach (var x in _items) { <tr @key="x.Id"><td><b><span class="totall-doc-type-icon"><Icon Name="@IconPaths.FromEmoji(x.Icon)" /></span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(x.Color)"></span>@x.Name</b><small style="display:block;color:var(--muted)">@x.Code · پیشوند @x.NumberPrefix</small></td><td>@x.NatureTitle @(x.RequiresParty ? " · طرف حساب لازم" : "")</td><td>@x.DocCount</td><td>@(x.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(x)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(x)">حذف</button></td></tr> }
   </tbody></table></div>}
  </section>
 <TotallModal Open="@_modalOpen" Title="مشخصات نوع سند" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
     <div class="grid grid-2">
    <label>کد یکتا *<input class="form-control mono" maxlength="30" data-required data-label="کد یکتا" @bind="_form.Code" /></label>
    <label>عنوان *<input class="form-control" maxlength="120" data-required data-label="عنوان" @bind="_form.Name" /></label>
@@ -33,7 +33,7 @@
    </label>
    <label>آیکن
     <button type="button" class="totall-icon-trigger" @onclick="OpenIcon" aria-haspopup="dialog" aria-expanded="@(_iconOpen ? "true" : "false")">
-     <span class="totall-icon-glyph">@IconGlyph(_form.Icon)</span>
+     <span class="totall-icon-glyph"><Icon Name="@IconPaths.FromEmoji(_form.Icon)" /></span>
      <span>@IconLabel(_form.Icon)</span>
      <span class="totall-icon-trigger-hint">انتخاب آیکن…</span>
     </button>
@@ -57,7 +57,7 @@
     <div class="totall-palette-grid" aria-label="رنگ‌های پیشنهادی">
      @foreach (var color in Palette)
      {
-      <button type="button" class="totall-palette-item @(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "is-selected" : null)" style="background-color:@color" title="@color" aria-label="انتخاب رنگ @color" aria-pressed="@(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "true" : "false")" @onclick="() => SelectColor(color)"><span class="totall-palette-check">✓</span></button>
+      <button type="button" class="totall-palette-item @(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "is-selected" : null)" style="background-color:@color" title="@color" aria-label="انتخاب رنگ @color" aria-pressed="@(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "true" : "false")" @onclick="() => SelectColor(color)"><span class="totall-palette-check"><Icon Name="check" /> </span></button>
      }
     </div>
     <label>کد رنگ دلخواه (هگز ۶ رقمی)
@@ -89,13 +89,13 @@
      @foreach (var item in IconSet)
      {
       <button type="button" class="totall-icon-item @(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "is-selected" : null)" title="@item.Label" aria-label="@item.Label" aria-pressed="@(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "true" : "false")" @onclick="() => SelectIcon(item.Icon)">
-       <span class="totall-icon-glyph">@item.Icon</span>
+       <span class="totall-icon-glyph"><Icon Name="@IconPaths.FromEmoji(item.Icon)" /></span>
        <span class="totall-icon-label">@item.Label</span>
       </button>
      }
     </div>
     <div class="totall-palette-preview">
-     <span class="totall-icon-glyph">@IconGlyph(_pendingIcon)</span>
+     <span class="totall-icon-glyph"><Icon Name="@IconPaths.FromEmoji(_pendingIcon)" /></span>
      <span>پیش‌نمایش: @IconLabel(_pendingIcon) · @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
     </div>
    </div>
@@ -129,7 +129,6 @@
   ("💧","روغن و مایعات"), ("🧴","مواد شیمیایی"), ("⚡","برقی"), ("🛠️","ابزار"),
   ("📊","شمارش انبار"), ("⏳","امانی"), ("🏷️","برچسب"), ("⭐","ویژه")
  ];
- private static string IconGlyph(string? icon) => string.IsNullOrWhiteSpace(icon) ? "—" : icon;
  private static string IconLabel(string? icon)
  {
   if (string.IsNullOrWhiteSpace(icon)) return "بدون آیکن";

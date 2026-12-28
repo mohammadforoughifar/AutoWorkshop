@@ -7,7 +7,7 @@
 <PageTitle>تنظیمات انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>تنظیمات انبار توتال</h1><p>قواعد ارزش‌گذاری و کنترل مانده، مستقل از تنظیمات موجودی تعمیرگاه AutoPro.</p></div><button class="btn-main" disabled="@_loading" @onclick="OpenSettingsModal">ویرایش تنظیمات</button></div>
-@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+@if(_error is not null){<div class="alert-err"><Icon Name="warning" /> @_error</div>}
 @if(_message is not null){<div class="alert-ok">@_message</div>}
 @if(_loading){<section class="card"><div class="empty">در حال بارگذاری…</div></section>}
 else
@@ -28,7 +28,7 @@ else
 }
 <section class="card" style="margin-top:14px">
  <div class="totall-grid-toolbar"><div><h3>پیش‌بررسی اتصال AutoPro و Totall</h3><p style="margin:4px 0 0;color:var(--muted);font-size:12px">فقط‌خواندنی؛ کد/بارکد و مانده‌ها را مقایسه می‌کند و هیچ تغییری اعمال نمی‌کند.</p></div><button class="btn-ghost" disabled="@_unificationLoading" @onclick="LoadUnificationDryRunAsync">@(_unificationLoading ? "در حال بررسی…" : "اجرای پیش‌بررسی")</button></div>
- @if (_unificationError is not null) { <div class="alert-err">⚠️ @_unificationError</div> }
+ @if (_unificationError is not null) { <div class="alert-err"><Icon Name="warning" /> @_unificationError</div> }
  @if (_unification is not null)
  {
   <div class="grid grid-4" style="margin-top:12px">
@@ -55,7 +55,7 @@ else
  }
 </section>
 <TotallModal Open="@_modalOpen" Title="ویرایش تنظیمات انبار" Subtitle="تغییرات قیمت‌گذاری ممکن است باعث بازسازی دفتر و ماندهٔ اسناد قطعی شود." OnClose="CloseModal">
- @if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+ @if(_error is not null){<div class="alert-err"><Icon Name="warning" /> @_error</div>}
  <h3>قواعد گردش و ارزش‌گذاری</h3>
  <div class="grid grid-2">
   <label>روش قیمت‌گذاری پیش‌فرض<select class="form-select" @bind="_form.CostingMethod"><option value="Average">میانگین موزون</option><option value="FIFO">FIFO · اولین وارده</option><option value="LIFO">LIFO · آخرین وارده</option></select></label>

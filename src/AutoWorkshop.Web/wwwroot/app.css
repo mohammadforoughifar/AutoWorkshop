@@ -1509,16 +1509,62 @@ kbd {
 .totall-diag-fix code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-family: inherit; direction: ltr; display: inline-block; }
 .totall-doc-party-add { display: inline-block; margin-top: 6px; padding: 6px 12px; font-size: 11.5px; }
 
-/* ---------- آیکن‌های ایموجی: نمایش رنگی و بدون مربّع تُخالی ---------- */
-/* چرا: گلیف‌های متنی مثل ▦/⌕/▣ در فونت پروژه گلیف ندارند و به‌صورت مربّع نامفهوم دیده می‌شدند. */
-.station-selector-icon,
-.station-search-icon,
-.station-autocomplete-item-icon,
-.part-request-hero-icon,
-.part-request-search-box > span,
-.totall-jalali-toggle {
-    font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Vazirmatn', Tahoma, sans-serif;
-    font-variant-emoji: emoji;
-    line-height: 1;
+
+/* ---------- پک آیکن خطی (جای ایموجی) — ۲۴×۲۴، stroke، بدون CDN ---------- */
+.aw-icon {
+    width: 17px; height: 17px; flex: 0 0 auto; fill: none;
+    stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+    vertical-align: -3px;
 }
-.station-selector-icon { font-size: 19px; }
+.aw-icon-sm { width: 14px; height: 14px; vertical-align: -2px; }
+.aw-icon-lg { width: 20px; height: 20px; vertical-align: -4px; }
+.aw-icon-xl { width: 26px; height: 26px; vertical-align: -5px; }
+
+/* چیپ نرم: آیکن داخل مربع گرد با تینت ملایم همان رنگ تم */
+.aw-chip {
+    display: inline-grid; place-items: center; flex: 0 0 auto;
+    width: 28px; height: 28px; border-radius: 9px;
+    background: var(--aw-soft, #f1f5f9); color: var(--aw-tone, #475569);
+}
+.aw-chip > .aw-icon { width: 17px; height: 17px; vertical-align: 0; stroke: var(--aw-tone, #475569); }
+.aw-chip-sm { width: 23px; height: 23px; border-radius: 8px; }
+.aw-chip-sm > .aw-icon { width: 14px; height: 14px; }
+.aw-chip-lg { width: 34px; height: 34px; border-radius: 11px; }
+.aw-chip-lg > .aw-icon { width: 20px; height: 20px; }
+
+.aw-chip-teal   { --aw-tone: var(--teal);   --aw-soft: #e6fffb; }
+.aw-chip-blue   { --aw-tone: var(--blue);   --aw-soft: #eff6ff; }
+.aw-chip-amber  { --aw-tone: #b45309;       --aw-soft: #fffbeb; }
+.aw-chip-violet { --aw-tone: var(--violet); --aw-soft: #f5f3ff; }
+.aw-chip-red    { --aw-tone: #dc2626;       --aw-soft: #fef2f2; }
+.aw-chip-green  { --aw-tone: var(--green);  --aw-soft: #f0fdf4; }
+.aw-chip-slate  { --aw-tone: #475569;       --aw-soft: #f1f5f9; }
+
+/* روی سایدبار/زمینهٔ تیره: چیپ شیشه‌ای و آیکن با تینت روشن همان رنگ */
+.sidebar .aw-chip, .navitem .aw-chip, .aw-on-dark .aw-chip { background: rgba(255, 255, 255, .10); }
+.sidebar .aw-chip-teal,   .navitem .aw-chip-teal,   .aw-on-dark .aw-chip-teal   { --aw-tone: #5eead4; }
+.sidebar .aw-chip-blue,   .navitem .aw-chip-blue,   .aw-on-dark .aw-chip-blue   { --aw-tone: #93c5fd; }
+.sidebar .aw-chip-amber,  .navitem .aw-chip-amber,  .aw-on-dark .aw-chip-amber  { --aw-tone: #fcd34d; }
+.sidebar .aw-chip-violet, .navitem .aw-chip-violet, .aw-on-dark .aw-chip-violet { --aw-tone: #c4b5fd; }
+.sidebar .aw-chip-red,    .navitem .aw-chip-red,    .aw-on-dark .aw-chip-red    { --aw-tone: #fca5a5; }
+.sidebar .aw-chip-green,  .navitem .aw-chip-green,  .aw-on-dark .aw-chip-green  { --aw-tone: #86efac; }
+.sidebar .aw-chip-slate,  .navitem .aw-chip-slate,  .aw-on-dark .aw-chip-slate  { --aw-tone: #cbd5e1; }
+.navitem.active .aw-chip { background: rgba(255, 255, 255, .20); }
+.navitem.active .aw-chip > .aw-icon { stroke: #fff; }
+
+/* نوار کناری: چیپ جای گلیف متنی */
+.navmenu .navitem > .navicon { width: 26px; flex: 0 0 26px; display: inline-flex; justify-content: center; }
+.navmenu .navicon > .aw-chip { width: 26px; height: 26px; border-radius: 8px; }
+.navmenu .navicon > .aw-chip > .aw-icon { width: 15px; height: 15px; }
+.navmenu .nav-group-icon { width: 26px; display: inline-flex; justify-content: center; }
+.navmenu .nav-group-icon > .aw-chip { width: 24px; height: 24px; border-radius: 8px; }
+.navmenu .nav-group-icon > .aw-chip > .aw-icon { width: 14px; height: 14px; }
+.navmenu .nav-chevron { font-size: 0; display: inline-flex; }
+/* آیکن‌های داخل عنوان‌ها، دکمه‌ها و جدول‌ها کمی خنثی‌تر از متن */
+h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; }
+
+/* چیپ آیکن کارت‌های آماری (همان اندازهٔ قبلی، رنگ از پالت تم) */
+.aw-chip.icon { width: 46px; height: 46px; border-radius: 14px; padding: 0; background: var(--aw-soft); color: var(--aw-tone); }
+.aw-chip.icon > .aw-icon { width: 22px; height: 22px; }
+.dashboard-stats .aw-chip.icon { width: 40px; height: 40px; border-radius: 12px; }
+.dashboard-stats .aw-chip.icon > .aw-icon { width: 20px; height: 20px; }

@@ -9,7 +9,7 @@
 
 <div class="page-head">
     <div>
-        <h1>🔍 DVI و بازرسی فنی</h1>
+        <h1><Icon Name="search" /> DVI و بازرسی فنی</h1>
         <p>بازرسی DVI برای ثبت یافته‌های فنی این پذیرش است؛ چک‌لیست پایان کار هر ایستگاه جداگانه در صفحهٔ ایستگاه و پس از تعمیر تکمیل می‌شود.</p>
         @if (_r is not null)
         {
@@ -17,12 +17,12 @@
         }
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn-ghost" href="/receptions/@Id">← جزئیات پذیرش</a>
+        <a class="btn-ghost" href="/receptions/@Id"><Icon Name="arrow-left" /> جزئیات پذیرش</a>
         <a class="btn-ghost" href="/vehicles/@(_r?.VehicleId ?? 0)">پرونده خودرو</a>
     </div>
 </div>
 
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert-err">⚠️ @_error</div> }
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (!string.IsNullOrWhiteSpace(_message)) { <div class="alert-ok">@_message</div> }
 @if (_r is null) { <div class="empty">در حال بارگذاری…</div> }
 else if (_dvi is null)
@@ -44,8 +44,8 @@ else
             <div><h3 style="margin:0">بازرسی #@_dvi.Id · @_dvi.InspectorName</h3>
                 <div style="color:var(--muted);font-size:12.5px">ایجاد @Labels.ToFa(_dvi.CreatedAt) @( _dvi.CompletedAt is null ? "· باز" : $"· کامل در {Labels.ToFa(_dvi.CompletedAt.Value)}")</div></div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
-                <button class="btn-ghost" disabled="@_busy" @onclick="SaveChecklistAsync">💾 ذخیرهٔ چک‌لیست</button>
-                @if (_dvi.CompletedAt is null) { <button class="btn-main" disabled="@_busy" @onclick="CompleteAsync">✅ تکمیل بازرسی</button> }
+                <button class="btn-ghost" disabled="@_busy" @onclick="SaveChecklistAsync"><Icon Name="save" /> ذخیرهٔ چک‌لیست</button>
+                @if (_dvi.CompletedAt is null) { <button class="btn-main" disabled="@_busy" @onclick="CompleteAsync"><Icon Name="check-circle" /> تکمیل بازرسی</button> }
                 else { <button class="btn-ghost" @onclick="NewInspectionAsync">＋ بازرسی جدید</button> }
             </div>
         </div>
@@ -54,7 +54,7 @@ else
 
     <div class="grid job-layout" style="align-items:start">
         <div class="card">
-            <h3>✅ چک‌لیست بازرسی</h3>
+            <h3><Icon Name="check-circle" /> چک‌لیست بازرسی</h3>
             <p style="color:var(--muted);font-size:12.5px">چک‌لیست را با نام ایستگاه گروه‌بندی و ویرایش کنید. هر بند تازه‌ای که کارشناس ثبت کند، پس از ذخیره به انتهای همین چک‌لیست اضافه می‌شود؛ برای عکس از بخش پیوست استفاده کنید.</p>
             <div style="overflow-x:auto"><table class="table-w" style="min-width:1050px"><thead><tr><th>بخش / بند</th><th>نتیجه</th><th>یادداشت یافته</th><th>مارکر و عکس</th><th></th></tr></thead><tbody>
             @for (var i = 0; i < _items.Count; i++)
@@ -66,7 +66,7 @@ else
                     <td><select class="form-select" value="@item.Result" @onchange="e => item.Result = ParseResult(e)">@foreach (var result in Enum.GetValues<DviResult>()) { <option value="@result">@ResultLabel(result)</option> }</select></td>
                     <td><input class="form-control" style="min-width:190px" @bind="item.Notes" maxlength="2000" placeholder="یادداشت…" /></td>
                     <td><select class="form-select" style="min-width:190px" value="@(item.DamageMarkerId?.ToString() ?? "")" @onchange="e => item.DamageMarkerId = ParseNullableInt(e)"><option value="">— بدون مارکر —</option>@foreach (var marker in _r.DamageMarkers) { <option value="@marker.Id">#@marker.Id · @marker.BodyPart</option> }</select>
-                        @if (saved is not null && saved.Photos.Count > 0) { <div style="font-size:11px;color:var(--muted);margin-top:5px">📸 @saved.Photos.Count عکس</div> }
+                        @if (saved is not null && saved.Photos.Count > 0) { <div style="font-size:11px;color:var(--muted);margin-top:5px"><Icon Name="camera" /> @saved.Photos.Count عکس</div> }
                         @if (saved?.EstimateLineId is not null) { <span class="badge badge-green" style="margin-top:5px">در برآورد #@saved.EstimateLineId</span> }
                     </td>
                     <td><button type="button" class="btn-ghost" style="padding:6px 9px" @onclick="() => SelectItem(item.Id > 0 ? item.Id : 0)">انتخاب</button>
@@ -80,26 +80,26 @@ else
                 <input class="form-control" @bind="_newItem.Title" placeholder="عنوان بند جدید *" />
             </div>
             <button type="button" class="btn-ghost" style="margin-top:8px" disabled="@_busy" @onclick="AddItemAsync">＋ افزودن و ثبت بند در انتهای چک‌لیست</button>
-            <div style="margin-top:12px"><button class="btn-main" disabled="@_busy" @onclick="SaveChecklistAsync">💾 ذخیرهٔ همهٔ تغییرات چک‌لیست</button></div>
+            <div style="margin-top:12px"><button class="btn-main" disabled="@_busy" @onclick="SaveChecklistAsync"><Icon Name="save" /> ذخیرهٔ همهٔ تغییرات چک‌لیست</button></div>
         </div>
 
         <div>
             <div class="card" style="margin-bottom:16px">
-                <h3>📎 پیوست عکس (اختیاری)</h3>
+                <h3><Icon Name="clip" /> پیوست عکس (اختیاری)</h3>
                 @if (SelectedItem is null) { <div class="empty">اول یک بند چک‌لیست را انتخاب کنید.</div> }
                 else
                 {
                     <p style="font-size:12.5px">پیوست برای بند: <b>@SelectedItem.Title</b>. افزودن عکس اختیاری است و نتیجه/یادداشت بند را تغییر نمی‌دهد.</p>
                     <div class="field"><label class="lbl">نقطه/مارکر موجود (اختیاری)</label><select class="form-select" @bind="_findingMarkerId"><option value="0">— ایجاد پیوست مستقل برای این بند —</option>@foreach (var marker in _r.DamageMarkers) { <option value="@marker.Id">#@marker.Id · @marker.BodyPart</option> }</select></div>
                     <div class="field"><label class="lbl">انتخاب عکس از دوربین یا گالری (اختیاری)</label><InputFile class="form-control" accept="image/*" capture="environment" OnChange="e => _photo = e.File" /></div>
-                    <button class="btn-main" style="margin-top:8px" disabled="@_busy || _photo is null" @onclick="UploadAttachmentAsync">📎 افزودن عکس به پیوست</button>
+                    <button class="btn-main" style="margin-top:8px" disabled="@_busy || _photo is null" @onclick="UploadAttachmentAsync"><Icon Name="clip" /> افزودن عکس به پیوست</button>
                     @if (SelectedItem is not null && SelectedItem.Photos.Count > 0)
                     { <div class="marker-photos" style="margin-top:10px">@foreach (var photo in SelectedItem.Photos) { <img src="@WorkshopApiClient.PhotoSrc(photo.Url)" alt="عکس یافته DVI" /> }</div> }
                 }
             </div>
 
             <div class="card">
-                <h3>🧾 پیگیری فنی و برآورد (اختیاری)</h3>
+                <h3><Icon Name="receipt" /> پیگیری فنی و برآورد (اختیاری)</h3>
                 <p style="font-size:12px;color:var(--muted);margin-top:-6px">این ابزارها فقط وقتی لازم‌اند: «افزودن به برآورد» هزینهٔ تعمیر را برای مشتری پیش‌نویس می‌کند؛ «ردشده/موکول‌شده» تصمیم مشتری را ثبت می‌کند و امکان پیگیری بعدی می‌دهد.</p>
                 @if (SelectedItem is null) { <div class="empty">بندی انتخاب نشده است.</div> }
                 else
@@ -138,7 +138,7 @@ else
     </div>
 
     <div class="card" style="margin-top:16px">
-        <h3>⏸️ خدمات ردشده و موکول‌شده از این بازرسی</h3>
+        <h3><Icon Name="pause" /> خدمات ردشده و موکول‌شده از این بازرسی</h3>
         @{ var services = _dvi.Items.SelectMany(x => x.Services).OrderByDescending(x => x.UpdatedAt).ToList(); }
         @if (services.Count == 0) { <div class="empty">هنوز خدمتی با این تصمیم ثبت نشده است.</div> }
         else
@@ -149,7 +149,7 @@ else
                 <tr><td><b>@service.Title</b><div style="font-size:12px;color:var(--muted)">@service.Category · بند #@service.InspectionItemId</div></td>
                     <td><span class="badge @ServiceStatusCss(service.Status)">@ServiceStatusLabel(service.Status)</span><div style="font-size:12px;margin-top:4px">@service.Reason</div></td>
                     <td>@service.Quantity × @Labels.Money(service.UnitPrice)</td>
-                    <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId ←</a> } else if (service.Status == DviServiceStatus.Deferred) { <button class="btn-ghost" style="padding:5px 9px" @onclick="() => CreateServiceJobAsync(service.Id)">ساخت کار موکول‌شده</button> } else { <span>—</span> }</td></tr>
+                    <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId <Icon Name="arrow-left" /> </a> } else if (service.Status == DviServiceStatus.Deferred) { <button class="btn-ghost" style="padding:5px 9px" @onclick="() => CreateServiceJobAsync(service.Id)">ساخت کار موکول‌شده</button> } else { <span>—</span> }</td></tr>
             }
             </tbody></table>
         }
@@ -406,7 +406,7 @@ else
         => int.TryParse(e.Value?.ToString(), out var value) && value > 0 ? value : null;
 
     private static string ResultLabel(DviResult result) => result switch
-    { DviResult.Pass => "✔ سالم", DviResult.Fail => "✖ نیاز به تعمیر", _ => "— بررسی نشده" };
+    { DviResult.Pass => "سالم", DviResult.Fail => "نیاز به تعمیر", _ => "— بررسی نشده" };
     private static string DispositionLabel(DviDisposition value) => value switch
     { DviDisposition.Included => "در برآورد", DviDisposition.Rejected => "ردشده", DviDisposition.Deferred => "موکول‌شده", _ => "بدون تصمیم" };
     private static string DispositionCss(DviDisposition value) => value switch

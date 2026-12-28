@@ -8,7 +8,7 @@
 <PageTitle>تعریف کالا | انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>تعریف کالا</h1><p>کاتالوگ مستقل ERP توتال؛ این کالاها فعلاً از قطعات تعمیرگاه AutoPro جدا هستند.</p></div><button class="btn-main" @onclick="New">＋ کالای جدید</button></div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 <div class="card" style="margin-bottom:14px">
     <div class="grid grid-3" style="align-items:end">
@@ -31,12 +31,12 @@
         </tbody></table></div>
     }
     <div class="totall-pagination" aria-label="صفحه‌بندی فهرست کالاها">
-        <button class="btn-ghost" disabled="@(_pageSkip <= 0 || _loading)" @onclick="PreviousPageAsync">→ قبلی</button>
+        <button class="btn-ghost" disabled="@(_pageSkip <= 0 || _loading)" @onclick="PreviousPageAsync"><Icon Name="arrow-right" /> قبلی</button>
         <span>صفحه @CurrentPage از @TotalPages</span>
         <label>تعداد در صفحه
             <select class="form-select" value="@_pageTake" @onchange="PageSizeChangedAsync"><option value="10">۱۰</option><option value="25">۲۵</option><option value="50">۵۰</option><option value="100">۱۰۰</option></select>
         </label>
-        <button class="btn-ghost" disabled="@(_pageSkip + _pageTake >= _totalCount || _loading)" @onclick="NextPageAsync">بعدی ←</button>
+        <button class="btn-ghost" disabled="@(_pageSkip + _pageTake >= _totalCount || _loading)" @onclick="NextPageAsync">بعدی <Icon Name="arrow-left" /> </button>
     </div>
 </section>
 
@@ -49,7 +49,7 @@
                 <button type="button" class="totall-product-modal-close" aria-label="بستن فرم" @onclick="CloseModalAsync">×</button>
             </div>
             <div class="totall-product-modal-content" data-validate data-form-guard="@_guardId">
-                @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+                @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 
         <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px">@if (_form.Id > 0) { <span class="badge badge-slate">موجودی فعلی: @_currentStock.ToString("N3") @_form.Unit</span> }</div>
         <nav class="product-wizard-stepper" aria-label="مراحل تعریف کالا">
@@ -57,7 +57,7 @@
             {
                 <button type="button" class="product-wizard-step @(item.index == _tab ? "is-current" : item.index < _tab ? "is-complete" : null)"
                         aria-current="@(item.index == _tab ? "step" : null)" @onclick="() => GoToStep(item.index)">
-                    <span class="product-step-number">@(item.index < _tab ? "✓" : (item.index + 1).ToString("00"))</span>
+                    <span class="product-step-number">@if (item.index < _tab) { <Icon Name="check" Size="sm" /> } else { @(item.index + 1).ToString("00") }</span>
                     <span class="product-step-label">@item.title</span>
                 </button>
             }
@@ -157,7 +157,7 @@
         }
         <div class="product-wizard-footer">
             <div class="product-wizard-back">
-                @if (_tab > 0) { <button type="button" class="btn-ghost" @onclick="PreviousStep">← مرحله قبل</button> }
+                @if (_tab > 0) { <button type="button" class="btn-ghost" @onclick="PreviousStep"><Icon Name="arrow-left" /> مرحله قبل</button> }
                 else { <span class="product-wizard-save-note">اطلاعات به‌صورت یکپارچه ذخیره می‌شود · <kbd>F1</kbd> ذخیره</span> }
             </div>
             <div class="product-wizard-actions">
@@ -165,7 +165,7 @@
                 @if (_form.Id > 0) { <button type="button" class="btn-ghost product-delete-button" @onclick="DeleteAsync">حذف کالا</button> }
                 @if (_tab < Tabs.Length - 1)
                 {
-                    <button type="button" class="btn-main" data-shortcut="next" @onclick="NextStep">مرحله بعد <span aria-hidden="true">←</span></button>
+                    <button type="button" class="btn-main" data-shortcut="next" @onclick="NextStep">مرحله بعد <span aria-hidden="true"><Icon Name="arrow-left" /> </span></button>
                 }
                 else
                 {

@@ -13,7 +13,7 @@ else
 {
     <div class="print-page">
         <div class="print-head">
-            <div><div class="print-logo">🚗 اتوپرو</div><div class="print-sub">فاکتور خدمات و قطعات — تعمیرگاه تخصصی</div></div>
+            <div><div class="print-logo"><Icon Name="car" /> اتوپرو</div><div class="print-sub">فاکتور خدمات و قطعات — تعمیرگاه تخصصی</div></div>
             <div class="print-meta">شماره فاکتور: <b class="mono">@_inv.InvoiceNumber</b><br />تاریخ صدور: @Labels.ToFa(_inv.IssuedAt)<br />وضعیت پرداخت: @(_inv.IsPaid ? "پرداخت‌شده" : "پرداخت‌نشده")</div>
         </div>
 
@@ -48,7 +48,7 @@ else
         </div>
 
         <div class="no-print" style="margin-top:22px;display:flex;gap:8px">
-            <button class="btn-main" @onclick="PrintAsync">🖨 چاپ</button>
+            <button class="btn-main" @onclick="PrintAsync"><Icon Name="printer" /> چاپ</button>
             <a class="btn-ghost" href="/receptions/@_inv.ReceptionId">بازگشت به پذیرش</a>
         </div>
     </div>

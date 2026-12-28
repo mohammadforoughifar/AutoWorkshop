@@ -4,7 +4,7 @@
 
 <div class="bell-wrap">
     <button type="button" class="bell-btn" @onclick="ToggleAsync" title="هشدارها">
-        🔔
+        <Icon Name="bell" />
         @if (Unread > 0) { <span class="bell-badge">@Unread</span> }
     </button>
     @if (_open)
@@ -20,7 +20,7 @@
                     @if (!n.IsRead) { <span class="bell-dot"></span> }
                 </div>
             }
-            <a href="/shortages" style="font-size:12.5px">مشاهده پرونده‌های کسری ←</a>
+            <a href="/shortages" style="font-size:12.5px">مشاهده پرونده‌های کسری <Icon Name="arrow-left" /> </a>
         </div>
     }
 </div>

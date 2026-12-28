@@ -12,7 +12,7 @@ else
 {
     <div class="print-page">
         <div class="print-head">
-            <div><div class="print-logo">🚗 اتوپرو</div><div class="print-sub">برگ پذیرش خودرو — تعمیرگاه تخصصی</div></div>
+            <div><div class="print-logo"><Icon Name="car" /> اتوپرو</div><div class="print-sub">برگ پذیرش خودرو — تعمیرگاه تخصصی</div></div>
             <div class="print-meta">شماره پذیرش: <b>@_r.ReceptionNumber</b><br />تاریخ ورود: @_faEntry<br />نوع پذیرش: @(_r.Type == ReceptionType.Comeback ? "مراجعهٔ مجدد" : "عادی")<br />وضعیت: @Labels.Status(_r.Status)</div>
         </div>
 
@@ -60,7 +60,7 @@ else
         </div>
 
         <div class="no-print" style="margin-top:22px;display:flex;gap:8px">
-            <button class="btn-main" @onclick="PrintAsync">🖨 چاپ</button>
+            <button class="btn-main" @onclick="PrintAsync"><Icon Name="printer" /> چاپ</button>
             <a class="btn-ghost" href="/receptions/@_r.Id">بازگشت به جزئیات</a>
         </div>
     </div>

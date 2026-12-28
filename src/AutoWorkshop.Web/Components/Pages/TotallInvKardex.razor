@@ -11,7 +11,7 @@
 <TotallInventoryShell>
 <div class="page-head"><div><h1>کاردکس مقداری و ریالی</h1><p>گردش کالا و ماندهٔ تجمعی از دفتر مستقل انبار توتال.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">انتخاب کالا و بازه</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="ExportCsvAsync">دانلود CSV</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="PrintAsync">چاپ</button></div></div>
 @if(_error is not null){
- <div class="alert-err">⚠️ @_error</div>
+ <div class="alert-err"><Icon Name="warning" /> @_error</div>
  <section class="card totall-diag-card">
   <div class="totall-diag-head"><div><b>بررسی سریع علت خطا</b><small>اگر دیتابیس روی SQL Server است، معمولاً یکی از جدول‌های ماژول انبار در نسخهٔ فعلی دیتابیس ساخته نشده است. با «بررسی ساختار دیتابیس» فهرست غایب‌ها را ببینید.</small></div>
    <div class="totall-diag-actions"><button class="btn-ghost" @onclick="() => LoadAsync()">تلاش دوباره</button><button class="btn-main" disabled="@_diagnosing" @onclick="() => DiagnoseAsync()">@(_diagnosing ? "در حال بررسی…" : "بررسی ساختار دیتابیس")</button></div>
@@ -26,7 +26,7 @@
     {
      <div class="totall-diag-missing"><b>ستون‌های غایب:</b>
       @foreach (var table in _diagnostics.Tables.Where(x => x.MissingColumns.Count > 0))
-      { <span class="mono" style="display:block" data-fa-digits="off">@table.Table → @string.Join("، ", table.MissingColumns)</span> }
+      { <span class="mono" style="display:block" data-fa-digits="off">@table.Table <Icon Name="arrow-right" /> @string.Join("، ", table.MissingColumns)</span> }
      </div>
     }
     @if (!_diagnostics.IsHealthy) { <div class="totall-diag-fix">راه‌حل: در `appsettings.json` مقدار <code>Database:AutoMigrate=true</code> را روشن کنید و API را یک‌بار ری‌استارت کنید (یا در پوشهٔ پروژه <code>dotnet ef database update</code> را اجرا کنید) تا جدول‌های انبار ساخته شوند.</div> }

@@ -319,13 +319,19 @@
         if (host) delete host.dataset.dirty;
     }, true);
 
+    // آیکن‌های خطی برای دیالوگ تأیید (جای ایموجی؛ همرنگ متن)
+    const AW_ICON = {
+        warning: '<svg class="aw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.1 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 4.1a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4.2M12 17h.01"/></svg>',
+        help: '<svg class="aw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.3"/><path d="M12 17h.01"/></svg>'
+    };
+
     function buildConfirm({ title, message, okText, cancelText, danger }) {
         const backdrop = document.createElement('div');
         backdrop.className = 'aw-confirm-backdrop';
         backdrop.setAttribute('role', 'presentation');
         backdrop.innerHTML = `
             <div class="aw-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="aw-confirm-title" aria-describedby="aw-confirm-text">
-                <div class="aw-confirm-icon" aria-hidden="true">${danger ? '⚠️' : '❓'}</div>
+                <div class="aw-confirm-icon" aria-hidden="true">${danger ? AW_ICON.warning : AW_ICON.help}</div>
                 <h3 id="aw-confirm-title"></h3>
                 <p id="aw-confirm-text"></p>
                 <div class="aw-confirm-actions">

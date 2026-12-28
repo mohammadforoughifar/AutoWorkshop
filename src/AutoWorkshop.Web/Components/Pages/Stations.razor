@@ -18,7 +18,7 @@
     }
 </header>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 
 @if (_stations is null) { <div class="empty station-loading">در حال بارگذاری ایستگاه‌ها…</div> }
 else
@@ -31,7 +31,7 @@ else
             @foreach (var s in _stations)
             {
                 <button type="button" class="station-selector-card @(_selectedStation == s.Id ? "active" : "")" aria-pressed="@(_selectedStation == s.Id)" @onclick="() => SelectStationAsync(s.Id)">
-                    <span class="station-selector-top"><span class="station-selector-icon" aria-hidden="true">@UiIcons.Station(s.Name)</span><span class="station-selector-name">@s.Name</span><span class="station-selector-arrow">←</span></span>
+                    <span class="station-selector-top"><IconChip Name="@UiIcons.Station(s.Name)" Tone="@UiIcons.StationTone(s.Name)" Size="lg" Class="station-selector-icon" /><span class="station-selector-name">@s.Name</span><span class="station-selector-arrow"><Icon Name="arrow-left" /> </span></span>
                     @if (!string.IsNullOrWhiteSpace(s.Description)) { <span class="station-selector-description">@s.Description</span> }
                     <span class="station-selector-counts"><span class="count-waiting">@s.WaitingCount منتظر / دریافت / برگشتی</span><span class="count-progress">@s.InProgressCount در جریان</span><span class="count-done">@s.DoneCount انجام‌شده</span></span>
                 </button>
@@ -64,7 +64,7 @@ else
                                     <span class="job-tech">
                                         @if (tech is not null && !string.IsNullOrWhiteSpace(tech.PhotoFileName))
                                         { <img class="tech-avatar-sm" src="@WorkshopApiClient.TechPhotoSrc(tech.PhotoFileName)" alt="@tech.FullName" /> }
-                                        else { <span class="tech-avatar-sm empty">👤</span> }
+                                        else { <span class="tech-avatar-sm empty"><Icon Name="user" /> </span> }
                                         <span>@(o.TechnicianName ?? "بدون تکنسین")</span>
                                     </span>
                                 </button>
@@ -93,7 +93,7 @@ else
                         @{ var selTech = _technicians.FirstOrDefault(x => x.Id == _selectedTechId); }
                         @if (selTech is not null && !string.IsNullOrWhiteSpace(selTech.PhotoFileName))
                         { <img class="tech-avatar-sm" src="@WorkshopApiClient.TechPhotoSrc(selTech.PhotoFileName)" alt="@selTech.FullName" /> }
-                        else { <span class="tech-avatar-sm empty">👤</span> }
+                        else { <span class="tech-avatar-sm empty"><Icon Name="user" /> </span> }
                         <select class="form-select" @bind="_selectedTechId">
                             <option value="0">— انتخاب تکنسین —</option>
                             @foreach (var tech in _technicians.Where(x => x.WorkStationId == o.WorkStationId && x.IsActive))
@@ -111,15 +111,15 @@ else
 
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
                     @if (o.Status == WorkOrderStatus.Waiting || o.Status == WorkOrderStatus.Returned)
-                    { <button class="btn-main" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Received)">📥 دریافت کار</button> }
+                    { <button class="btn-main" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Received)"><Icon Name="download" /> دریافت کار</button> }
                     @if (o.Status == WorkOrderStatus.Received)
                     { <button class="btn-main" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.InProgress)">▶ شروع کار</button> }
                     @if (o.Status is WorkOrderStatus.Received or WorkOrderStatus.InProgress)
-                    { <button class="btn-ghost" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Returned)">↩ برگشت</button> }
+                    { <button class="btn-ghost" @onclick="() => ChangeStatusAsync(o, WorkOrderStatus.Returned)"><Icon Name="arrow-left" /> برگشت</button> }
                     @if (o.Status == WorkOrderStatus.InProgress)
                     {
                         <div style="width:100%;font-size:11px;color:var(--muted)">پس از ثبت چک‌لیست در بخش QC، اتمام کار با امضای حساب کاربری و زمان سرور ثبت می‌شود.</div>
-                        <button class="btn-main" @onclick="() => CompleteStationAsync(o)">✍ امضا و اتمام کار ایستگاه</button>
+                        <button class="btn-main" @onclick="() => CompleteStationAsync(o)"><Icon Name="edit" /> امضا و اتمام کار ایستگاه</button>
                     }
                 </div>
                 @if (o.Status == WorkOrderStatus.Done)
@@ -189,7 +189,7 @@ else
                                     <div class="station-request-guide">
                                         <span><b>۱</b> کالا را جست‌وجو و انتخاب کنید</span><span><b>۲</b> تعداد و اولویت را مشخص کنید</span><span><b>۳</b> درخواست را برای انبار بفرستید</span>
                                     </div>
-                                    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+                                    @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
                                     @if (_reqMsg is not null) { <div class="alert-ok">@_reqMsg</div> }
                                     <div class="station-request-composer">
                                         <section class="station-request-catalog">
@@ -197,18 +197,18 @@ else
                                             <div class="station-request-category-top"><label for="station-part-category">دسته‌بندی کالا</label><select id="station-part-category" class="form-select" @bind="_partCatFilter"><option value="">همهٔ دسته‌ها</option>@foreach (var c in PartCategories) { <option value="@c">@c</option> }</select></div>
                                             <div class="station-product-quantity-row">
                                                 <div class="station-autocomplete-label"><label for="station-part-search">کالا را جست‌وجو و انتخاب کنید</label>
-                                                    <div class="station-autocomplete-box"><span class="station-search-icon" aria-hidden="true">@UiIcons.Search</span><input id="station-part-search" class="form-control" @bind="_partComboText" @bind:event="oninput" @bind:after="PartComboChanged" @onfocus="ShowPartSuggestions" @onblur="HidePartSuggestions" placeholder="نام، کد یا برند کالا…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="station-autocomplete-options" aria-expanded="@_partSearchOpen" /><button type="button" class="station-search-clear" title="پاک‌کردن انتخاب کالا" @onclick="ClearPartSearch">×</button></div>
+                                                    <div class="station-autocomplete-box"><span class="station-search-icon" aria-hidden="true"><Icon Name="@UiIcons.Search" /></span><input id="station-part-search" class="form-control" @bind="_partComboText" @bind:event="oninput" @bind:after="PartComboChanged" @onfocus="ShowPartSuggestions" @onblur="HidePartSuggestions" placeholder="نام، کد یا برند کالا…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="station-autocomplete-options" aria-expanded="@_partSearchOpen" /><button type="button" class="station-search-clear" title="پاک‌کردن انتخاب کالا" @onclick="ClearPartSearch">×</button></div>
                                                 </div>
                                                 <div class="station-request-field station-inline-quantity"><label for="station-req-quantity">تعداد موردنیاز</label><div class="station-quantity-control"><button type="button" aria-label="کاهش تعداد" disabled="@(_reqPartId == 0)" @onclick="() => _reqQty = Math.Max(1, _reqQty - 1)">−</button><input id="station-req-quantity" type="number" min="1" disabled="@(_reqPartId == 0)" @bind="_reqQty" /><button type="button" aria-label="افزایش تعداد" disabled="@(_reqPartId == 0)" @onclick="() => _reqQty++">+</button></div></div>
                                             </div>
-                                            @if (SelectedPart is not null) { <div class="station-inline-selected-part"><span>✓</span><b>@SelectedPart.Name</b><small>کد @SelectedPart.Code · تعداد قابل تغییر است</small></div> }
+                                            @if (SelectedPart is not null) { <div class="station-inline-selected-part"><span><Icon Name="check" /> </span><b>@SelectedPart.Name</b><small>کد @SelectedPart.Code · تعداد قابل تغییر است</small></div> }
                                             @if (_partSearchOpen)
                                             {
                                                 <div id="station-autocomplete-options" class="station-autocomplete-results" role="listbox" aria-label="کالاهای پیشنهادی">
                                                     @foreach (var p in FilteredParts.Take(8))
                                                     {
                                                         <button type="button" class="station-autocomplete-option @(_reqPartId == p.Id ? "selected" : "")" role="option" aria-selected="@(_reqPartId == p.Id)" @onmousedown:preventDefault="true" @onclick="() => SelectPart(p)">
-                                                            <span class="station-autocomplete-item-icon" aria-hidden="true">@UiIcons.Part</span><span class="station-autocomplete-item-main"><b>@p.Name</b><small>@p.Code · @p.Category @(string.IsNullOrWhiteSpace(p.Brand) ? "" : $"· {p.Brand}") · @Labels.Money(p.SalePrice)</small></span>
+                                                            <IconChip Name="@UiIcons.Part" Tone="teal" Size="lg" Class="station-autocomplete-item-icon" /><span class="station-autocomplete-item-main"><b>@p.Name</b><small>@p.Code · @p.Category @(string.IsNullOrWhiteSpace(p.Brand) ? "" : $"· {p.Brand}") · @Labels.Money(p.SalePrice)</small></span>
                                                             <span class="station-autocomplete-stock @(p.StockQuantity == 0 ? "out" : p.IsLowStock ? "low" : "available")">@(p.StockQuantity == 0 ? "ناموجود" : $"موجودی {p.StockQuantity}")</span>
                                                         </button>
                                                     }
@@ -220,12 +220,12 @@ else
                                         <section class="station-request-config">
                                             @if (SelectedPart is not null)
                                             {
-                                                <div class="station-selected-part-card"><div class="station-selected-part-top"><span class="station-selected-part-icon">✓</span><div><small>کالای انتخاب‌شده</small><b>@SelectedPart.Name</b></div></div><div class="station-selected-part-code">کد کالا <b>@SelectedPart.Code</b></div><div class="station-selected-part-meta"><span>@SelectedPart.Category</span>@if (!string.IsNullOrWhiteSpace(SelectedPart.Brand)){<span>@SelectedPart.Brand</span>}@if (!string.IsNullOrWhiteSpace(SelectedPart.Location)){<span>محل نگهداری: @SelectedPart.Location</span>}</div><div class="station-stock-summary"><span>موجودی</span><b>@SelectedPart.StockQuantity</b><small>@SelectedPart.Unit</small><i></i><span>قیمت مرجع</span><b>@Labels.Money(SelectedPart.SalePrice)</b>@if (SelectedPart.IsLowStock){<em>موجودی کم</em>}</div></div>
+                                                <div class="station-selected-part-card"><div class="station-selected-part-top"><span class="station-selected-part-icon"><Icon Name="check" /> </span><div><small>کالای انتخاب‌شده</small><b>@SelectedPart.Name</b></div></div><div class="station-selected-part-code">کد کالا <b>@SelectedPart.Code</b></div><div class="station-selected-part-meta"><span>@SelectedPart.Category</span>@if (!string.IsNullOrWhiteSpace(SelectedPart.Brand)){<span>@SelectedPart.Brand</span>}@if (!string.IsNullOrWhiteSpace(SelectedPart.Location)){<span>محل نگهداری: @SelectedPart.Location</span>}</div><div class="station-stock-summary"><span>موجودی</span><b>@SelectedPart.StockQuantity</b><small>@SelectedPart.Unit</small><i></i><span>قیمت مرجع</span><b>@Labels.Money(SelectedPart.SalePrice)</b>@if (SelectedPart.IsLowStock){<em>موجودی کم</em>}</div></div>
                                                 @if (_reqQty > SelectedPart.StockQuantity) { <div class="station-stock-warning">تعداد درخواستی از موجودی ثبت‌شده بیشتر است؛ انبار می‌تواند درخواست را بررسی یا پس از تأمین تحویل دهد.</div> }
                                                 <div class="station-request-fields"><label>اولویت درخواست<select class="form-select" @bind="_reqPriority">@foreach (var pr in Enum.GetValues<PartRequestPriority>()) { <option value="@pr">@Labels.Priority(pr)</option> }</select></label><label class="station-request-note-field">توضیح برای انبار <small>اختیاری؛ مثل سمت یا محل نصب</small><textarea class="form-control" rows="2" maxlength="500" @bind="_reqNote" placeholder="مثلاً: برای چرخ جلو سمت راست"></textarea></label></div>
                                                 <button type="button" class="btn-main station-add-to-cart" @onclick="AddToCart">افزودن کالا به سبد درخواست <span>＋</span></button>
                                             }
-                                            else { <div class="station-request-config-empty"><span>←</span><b>ابتدا کالا را انتخاب کنید</b><small>بعد از انتخاب، موجودی و گزینه‌های درخواست در این قسمت نمایش داده می‌شود.</small></div> }
+                                            else { <div class="station-request-config-empty"><span><Icon Name="arrow-left" /> </span><b>ابتدا کالا را انتخاب کنید</b><small>بعد از انتخاب، موجودی و گزینه‌های درخواست در این قسمت نمایش داده می‌شود.</small></div> }
                                         </section>
                                     </div>
                                     <section class="station-request-cart"><div class="station-request-cart-heading"><div><h3>سبد درخواست</h3><small>اقلامی که با هم برای همین کار ارسال می‌شوند.</small></div><span class="station-cart-count">@_cart.Count قلم</span></div>
@@ -236,7 +236,7 @@ else
                                             <div class="station-cart-total"><span>برآورد جمع سبد</span><b>@Labels.Money(_cart.Sum(c => c.Part.SalePrice * c.Quantity))</b></div>
                                         }
                                     </section>
-                                    <footer class="station-request-modal-footer"><small>ارسال درخواست، موجودی را کم نمی‌کند؛ انبار پس از بررسی وضعیت را به‌روز می‌کند.</small><div><button type="button" class="btn-ghost" @onclick="CloseRequestModal">بستن</button><button type="button" class="btn-main" disabled="@(_cart.Count == 0)" @onclick="SubmitCartAsync">ارسال @_cart.Count درخواست به انبار <span>←</span></button></div></footer>
+                                    <footer class="station-request-modal-footer"><small>ارسال درخواست، موجودی را کم نمی‌کند؛ انبار پس از بررسی وضعیت را به‌روز می‌کند.</small><div><button type="button" class="btn-ghost" @onclick="CloseRequestModal">بستن</button><button type="button" class="btn-main" disabled="@(_cart.Count == 0)" @onclick="SubmitCartAsync">ارسال @_cart.Count درخواست به انبار <span><Icon Name="arrow-left" /> </span></button></div></footer>
                                 </div>
                             </section>
                         </div>
@@ -458,7 +458,7 @@ else
             _cart.Remove(item); sent++;
         }
         _cart.Clear();
-        _reqMsg = $"✅ {sent} درخواست برای این خودرو به انبار ارسال شد؛ از بخش «درخواست‌های این کار» وضعیتشان را می‌بینید.";
+        _reqMsg = $"{sent} درخواست برای این خودرو به انبار ارسال شد؛ از بخش «درخواست‌های این کار» وضعیتشان را می‌بینید.";
         _requestModalOpen = false;
         _error = null;
         _parts = await Api.GetPartsAsync();

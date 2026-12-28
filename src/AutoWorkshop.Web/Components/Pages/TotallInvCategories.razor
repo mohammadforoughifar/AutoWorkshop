@@ -11,7 +11,7 @@
     <div><h1>مدیریت گروه کالا</h1><p>ساختار درختی گروه‌ها، کدینگ، ترتیب نمایش و تنظیمات گروه را مدیریت کنید.</p></div>
     <button class="btn-ghost" @onclick="New">＋ گروه تازه</button>
 </div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
     <section class="card">
@@ -30,7 +30,7 @@
                 @foreach (var c in Visible)
                 {
                     <tr @key="c.Id">
-                        <td><div style="padding-inline-start:@(c.Depth * 18)px"><b>@(c.Depth > 0 ? "↳ " : "")@c.Name</b><small style="display:block;color:var(--muted)">@c.FullPath</small></div></td>
+                        <td><div style="padding-inline-start:@(c.Depth * 18)px"><b>@if (c.Depth > 0) { <Icon Name="chevron" Size="sm" /> <text> </text> }@c.Name</b><small style="display:block;color:var(--muted)">@c.FullPath</small></div></td>
                         <td class="mono">@c.Code</td>
                         <td>@(c.IsActive ? "فعال" : "غیرفعال")</td>
                         <td style="white-space:nowrap"><button class="btn-ghost" @onclick="() => Edit(c)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(c)">حذف</button></td>
@@ -41,7 +41,7 @@
         }
     </section>
 <TotallModal Open="@_modalOpen" Title="مدیریت گروه کالا" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
     <div class="grid grid-2">
             <label>نام گروه *<input class="form-control" data-required data-label="نام گروه" @bind="_form.Name" maxlength="100" /></label>
             <label>کد گروه<input class="form-control mono" @bind="_form.Code" maxlength="30" /></label>
