@@ -329,8 +329,6 @@
     private decimal _docQuantity = 1, _docUnitCost;
     private string? _docBatchNumber, _docSerialNumbersText;
     private DateTime? _docExpiryDate;
-    private string? _requestBatchNumber, _requestSerialNumbersText;
-    private DateTime? _requestExpiryDate;
     private int _adjustmentSign = 1;
     private string? _docReference;
     private InventoryDocumentTypeDto? SelectedDocType => _documentTypes.FirstOrDefault(t => t.Id == _docTypeId);
@@ -735,20 +733,6 @@
         if (!ok) { _error = PrettyErr(err); return; }
         _msg = approve ? "درخواست تأیید شد؛ حالا «تحویل» آن موجودی را کسر می‌کند." : "درخواست رد شد؛ موجودی تغییری نکرد.";
         await RefreshDetailAsync();
-    }
-
-    private async Task DeliverAsync()
-    {
-        if (_detail is null) return;
-        var (ok, err) = await Api.DeliverPartRequestAsync(_detail.Id, new PartRequestDeliveryInput
-        {
-            BatchNumber = _requestBatchNumber,
-            SerialNumbers = (_requestSerialNumbersText ?? "").Split(new[] { '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
-            ExpiryDate = _requestExpiryDate
-        });
-        if (!ok) { _error = PrettyErr(err); return; }
-        _msg = "قطعه تحویل ایستگاه شد و موجودی کسر شد.";
-        await LoadPartsAsync(); await RefreshDetailAsync();
     }
 
     private async Task RefreshDetailAsync()
