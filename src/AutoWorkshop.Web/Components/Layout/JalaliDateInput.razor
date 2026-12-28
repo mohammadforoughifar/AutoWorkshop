@@ -4,7 +4,7 @@
     <div class="totall-jalali-input-row">
         <input class="form-control @(HasError ? "is-invalid" : "")" type="text" inputmode="numeric" autocomplete="off"
                aria-label="تاریخ شمسی" placeholder="۱۴۰۵/۰۹/۳۰" value="@DateText" @onchange="TextChanged" @onfocus="ClearError" />
-        <button type="button" class="totall-jalali-toggle" title="انتخاب از تقویم شمسی" aria-label="باز کردن تقویم شمسی" @onclick="ToggleCalendar">▦</button>
+        <button type="button" class="totall-jalali-toggle" title="انتخاب از تقویم شمسی" aria-label="باز کردن تقویم شمسی" @onclick="ToggleCalendar">@UiIcons.Calendar</button>
     </div>
     @if (HasError) { <small class="totall-jalali-error">@_error</small> }
     @if (_open)

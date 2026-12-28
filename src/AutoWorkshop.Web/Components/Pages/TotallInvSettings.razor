@@ -71,7 +71,7 @@ else
   <label>جداکنندهٔ بخش‌های کد<input class="form-control" maxlength="10" @bind="_form.CodeDelimiter" placeholder="خالی، -، / ..." /></label>
   <label class="form-check" style="padding-top:30px"><input class="form-check-input" type="checkbox" @bind="_form.AutoCodeFromCategory" /> تولید خودکار کد از گروه</label>
  </div>
- <button class="btn-main" style="margin-top:14px" disabled="@_saving" @onclick="SaveAsync">@(_saving?"در حال ذخیره…":"ذخیرهٔ تنظیمات")</button>
+ <button class="btn-main" style="margin-top:14px" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving?"در حال ذخیره…":"ذخیرهٔ تنظیمات") <kbd>F1</kbd></button>
 </TotallModal>
 
 </TotallInventoryShell>

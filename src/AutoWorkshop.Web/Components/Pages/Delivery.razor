@@ -99,7 +99,7 @@
             @if (_invoice is null && _selected.Status == ReceptionStatus.ReadyForDelivery)
             {
                 <div class="grid grid-2">
-                    <div class="field"><label class="lbl">تخفیف (تومان)</label><input class="form-control" type="number" min="0" @bind="_discount" /></div>
+                    <div class="field"><label class="lbl">تخفیف (تومان)</label><input class="form-control" style="direction:ltr;text-align:right" type="text" inputmode="numeric" autocomplete="off" data-money-input value="@Labels.MoneyText(_discount)" @oninput="e => _discount = ParseMoney(e)" /><small class="field-hint" data-money-hint="toman">ورودی به تومان</small></div>
                     <div class="field"><label class="lbl">مالیات (%)</label><input class="form-control" type="number" min="0" max="100" @bind="_taxPercent" /></div>
                 </div>
                 <button class="btn-main" disabled="@_working" @onclick="GenerateInvoiceAsync">＋ صدور فاکتور از خدمات و قطعات مصرف‌شده</button>
@@ -137,6 +137,7 @@
     private InvoiceDto? _invoice;
     private bool _loading = true, _working;
     private decimal _discount;
+    private static decimal ParseMoney(ChangeEventArgs e) => Labels.TryParseMoney(e.Value?.ToString(), out var value) ? value : 0m;
     private decimal _taxPercent = 9;
     private string? _error, _message, _shareMessage;
 

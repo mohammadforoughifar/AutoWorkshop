@@ -13,7 +13,7 @@
             <h1>درخواست‌های قطعه</h1>
             <p>درخواست‌ها بر اساس خودروی پذیرش گروه‌بندی شده‌اند؛ هر سطر یک درخواست مستقل است. تحویل قطعی، حوالهٔ خروج توتال می‌سازد و به همین درخواست پیوند می‌خورد.</p>
         </div>
-        <div class="part-request-hero-note"><span class="part-request-hero-icon">▣</span><div><b>فرآیند</b><small>درخواست ← تصمیم انبار ← حوالهٔ توتال</small></div></div>
+        <div class="part-request-hero-note"><span class="part-request-hero-icon" aria-hidden="true">@UiIcons.Clipboard</span><div><b>فرآیند</b><small>درخواست ← تصمیم انبار ← حوالهٔ توتال</small></div></div>
     </header>
 
     @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
@@ -33,7 +33,7 @@
         </div>
         <div class="part-request-filters">
             <label class="part-request-search-field">جست‌وجو
-                <span class="part-request-search-box"><span>⌕</span><input class="form-control" @bind="_query" @bind:event="oninput" placeholder="پلاک، پذیرش، قطعه، کد یا ایستگاه" /></span>
+                <span class="part-request-search-box"><span aria-hidden="true">@UiIcons.Search</span><input class="form-control" @bind="_query" @bind:event="oninput" placeholder="پلاک، پذیرش، قطعه، کد یا ایستگاه" /></span>
             </label>
             <label>وضعیت<select class="form-select" @bind="_statusFilter"><option value="attention">نیازمند اقدام</option><option value="">همه وضعیت‌ها</option>@foreach (var status in Enum.GetValues<PartRequestStatus>()) { <option value="@status">@Labels.PartRequestStatus(status)</option> }</select></label>
             <label>ایستگاه<select class="form-select" @bind="_stationFilter"><option value="0">همهٔ ایستگاه‌ها</option>@foreach (var station in _stations) { <option value="@station.Id">@station.Name</option> }</select></label>

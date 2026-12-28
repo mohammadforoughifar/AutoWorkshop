@@ -32,22 +32,22 @@
 <TotallModal Open="@_modalOpen" Title="تعریف ویژگی کالا" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
     @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
     <div class="grid grid-2">
-            <label>نام *<input class="form-control" maxlength="120" @bind="_form.Name" /></label>
+            <label>نام *<input class="form-control" maxlength="120" data-required data-label="نام ویژگی" @bind="_form.Name" /></label>
             <label>کد<input class="form-control" maxlength="50" @bind="_form.Code" /></label>
             <label>نوع مقدار<select class="form-select" @bind="_form.ValueType"><option value="Text">متنی</option><option value="Number">عددی</option><option value="Boolean">بله/خیر</option><option value="Date">تاریخ</option><option value="List">فهرستی</option></select></label>
             <label>واحد<input class="form-control" maxlength="50" @bind="_form.Unit" placeholder="مثلاً میلی‌متر" /></label>
             <label>گروه مرتبط<select class="form-select" @bind="_categoryId"><option value="0">عمومی؛ همه گروه‌ها</option>@foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }</select></label>
-            <label>ترتیب نمایش<input class="form-control" type="number" @bind="_form.SortOrder" /></label>
+            <label>ترتیب نمایش<input class="form-control" type="number" min="0" data-label="ترتیب نمایش" @bind="_form.SortOrder" /></label>
         </div>
         <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsRequired" /> اجباری</label><label><input type="checkbox" @bind="_form.ShowInList" /> نمایش در فهرست</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
         <label>شرح<textarea class="form-control" rows="2" maxlength="2000" @bind="_form.Description"></textarea></label>
         @if (_form.ValueType == AttributeValueType.List)
         {
-            <div style="margin-top:14px"><div style="display:flex;justify-content:space-between"><b>گزینه‌های مجاز *</b><button class="btn-ghost" @onclick="AddOption">＋ گزینه</button></div>
+            <div style="margin-top:14px"><div style="display:flex;justify-content:space-between"><b>گزینه‌های مجاز *</b><button class="btn-ghost" data-shortcut="add" @onclick="AddOption">＋ گزینه <kbd>F2</kbd></button></div>
             @foreach (var o in _form.Options) { <div @key="o" style="display:flex;gap:8px;margin-top:7px"><input class="form-control" maxlength="150" @bind="o.Title" placeholder="عنوان گزینه" /><button class="btn-ghost" @onclick="() => _form.Options.Remove(o)">حذف</button></div> }
             </div>
         }
-        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره ویژگی")</button><button class="btn-ghost" @onclick="New">پاک‌کردن فرم</button></div>
+        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره ویژگی") <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button></div>
 </TotallModal>
 </TotallInventoryShell>
 

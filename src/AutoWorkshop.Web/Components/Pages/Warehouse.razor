@@ -89,7 +89,7 @@
         @if (SelectedDocPart?.TrackSerial == true) { <textarea class="form-control" @bind="_docSerialNumbersText" placeholder="شماره سریال؛ هر شماره در یک خط (تعداد باید با مقدار برابر باشد)" rows="2"></textarea> }
         @if (SelectedDocPart?.TrackExpiry == true) { <input class="form-control" type="date" @bind="_docExpiryDate" title="تاریخ انقضا" /> }
         @if (SelectedDocType?.Kind is InventoryDocumentKind.Receipt or InventoryDocumentKind.Opening or InventoryDocumentKind.Return || SelectedDocType?.Kind == InventoryDocumentKind.Adjustment && _docQuantity > 0)
-        { <input class="form-control" type="number" step="0.0001" @bind="_docUnitCost" placeholder="بهای واحد" /> }
+        { <input class="form-control" style="direction:ltr;text-align:right" type="text" inputmode="numeric" autocomplete="off" data-money-input value="@Labels.MoneyText(_docUnitCost)" @oninput="e => _docUnitCost = ParseMoney(e)" placeholder="بهای واحد (تومان)" title="بهای واحد به تومان؛ جداکنندهٔ هزارگان خودکار است" /> }
         @if (SelectedDocType?.Kind == InventoryDocumentKind.Adjustment)
         { <select class="form-select" @bind="_adjustmentSign"><option value="1">افزایش</option><option value="-1">کاهش</option></select> }
         <input class="form-control" @bind="_docReference" placeholder="ارجاع / شماره فاکتور" />
@@ -364,6 +364,7 @@
     private IEnumerable<IGrouping<(string Plate, string Vehicle, string Station, string Reception), PartRequestDto>> GroupedRequests
         => SelectedVehicleRequests.GroupBy(r => (r.PlateNumber, r.VehicleTitle, r.WorkStationName, r.ReceptionNumber));
 
+    private static decimal ParseMoney(ChangeEventArgs e) => Labels.TryParseMoney(e.Value?.ToString(), out var value) ? value : 0m;
     protected override async Task OnInitializedAsync()
     {
         try { _stations = await Api.GetWorkStationsAsync(); } catch { }

@@ -20,14 +20,14 @@
 <TotallModal Open="@_modalOpen" Title="مشخصات نوع سند" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
     @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
     <div class="grid grid-2">
-   <label>کد یکتا *<input class="form-control mono" maxlength="30" @bind="_form.Code" /></label>
-   <label>عنوان *<input class="form-control" maxlength="120" @bind="_form.Name" /></label>
+   <label>کد یکتا *<input class="form-control mono" maxlength="30" data-required data-label="کد یکتا" @bind="_form.Code" /></label>
+   <label>عنوان *<input class="form-control" maxlength="120" data-required data-label="عنوان" @bind="_form.Name" /></label>
    <label>ماهیت<select class="form-select" @bind="_form.Nature"><option value="Increase">افزایشی · رسید</option><option value="Decrease">کاهشی · حواله</option><option value="Neutral">خنثی</option></select></label>
    <label>پیشوند شماره<input class="form-control mono" maxlength="10" @bind="_form.NumberPrefix" /></label>
    <label>رنگ نوع سند
     <button type="button" class="totall-color-trigger" @onclick="OpenPalette" aria-haspopup="dialog" aria-expanded="@(_paletteOpen ? "true" : "false")">
      <span class="totall-doc-type-color-chip" style="background-color:@PickerColor"></span>
-     <span class="mono">@PickerColor</span>
+     <span class="mono" data-fa-digits="off">@PickerColor</span>
      <span class="totall-color-trigger-hint">انتخاب از پالت…</span>
     </button>
    </label>
@@ -38,11 +38,12 @@
      <span class="totall-icon-trigger-hint">انتخاب آیکن…</span>
     </button>
    </label>
-   <label>ترتیب نمایش<input class="form-control" type="number" @bind="_form.SortOrder" /></label>
+   <label>ترتیب نمایش<input class="form-control" type="number" min="0" data-label="ترتیب نمایش" @bind="_form.SortOrder" /></label>
   </div>
   <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsTransfer" /> انتقال بین انبار</label><label><input type="checkbox" @bind="_form.RequiresParty" /> طرف حساب الزامی</label><label><input type="checkbox" @bind="_form.RequiresPrice" /> مبلغ واحد الزامی</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
+  <small class="field-hint">«طرف حساب الزامی» فقط ذخیرهٔ سند را سخت‌گیر می‌کند؛ فیلد طرف‌حساب در فرم سند همیشه نمایش داده می‌شود (برای رسید: تأمین‌کننده، برای حواله: مشتری). اگر لازم نیست، می‌توانید خاموشش کنید.</small>
   <label>توضیحات<textarea class="form-control" rows="2" @bind="_form.Description"></textarea></label>
-  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn-main" disabled="@_saving" @onclick="SaveAsync">ذخیره</button><button class="btn-ghost" @onclick="New">پاک‌کردن</button></div>
+  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">ذخیره <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن</button></div>
 </TotallModal>
 @if (_paletteOpen)
 {
@@ -65,7 +66,7 @@
     <div class="totall-palette-preview">
      <span class="totall-doc-type-color-chip" style="background-color:@_pendingColor"></span>
      <span>پیش‌نمایش: @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
-     <b class="mono">@_pendingColor</b>
+     <b class="mono" data-fa-digits="off">@_pendingColor</b>
     </div>
    </div>
    <div class="totall-palette-actions">
@@ -148,7 +149,7 @@
  protected override async Task OnInitializedAsync() => await LoadAsync();
  private async Task LoadAsync() { try { _items = await Api.GetTotallDocTypesAsync(); _error = null; } catch (Exception ex) { _error = ex.Message; } }
  private void CloseModal(){ _modalOpen=false; _paletteOpen=false; _iconOpen=false; }
- private void New() { _form = new(){Color="#19785F"}; _error = _message = null; _paletteOpen = false; _iconOpen = false; _pendingIcon = null; _modalOpen = true; }
+ private void New() { _form = new(){Color="#19785F", RequiresParty=true}; _error = _message = null; _paletteOpen = false; _iconOpen = false; _pendingIcon = null; _modalOpen = true; }
  private void Edit(Totall.InvDocTypeDto x) { _modalOpen = true; _error=_message=null; _form = new() { Id=x.Id, Code=x.Code, Name=x.Name, Nature=x.Nature, IsTransfer=x.IsTransfer, RequiresParty=x.RequiresParty, RequiresPrice=x.RequiresPrice, NumberPrefix=x.NumberPrefix, Color=x.Color, Icon=x.Icon, IsActive=x.IsActive, SortOrder=x.SortOrder, Description=x.Description }; }
  private async Task SaveAsync() { _saving=true; _error=_message=null; try { var (ok,err,saved)=await Api.SaveTotallDocTypeAsync(_form); if(!ok){_error=err;return;} _form.Id=saved?.Id??_form.Id; _message="نوع سند ذخیره شد."; _modalOpen=false; await LoadAsync(); } catch(Exception ex){_error=ex.Message;} finally{_saving=false;} }
  private async Task DeleteAsync(Totall.InvDocTypeDto x) { if(!await JS.InvokeAsync<bool>("confirm",$"نوع سند «{x.Name}» حذف شود؟")) return; var (ok,err)=await Api.DeleteTotallDocTypeAsync(x.Id); if(!ok){_error=err;return;} _message="نوع سند حذف شد."; if(_form.Id==x.Id) _form=new(); _modalOpen=false; await LoadAsync(); }

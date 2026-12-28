@@ -10,8 +10,31 @@
 <PageTitle>کاردکس انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>کاردکس مقداری و ریالی</h1><p>گردش کالا و ماندهٔ تجمعی از دفتر مستقل انبار توتال.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">انتخاب کالا و بازه</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="ExportCsvAsync">دانلود CSV</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="PrintAsync">چاپ</button></div></div>
-@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
-<TotallModal Open="@_filterModalOpen" Title="تنظیم کاردکس" Subtitle="کالا، انبار و بازهٔ زمانی گزارش را انتخاب کنید." OnClose="CloseFilterModal"><div class="grid grid-4" style="align-items:end">
+@if(_error is not null){
+ <div class="alert-err">⚠️ @_error</div>
+ <section class="card totall-diag-card">
+  <div class="totall-diag-head"><div><b>بررسی سریع علت خطا</b><small>اگر دیتابیس روی SQL Server است، معمولاً یکی از جدول‌های ماژول انبار در نسخهٔ فعلی دیتابیس ساخته نشده است. با «بررسی ساختار دیتابیس» فهرست غایب‌ها را ببینید.</small></div>
+   <div class="totall-diag-actions"><button class="btn-ghost" @onclick="() => LoadAsync()">تلاش دوباره</button><button class="btn-main" disabled="@_diagnosing" @onclick="() => DiagnoseAsync()">@(_diagnosing ? "در حال بررسی…" : "بررسی ساختار دیتابیس")</button></div>
+  </div>
+  @if (_diagnostics is not null)
+  {
+   <div class="totall-diag-body">
+    <span class="badge @(_diagnostics.IsHealthy ? "badge-green" : "badge-red")">@(_diagnostics.IsHealthy ? "ساختار جدول‌ها سالم است" : "ساختار جدول‌ها کامل نیست")</span>
+    <small style="display:block;color:var(--muted);margin-top:6px">Provider: @_diagnostics.Provider</small>
+    @if (_diagnostics.MissingTables.Count > 0) { <div class="totall-diag-missing"><b>جدول‌های غایب:</b> <span class="mono" data-fa-digits="off">@string.Join("، ", _diagnostics.MissingTables)</span></div> }
+    @if (_diagnostics.MissingTables.Count == 0 && !_diagnostics.IsHealthy)
+    {
+     <div class="totall-diag-missing"><b>ستون‌های غایب:</b>
+      @foreach (var table in _diagnostics.Tables.Where(x => x.MissingColumns.Count > 0))
+      { <span class="mono" style="display:block" data-fa-digits="off">@table.Table → @string.Join("، ", table.MissingColumns)</span> }
+     </div>
+    }
+    @if (!_diagnostics.IsHealthy) { <div class="totall-diag-fix">راه‌حل: در `appsettings.json` مقدار <code>Database:AutoMigrate=true</code> را روشن کنید و API را یک‌بار ری‌استارت کنید (یا در پوشهٔ پروژه <code>dotnet ef database update</code> را اجرا کنید) تا جدول‌های انبار ساخته شوند.</div> }
+   </div>
+  }
+ </section>
+}
+<TotallModal Open="@_filterModalOpen" Title="تنظیم کاردکس" Subtitle="کالا، انبار و بازهٔ زمانی گزارش را انتخاب کنید." ConfirmOnClose="false" OnClose="CloseFilterModal"><div class="grid grid-4" style="align-items:end">
  <label>کالا *<select class="form-select" @bind="_productId"><option value="0">انتخاب کالا</option>@foreach(var p in _products){<option value="@p.Id">@p.Code · @p.Name</option>}</select></label>
  <label>انبار<select class="form-select" @bind="_warehouseId"><option value="0">همهٔ انبارها</option>@foreach(var w in _warehouses){<option value="@w.Id">@w.Name</option>}</select></label>
  <label>از تاریخ<input type="date" class="form-control" @bind="_from" /></label>
@@ -33,7 +56,7 @@ else if(_result is not null){
  </tbody></table></div>}
  </section>
 }
-<TotallModal Open="@(_selectedEntry is not null)" Title="@(_selectedEntry is null ? "جزئیات گردش" : $"سند {_selectedEntry.Number}")" Subtitle="جزئیات ردیف انتخاب‌شده از کاردکس." OnClose="CloseEntryDetails">
+<TotallModal Open="@(_selectedEntry is not null)" Title="@(_selectedEntry is null ? "جزئیات گردش" : $"سند {_selectedEntry.Number}")" Subtitle="جزئیات ردیف انتخاب‌شده از کاردکس." ConfirmOnClose="false" OnClose="CloseEntryDetails">
  @if (_selectedEntry is not null)
  {
   <div class="grid grid-2">
@@ -57,7 +80,15 @@ else if(_result is not null){
  private async Task ApplyFiltersAsync(){_filterModalOpen=false;await LoadAsync();}
  private void ShowEntryDetails(Totall.TotallInvKardexRow row)=>_selectedEntry=row;
  private void CloseEntryDetails()=>_selectedEntry=null;
- private async Task LoadAsync(){if(_productId<=0)return;_loading=true;_error=null;try{_result=await Api.GetTotallKardexAsync(_productId,_warehouseId>0?_warehouseId:null,_from,_to);}catch(Exception ex){_error=ex.Message;}finally{_loading=false;}}
+ private InventoryDiagnosticsDto? _diagnostics; private bool _diagnosing;
+ private async Task LoadAsync(){if(_productId<=0)return;_loading=true;_error=null;try{_result=await Api.GetTotallKardexAsync(_productId,_warehouseId>0?_warehouseId:null,_from,_to);}catch(Exception ex){_error=ex.Message;await DiagnoseAsync(silent:true);}finally{_loading=false;}}
+ private async Task DiagnoseAsync(bool silent=false)
+ {
+  if(!silent)_diagnosing=true;
+  try{_diagnostics=await Api.GetTotallDiagnosticsAsync();}
+  catch(Exception ex){if(!silent)_error="بررسی ساختار دیتابیس ناموفق بود: "+ex.Message;}
+  finally{_diagnosing=false;}
+ }
  private Task PrintAsync()=>JS.InvokeVoidAsync("print").AsTask();
  private async Task ExportCsvAsync(){if(_result is null)return;var sb=new StringBuilder();sb.AppendLine("تاریخ,شماره,نوع سند,انبار,طرف حساب,وارده مقدار,وارده فی,وارده ارزش,صادره مقدار,صادره فی,صادره ارزش,مانده مقدار,مانده ارزش");foreach(var x in _result.Rows)sb.AppendLine(string.Join(',',new[]{Csv(x.Date.ToString("yyyy-MM-dd")),Csv(x.Number),Csv(x.DocTypeName),Csv(x.WarehouseName),Csv(x.PartyName),N(x.InQty),N(x.InPrice),N(x.InValue),N(x.OutQty),N(x.OutPrice),N(x.OutValue),N(x.BalanceQty),N(x.BalanceValue)}));await JS.InvokeVoidAsync("downloadTotallCsv","totall-kardex.csv",sb.ToString());}
  private static string N(decimal value)=>value.ToString(System.Globalization.CultureInfo.InvariantCulture);
