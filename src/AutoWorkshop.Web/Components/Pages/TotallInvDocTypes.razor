@@ -14,7 +14,7 @@
  <section class="card"><h3>انواع سند (@_items.Count)</h3>
   @if (_items.Count == 0) { <div class="empty">نوع سندی تعریف نشده است.</div> }
   else { <div style="overflow:auto"><table class="table-w"><thead><tr><th>کد / عنوان</th><th>ماهیت</th><th>اسناد</th><th>وضعیت</th><th></th></tr></thead><tbody>
-   @foreach (var x in _items) { <tr @key="x.Id"><td><b><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(x.Color)"></span>@x.Name</b><small style="display:block;color:var(--muted)">@x.Code · پیشوند @x.NumberPrefix</small></td><td>@x.NatureTitle @(x.RequiresParty ? " · طرف حساب لازم" : "")</td><td>@x.DocCount</td><td>@(x.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(x)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(x)">حذف</button></td></tr> }
+   @foreach (var x in _items) { <tr @key="x.Id"><td><b><span class="totall-doc-type-icon">@x.Icon</span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(x.Color)"></span>@x.Name</b><small style="display:block;color:var(--muted)">@x.Code · پیشوند @x.NumberPrefix</small></td><td>@x.NatureTitle @(x.RequiresParty ? " · طرف حساب لازم" : "")</td><td>@x.DocCount</td><td>@(x.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(x)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(x)">حذف</button></td></tr> }
   </tbody></table></div>}
  </section>
 <TotallModal Open="@_modalOpen" Title="مشخصات نوع سند" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
@@ -31,7 +31,13 @@
      <span class="totall-color-trigger-hint">انتخاب از پالت…</span>
     </button>
    </label>
-   <label>آیکن<input class="form-control" maxlength="50" @bind="_form.Icon" /></label>
+   <label>آیکن
+    <button type="button" class="totall-icon-trigger" @onclick="OpenIcon" aria-haspopup="dialog" aria-expanded="@(_iconOpen ? "true" : "false")">
+     <span class="totall-icon-glyph">@IconGlyph(_form.Icon)</span>
+     <span>@IconLabel(_form.Icon)</span>
+     <span class="totall-icon-trigger-hint">انتخاب آیکن…</span>
+    </button>
+   </label>
    <label>ترتیب نمایش<input class="form-control" type="number" @bind="_form.SortOrder" /></label>
   </div>
   <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsTransfer" /> انتقال بین انبار</label><label><input type="checkbox" @bind="_form.RequiresParty" /> طرف حساب الزامی</label><label><input type="checkbox" @bind="_form.RequiresPrice" /> مبلغ واحد الزامی</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
@@ -69,6 +75,37 @@
   </div>
  </div>
 }
+@if (_iconOpen)
+{
+ <div class="totall-palette-backdrop" @onclick="CloseIcon">
+  <div class="totall-palette-dialog" role="dialog" aria-modal="true" aria-label="پالت آیکن نوع سند" @onclick:stopPropagation="true">
+   <div class="totall-palette-head">
+    <div><span class="totall-standard-modal-kicker">آیکن سند</span><h3>انتخاب آیکن نوع سند</h3></div>
+    <button type="button" class="totall-standard-modal-close" @onclick="CloseIcon" aria-label="بستن پالت آیکن">×</button>
+   </div>
+   <div class="totall-palette-body">
+    <div class="totall-icon-grid" aria-label="آیکن‌های پیشنهادی">
+     @foreach (var item in IconSet)
+     {
+      <button type="button" class="totall-icon-item @(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "is-selected" : null)" title="@item.Label" aria-label="@item.Label" aria-pressed="@(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "true" : "false")" @onclick="() => SelectIcon(item.Icon)">
+       <span class="totall-icon-glyph">@item.Icon</span>
+       <span class="totall-icon-label">@item.Label</span>
+      </button>
+     }
+    </div>
+    <div class="totall-palette-preview">
+     <span class="totall-icon-glyph">@IconGlyph(_pendingIcon)</span>
+     <span>پیش‌نمایش: @IconLabel(_pendingIcon) · @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
+    </div>
+   </div>
+   <div class="totall-palette-actions">
+    <button type="button" class="btn-main" @onclick="ApplyIcon">انتخاب آیکن</button>
+    <button type="button" class="btn-ghost" @onclick="ClearIcon">بدون آیکن</button>
+    <button type="button" class="btn-ghost" @onclick="CloseIcon">انصراف</button>
+   </div>
+  </div>
+ </div>
+}
 </TotallInventoryShell>
 
 @code {
@@ -80,6 +117,29 @@
  private static readonly string[] Palette = ["#19785F","#0F766E","#0891B2","#2563EB","#4338CA","#7C3AED","#9333EA","#C026D3","#BE123C","#DC2626","#C2410C","#D97706","#CA8A04","#15803D","#4D7C0F","#475569","#334155","#78350F"];
  private string PickerColor => SafeColor(_form.Color);
  private static string SafeColor(string? value)=>value is {Length:7} && value[0]=='#' && value[1..].All(Uri.IsHexDigit)?value:"#64748b";
+ private bool _iconOpen;
+ private string? _pendingIcon;
+ private static readonly (string Icon, string Label)[] IconSet =
+ [
+  ("📥","رسید خرید"), ("📦","رسید انبار"), ("🚚","ورود حمل"), ("📤","حواله خروج"),
+  ("🔁","انتقال انبار"), ("↩️","برگشت کالا"), ("🔧","مصرف تعمیرگاه"), ("🧰","قطعات"),
+  ("🛒","خرید"), ("🧾","سند انبار"), ("📝","اصلاح سند"), ("⚖️","تعدیل موجودی"),
+  ("❌","ابطال"), ("🗑️","ضایعات"), ("🔬","کنترل کیفیت"), ("🏭","تولید"),
+  ("💧","روغن و مایعات"), ("🧴","مواد شیمیایی"), ("⚡","برقی"), ("🛠️","ابزار"),
+  ("📊","شمارش انبار"), ("⏳","امانی"), ("🏷️","برچسب"), ("⭐","ویژه")
+ ];
+ private static string IconGlyph(string? icon) => string.IsNullOrWhiteSpace(icon) ? "—" : icon;
+ private static string IconLabel(string? icon)
+ {
+  if (string.IsNullOrWhiteSpace(icon)) return "بدون آیکن";
+  var match = IconSet.FirstOrDefault(x => string.Equals(x.Icon, icon, StringComparison.Ordinal));
+  return string.IsNullOrEmpty(match.Label) ? "آیکن سفارشی" : match.Label;
+ }
+ private void OpenIcon(){ _pendingIcon = _form.Icon; _iconOpen = true; }
+ private void CloseIcon()=>_iconOpen=false;
+ private void ApplyIcon(){ _form.Icon=_pendingIcon; _iconOpen=false; }
+ private void ClearIcon(){ _pendingIcon=null; _form.Icon=null; _iconOpen=false; }
+ private void SelectIcon(string icon)=>_pendingIcon=icon;
  private void OpenPalette(){ _pendingColor = PickerColor; _paletteOpen = true; }
  private void ClosePalette()=>_paletteOpen=false;
  private void ApplyPalette(){ _form.Color=_pendingColor; _paletteOpen=false; }
@@ -87,8 +147,8 @@
  private void PendingColorChanged(ChangeEventArgs e){var v=e.Value?.ToString();if(v is {Length:7} && v[0]=='#' && v[1..].All(Uri.IsHexDigit))_pendingColor=v;}
  protected override async Task OnInitializedAsync() => await LoadAsync();
  private async Task LoadAsync() { try { _items = await Api.GetTotallDocTypesAsync(); _error = null; } catch (Exception ex) { _error = ex.Message; } }
- private void CloseModal(){ _modalOpen=false; _paletteOpen=false; }
- private void New() { _form = new(){Color="#19785F"}; _error = _message = null; _paletteOpen = false; _modalOpen = true; }
+ private void CloseModal(){ _modalOpen=false; _paletteOpen=false; _iconOpen=false; }
+ private void New() { _form = new(){Color="#19785F"}; _error = _message = null; _paletteOpen = false; _iconOpen = false; _pendingIcon = null; _modalOpen = true; }
  private void Edit(Totall.InvDocTypeDto x) { _modalOpen = true; _error=_message=null; _form = new() { Id=x.Id, Code=x.Code, Name=x.Name, Nature=x.Nature, IsTransfer=x.IsTransfer, RequiresParty=x.RequiresParty, RequiresPrice=x.RequiresPrice, NumberPrefix=x.NumberPrefix, Color=x.Color, Icon=x.Icon, IsActive=x.IsActive, SortOrder=x.SortOrder, Description=x.Description }; }
  private async Task SaveAsync() { _saving=true; _error=_message=null; try { var (ok,err,saved)=await Api.SaveTotallDocTypeAsync(_form); if(!ok){_error=err;return;} _form.Id=saved?.Id??_form.Id; _message="نوع سند ذخیره شد."; _modalOpen=false; await LoadAsync(); } catch(Exception ex){_error=ex.Message;} finally{_saving=false;} }
  private async Task DeleteAsync(Totall.InvDocTypeDto x) { if(!await JS.InvokeAsync<bool>("confirm",$"نوع سند «{x.Name}» حذف شود؟")) return; var (ok,err)=await Api.DeleteTotallDocTypeAsync(x.Id); if(!ok){_error=err;return;} _message="نوع سند حذف شد."; if(_form.Id==x.Id) _form=new(); _modalOpen=false; await LoadAsync(); }
