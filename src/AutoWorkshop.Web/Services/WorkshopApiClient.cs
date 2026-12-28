@@ -1199,14 +1199,30 @@ public static class Labels
         AutoWorkshop.Domain.WorkOrderStatus.Done => "badge-green",
         _ => "badge-red"
     };
-    public static string Money(decimal v) => FaDigits(v.ToString("N0")) + " تومان";
+    /// <summary>عدد صحیح (بدون اعشار) با ارقام فارسی و جداکنندهٔ سه‌رقمی — برای تعداد/مقدار.</summary>
+    public static string Qty(decimal v) => FaDigits(WholeText(v));
+    /// <summary>عدد صحیح با ارقام فارسی بدون واحد — برای مبالغ در جدول‌های فشرده.</summary>
+    public static string Num(decimal v) => Qty(v);
+    /// <summary>عدد صحیح با ارقام فارسی بدون واحد — نسخهٔ nullable.</summary>
+    public static string Num(decimal? v) => Qty(v);
+    /// <summary>عدد صحیح (بدون اعشار) با ارقام فارسی — نسخهٔ nullable.</summary>
+    public static string Qty(decimal? v) => Qty(v ?? 0m);
+    /// <summary>عدد صحیح با ارقام فارسی (بدون جداکننده) — برای درصد/شمارنده.</summary>
+    public static string Qty(int v) => FaDigits(v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
+    /// <summary>عدد صحیح (بدون اعشار) با ارقام لاتین و جداکنندهٔ سه‌رقمی — برای فیلدهای ورودی.</summary>
+    public static string WholeText(decimal v) => Math.Round(v, 0, MidpointRounding.AwayFromZero)
+        .ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>مقدار همیشه صحیح (برای ذخیره/محاسبه؛ پروژه اعشار نمایش نمی‌دهد).</summary>
+    public static decimal Whole(decimal v) => Math.Round(v, 0, MidpointRounding.AwayFromZero);
+
+    public static string Money(decimal v) => FaDigits(WholeText(v)) + " تومان";
     /// <summary>مبلغ ورودی با جداکنندهٔ سه‌رقمی، بدون وابستگی به فرهنگ مرورگر.</summary>
-    public static string MoneyInput(decimal v) => v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    public static string MoneyInput(decimal v) => WholeText(v);
     /// <summary>مقدار فیلد مبلغ؛ برای صفر خالی برمی‌گردد تا کاربر مجبور به پاک‌کردن صفر نباشد.</summary>
-    public static string MoneyText(decimal v) => v == 0 ? string.Empty : v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    public static string MoneyText(decimal v) => v == 0 ? string.Empty : WholeText(v);
     public static string MoneyText(decimal? v) => MoneyText(v ?? 0m);
     /// <summary>مبلغ ریالی با ارقام فارسی و جداکنندهٔ سه‌رقمی.</summary>
-    public static string Rial(decimal v) => FaDigits(v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)) + " ریال";
+    public static string Rial(decimal v) => FaDigits(WholeText(v)) + " ریال";
     /// <summary>تومان معادل مبلغ ریالی (هر تومان ۱۰ ریال) با ارقام فارسی.</summary>
     public static string RialToToman(decimal rial) => FaDigits(Math.Floor(rial / 10m).ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
     public static bool TryParseMoney(string? text, out decimal value)

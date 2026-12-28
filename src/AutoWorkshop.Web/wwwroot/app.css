@@ -1576,3 +1576,14 @@ h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; 
 .station-service-actions .btn-ghost, .station-service-actions .btn-danger-soft { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; font-size: 12px; }
 .station-service-confirm { font-size: 11.5px; font-weight: 700; color: #b91c1c; }
 .station-service-feedback { display: flex; align-items: center; gap: 6px; margin: 6px 0 10px; }
+
+/* ── دکمهٔ آیکونی ردیف‌ها: ویرایش/حذف بدون متن (آیکون در چیپ نرم) ───────────── */
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
+.icon-btn:hover{background:#f1f5f9;color:var(--ink);border-color:#cbd5e1}
+.icon-btn:focus-visible{outline:2px solid #0f766e;outline-offset:2px}
+.icon-btn:disabled{opacity:.45;cursor:not-allowed}
+.icon-btn-danger{color:var(--red);border-color:rgba(239,68,68,.3)}
+.icon-btn-danger:hover{background:rgba(239,68,68,.09);color:var(--red);border-color:rgba(239,68,68,.5)}
+.icon-btn-danger-strong{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.55)}
+.icon-btn .aw-icon{pointer-events:none}
+.row-actions{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}

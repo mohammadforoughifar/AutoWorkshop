@@ -33,7 +33,7 @@
                         <td><div style="padding-inline-start:@(c.Depth * 18)px"><b>@if (c.Depth > 0) { <Icon Name="chevron" Size="sm" /> <text> </text> }@c.Name</b><small style="display:block;color:var(--muted)">@c.FullPath</small></div></td>
                         <td class="mono">@c.Code</td>
                         <td>@(c.IsActive ? "فعال" : "غیرفعال")</td>
-                        <td style="white-space:nowrap"><button class="btn-ghost" @onclick="() => Edit(c)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(c)">حذف</button></td>
+                        <td style="white-space:nowrap"><RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => Edit(c))" /> <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => DeleteAsync(c))" /></td>
                     </tr>
                 }
                 </tbody>

@@ -112,7 +112,7 @@
                         <span class="badge @(_invoice.IsPaid ? "badge-green" : "badge-amber")">@(_invoice.IsPaid ? "تسویه‌شده" : "پرداخت‌نشده")</span></div>
                     <div style="overflow-x:auto"><table class="table-w"><thead><tr><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th></tr></thead><tbody>
                         @foreach (var line in _invoice.Lines)
-                        { <tr><td>@Labels.LineType(line.LineType) · @line.Title</td><td>@line.Quantity</td><td>@Labels.Money(line.UnitPrice)</td><td>@Labels.Money(line.LineTotal)</td></tr> }
+                        { <tr><td>@Labels.LineType(line.LineType) · @line.Title</td><td>@Labels.Qty(line.Quantity)</td><td>@Labels.Money(line.UnitPrice)</td><td>@Labels.Money(line.LineTotal)</td></tr> }
                     </tbody></table></div>
                     <div style="text-align:left;line-height:2;margin-top:8px">جمع: @Labels.Money(_invoice.SubTotal)<br />تخفیف: − @Labels.Money(_invoice.Discount)<br />مالیات: @Labels.Money(_invoice.TaxAmount)<br /><b style="font-size:17px">قابل پرداخت: @Labels.Money(_invoice.GrandTotal)</b></div>
                 </div></div>

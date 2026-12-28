@@ -93,7 +93,7 @@
                         <b><Icon Name="wrench" /> @o.WorkStationName</b> <span class="badge @Labels.WorkOrderCss(o.Status)">@Labels.WorkOrderStatus(o.Status)</span>
                         @if (!string.IsNullOrWhiteSpace(o.TechnicianName)) { <span>· @o.TechnicianName</span> }
                         @foreach (var s in o.Services) { <div style="font-size:12.5px"><Icon Name="check" /> @s.ServiceTitle <span style="color:var(--muted)">@Labels.ToFa(s.PerformedAt)</span></div> }
-                        @foreach (var pr in o.PartRequests) { <div style="font-size:12.5px"><Icon Name="box" /> @pr.PartName ×@pr.Quantity — <span class="badge @Labels.PartRequestCss(pr.Status)">@Labels.PartRequestStatus(pr.Status)</span></div> }
+                        @foreach (var pr in o.PartRequests) { <div style="font-size:12.5px"><Icon Name="box" /> @pr.PartName ×@Labels.Qty(pr.Quantity) — <span class="badge @Labels.PartRequestCss(pr.Status)">@Labels.PartRequestStatus(pr.Status)</span></div> }
                     </div></div>
                 }
             }

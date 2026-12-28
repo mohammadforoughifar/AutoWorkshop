@@ -450,4 +450,40 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
             .HasOne(c => c.Part).WithMany()
             .HasForeignKey(c => c.PartId).OnDelete(DeleteBehavior.NoAction);
     }
+
+    // ── قاعدهٔ سراسری: هیچ عددی در پروژه اعشار ندارد ─────────────────────────────
+    // هر مقدار decimal (مبلغ، تعداد، درصد، نرخ، وزن) پیش از ذخیره به عدد صحیح گرد می‌شود.
+    // گرد کردن در یک نقطه انجام می‌شود تا همهٔ مسیرهای نوشتن (API، سرویس‌ها، ایمپورت) یکسان باشند.
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        RoundDecimalValuesToWhole();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        RoundDecimalValuesToWhole();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void RoundDecimalValuesToWhole()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified)) continue;
+            foreach (var property in entry.Metadata.GetProperties())
+            {
+                var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+                if (type != typeof(decimal)) continue;
+                // ضریب تبدیل واحد فرعی یک ثابت فنی است (مثلاً ۰٫۵ بسته = ۱ کیلو) و گرد کردن آن موجودی را خراب می‌کند.
+                if (property.Name == nameof(Part.UnitFactor)) continue;
+                var prop = entry.Property(property.Name);
+                if (prop.CurrentValue is decimal value)
+                {
+                    var whole = Math.Round(value, 0, MidpointRounding.AwayFromZero);
+                    if (whole != value) prop.CurrentValue = whole;
+                }
+            }
+        }
+    }
 }

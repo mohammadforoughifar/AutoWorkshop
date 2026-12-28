@@ -55,12 +55,12 @@ else
         <div style="overflow-x:auto">
             <table class="table-w" style="min-width:560px"><thead><tr><th>نوع</th><th>شرح</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th></tr></thead>
             <tbody>@foreach (var line in _estimate.Lines)
-            { <tr><td>@line.Category</td><td>@line.Title</td><td>@line.Quantity</td><td>@Labels.Money(line.UnitPrice)</td><td><b>@Labels.Money(line.LineTotal)</b></td></tr> }</tbody></table>
+            { <tr><td>@line.Category</td><td>@line.Title</td><td>@Labels.Qty(line.Quantity)</td><td>@Labels.Money(line.UnitPrice)</td><td><b>@Labels.Money(line.LineTotal)</b></td></tr> }</tbody></table>
         </div>
         <div style="max-width:400px;margin:16px 0 0 auto;line-height:2;text-align:left">
             جمع برآورد: <b>@Labels.Money(_estimate.SubTotal)</b><br />
             تخفیف: <b>− @Labels.Money(_estimate.Discount)</b><br />
-            مالیات (@_estimate.TaxPercent٪): <b>+ @Labels.Money(_estimate.TaxAmount)</b><br />
+            مالیات (@Labels.Qty(_estimate.TaxPercent)٪): <b>+ @Labels.Money(_estimate.TaxAmount)</b><br />
             <div style="font-size:20px;color:#087c78;border-top:1px solid #dce5ee;padding-top:7px">مبلغ نهایی: <b>@Labels.Money(_estimate.GrandTotal)</b> تومان</div>
         </div>
 

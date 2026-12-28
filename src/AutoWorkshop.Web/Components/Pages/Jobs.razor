@@ -56,7 +56,7 @@
             <div class="source-box"><b><Icon Name="file" /> ردیف‌های برآورد نسخه @_formEstimate.Revision</b>
                 @foreach (var line in _formEstimate.Lines)
                 {
-                    <label class="source-check"><input type="checkbox" checked="@_formEstimateLineIds.Contains(line.Id)" @onchange="e => ToggleId(_formEstimateLineIds, line.Id, e)" /> @line.Category · @line.Title × @line.Quantity · @Labels.Money(line.Quantity * line.UnitPrice)</label>
+                    <label class="source-check"><input type="checkbox" checked="@_formEstimateLineIds.Contains(line.Id)" @onchange="e => ToggleId(_formEstimateLineIds, line.Id, e)" /> @line.Category · @line.Title × @Labels.Qty(line.Quantity) · @Labels.Money(line.Quantity * line.UnitPrice)</label>
                 }
             </div>
         }
@@ -69,7 +69,7 @@
                 }
                 @foreach (var request in _formOrder.PartRequests)
                 {
-                    <label class="source-check"><input type="checkbox" checked="@_formPartRequestIds.Contains(request.Id)" @onchange="e => ToggleId(_formPartRequestIds, request.Id, e)" /> قطعه: @request.PartName × @request.Quantity · @Labels.PartRequestStatus(request.Status)</label>
+                    <label class="source-check"><input type="checkbox" checked="@_formPartRequestIds.Contains(request.Id)" @onchange="e => ToggleId(_formPartRequestIds, request.Id, e)" /> قطعه: @request.PartName × @Labels.Qty(request.Quantity) · @Labels.PartRequestStatus(request.Status)</label>
                 }
                 @if (_formOrder.Services.Count == 0 && _formOrder.PartRequests.Count == 0) { <div class="empty">برای این کار هنوز خدمت یا درخواست قطعه ثبت نشده است.</div> }
             </div>
@@ -100,7 +100,7 @@
             <table class="table-w" style="margin-top:10px"><thead><tr><th>نوع/شرح</th><th>تعداد</th><th>فروش برنامه‌ای</th><th>هزینه برنامه‌ای</th><th>فروش/هزینه واقعی</th><th></th></tr></thead><tbody>
             @foreach (var line in _formManualLines)
             {
-                <tr><td><b>@(line.LineType == WorkshopJobLineType.Labor ? "اجرت" : "قطعه")</b> · @line.Title</td><td>@line.Quantity / واقعی @line.ActualQuantity</td><td>@Labels.Money(line.Quantity * line.UnitPrice)</td><td>@Labels.Money(line.Quantity * line.UnitCostPrice)</td><td>@Labels.Money(line.ActualQuantity * (line.ActualUnitPrice ?? line.UnitPrice)) / @Labels.Money(line.ActualQuantity * (line.ActualUnitCostPrice ?? line.UnitCostPrice))</td><td><button class="btn-danger-soft" @onclick="() => _formManualLines.Remove(line)">حذف</button></td></tr>
+                <tr><td><b>@(line.LineType == WorkshopJobLineType.Labor ? "اجرت" : "قطعه")</b> · @line.Title</td><td>@Labels.Qty(line.Quantity) / واقعی @Labels.Qty(line.ActualQuantity)</td><td>@Labels.Money(line.Quantity * line.UnitPrice)</td><td>@Labels.Money(line.Quantity * line.UnitCostPrice)</td><td>@Labels.Money(line.ActualQuantity * (line.ActualUnitPrice ?? line.UnitPrice)) / @Labels.Money(line.ActualQuantity * (line.ActualUnitCostPrice ?? line.UnitCostPrice))</td><td><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _formManualLines.Remove(line))" /></td></tr>
             }
             </tbody></table>
         }
@@ -133,7 +133,7 @@
             <tr><td><b>@service.Title</b><div style="font-size:12px;color:var(--muted)">@service.Category · @service.VehicleTitle</div></td>
                 <td>@service.ReceptionNumber<br /><span class="plate">@service.PlateNumber</span></td>
                 <td><span class="badge @(service.Status == DviServiceStatus.Deferred ? "badge-amber" : "badge-red")">@(service.Status == DviServiceStatus.Deferred ? "موکول‌شده" : "ردشده")</span><div style="font-size:12px;margin-top:4px">@service.Reason</div></td>
-                <td>@service.Quantity × @Labels.Money(service.UnitPrice)</td>
+                <td>@Labels.Qty(service.Quantity) × @Labels.Money(service.UnitPrice)</td>
                 <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId</a> } else if (service.Status == DviServiceStatus.Deferred) { <button class="btn-ghost" style="padding:5px 9px" @onclick="() => CreateDviServiceJobAsync(service.Id)">ساخت کار موکول‌شده</button> } else { <span>—</span> }</td></tr>
         }
         </tbody></table>

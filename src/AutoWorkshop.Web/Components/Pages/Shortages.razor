@@ -33,7 +33,7 @@ else
                         @if (s.IsOverdue) { <span class="badge badge-red"><Icon Name="alarm" /> تأخیر در رسید</span> }
                     </div>
                     <div class="req-row" @onclick="() => _selected = s">
-                        <div style="flex:1"><b>@s.PartName</b> <span class="mono">@s.PartCode</span> · کسری: @s.MissingQuantity · موجودی: @s.CurrentStock
+                        <div style="flex:1"><b>@s.PartName</b> <span class="mono">@s.PartCode</span> · کسری: @Labels.Qty(s.MissingQuantity) · موجودی: @Labels.Qty(s.CurrentStock)
                             <div style="font-size:12px;color:var(--muted)">تصمیم: @Labels.Decision(s.Decision) · @s.WaitingDays روز در انتظار · خرید: @s.ReceivedQuantity/@s.PurchasedQuantity</div></div>
                         <span>مدیریت <Icon Name="arrow-left" /> </span>
                     </div>
@@ -49,7 +49,7 @@ else
                 var s = _selected;
                 <table class="table-w"><tbody>
                     <tr><td>خودرو/مشتری</td><td><span class="plate">@s.PlateNumber</span> @s.VehicleTitle<div>@s.OwnerName <span class="mono">@s.OwnerMobile</span></div></td></tr>
-                    <tr><td>قطعه و کسری</td><td><b>@s.PartName</b> · کسری @s.MissingQuantity · موجودی @s.CurrentStock</td></tr>
+                    <tr><td>قطعه و کسری</td><td><b>@s.PartName</b> · کسری @Labels.Qty(s.MissingQuantity) · موجودی @Labels.Qty(s.CurrentStock)</td></tr>
                     <tr><td>وضعیت</td><td><span class="badge @Labels.ShortageCss(s.Status)">@Labels.ShortageStatus(s.Status)</span></td></tr>
                     <tr><td>تصمیم مشتری</td><td>@Labels.Decision(s.Decision) <div style="color:var(--muted);font-size:12px">@s.DecisionNote</div></td></tr>
                     <tr><td>خرید</td><td>@(s.SupplierName ?? "—") · سفارش @s.PurchasedQuantity · رسید @s.ReceivedQuantity @(s.ExpectedArrivalDate is null ? "" : "· موعد: " + Labels.ToFa(s.ExpectedArrivalDate.Value))</td></tr>

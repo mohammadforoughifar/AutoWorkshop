@@ -179,7 +179,7 @@ else
                                 <td><input class="form-control" style="width:90px" type="number" min="1" @bind="line.Quantity" /></td>
                                 <td><input class="form-control" style="width:170px;direction:ltr;text-align:right" type="text" inputmode="numeric" data-money-input value="@Labels.MoneyInput(line.UnitPrice)" @onchange="e => UpdateEstimateUnitPrice(line, e)" placeholder="۱٬۲۵۰٬۰۰۰" title="عدد را وارد کنید؛ جداکنندهٔ هزارگان خودکار می‌شود" /></td>
                                 <td><b>@Labels.Money(line.Quantity * line.UnitPrice)</b></td>
-                                <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="btn-ghost" style="padding:6px 10px" title="افزودن ردیف بعد از این ردیف" @onclick="() => AddEstimateLineAfter(line)">＋</button><button type="button" class="btn-ghost" style="padding:6px 10px" @onclick="() => RemoveEstimateLine(line)">حذف</button></div></td>
+                                <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="btn-ghost" style="padding:6px 10px" title="افزودن ردیف بعد از این ردیف" @onclick="() => AddEstimateLineAfter(line)">＋</button><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => RemoveEstimateLine(line))" /></div></td>
                             </tr>
                         }
                         </tbody></table>
@@ -189,7 +189,7 @@ else
                     {
                         <div class="source-box" style="margin-top:12px"><b><Icon Name="search" /> ردیف‌های ساخته‌شده از DVI (مدیریت از صفحهٔ بازرسی)</b>
                             @foreach (var line in _estimate.Lines.Where(l => l.DviInspectionItemId is not null))
-                            { <div style="font-size:12.5px;margin-top:5px">· @line.Category · @line.Title × @line.Quantity · @Labels.Money(line.Quantity * line.UnitPrice) · <a href="/receptions/@Id/dvi">بازکردن DVI</a></div> }
+                            { <div style="font-size:12.5px;margin-top:5px">· @line.Category · @line.Title × @Labels.Qty(line.Quantity) · @Labels.Money(line.Quantity * line.UnitPrice) · <a href="/receptions/@Id/dvi">بازکردن DVI</a></div> }
                         </div>
                     }
                     <p style="font-size:12px;color:var(--muted);margin-top:8px">با انتخاب کالا، نام و قیمت فروش آن از انبار پر می‌شود. تخفیف و قیمت واحد هنگام تایپ با جداکنندهٔ سه‌رقمی نمایش داده می‌شوند.</p>
@@ -265,12 +265,12 @@ else
                 <tbody>@foreach (var l in _invoice.Lines)
                 {
                     <tr><td><span class="badge @(l.LineType == InvoiceLineType.Service ? "badge-sky" : "badge-violet")">@Labels.LineType(l.LineType)</span></td>
-                    <td>@l.Title</td><td>@l.Quantity</td><td>@Labels.Money(l.UnitPrice)</td><td><b>@Labels.Money(l.LineTotal)</b></td></tr>
+                    <td>@l.Title</td><td>@Labels.Qty(l.Quantity)</td><td>@Labels.Money(l.UnitPrice)</td><td><b>@Labels.Money(l.LineTotal)</b></td></tr>
                 }</tbody></table>
                 <div style="text-align:left;line-height:2.1;font-size:14px;margin-top:10px">
                     جمع خدمات و قطعات: <b>@Labels.Money(_invoice.SubTotal)</b><br />
                     تخفیف: <b>− @Labels.Money(_invoice.Discount)</b><br />
-                    مالیات (@_invoice.TaxPercent٪): <b>+ @Labels.Money(_invoice.TaxAmount)</b><br />
+                    مالیات (@Labels.Qty(_invoice.TaxPercent)٪): <b>+ @Labels.Money(_invoice.TaxAmount)</b><br />
                     <span style="font-size:17px">مبلغ قابل پرداخت: <b style="color:var(--teal-dark)">@Labels.Money(_invoice.GrandTotal)</b></span>
                 </div>
                 <AuthorizeView Roles="Admin,Receptionist">

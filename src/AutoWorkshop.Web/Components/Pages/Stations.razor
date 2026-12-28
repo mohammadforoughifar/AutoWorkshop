@@ -141,8 +141,8 @@ else
                                     <div class="field"><label class="lbl">مدت (دقیقه)</label><input class="form-control" type="number" min="0" @bind="_editSvcMinutes" /></div>
                                 </div>
                                 <div class="station-service-actions">
-                                    <button type="button" class="btn-main" disabled="@_svcBusy" @onclick="() => SaveServiceAsync(o, svc)"><Icon Name="save" Size="sm" /> ذخیرهٔ تغییرات</button>
-                                    <button type="button" class="btn-ghost" @onclick="CancelEditService">انصراف</button>
+                                    <RowActionButton IconName="check" Label="ذخیره" Disabled="@_svcBusy" OnClick="@(() => SaveServiceAsync(o, svc))" />
+                                    <RowActionButton IconName="x" Label="انصراف" OnClick="@(() => CancelEditService())" />
                                 </div>
                             </div>
                         }
@@ -157,13 +157,13 @@ else
                                     @if (_confirmDeleteSvcId == svc.Id)
                                     {
                                         <span class="station-service-confirm">حذف شود؟</span>
-                                        <button type="button" class="btn-danger-soft" disabled="@_svcBusy" @onclick="() => DeleteServiceAsync(o, svc)"><Icon Name="trash" Size="sm" /> تأیید حذف</button>
-                                        <button type="button" class="btn-ghost" @onclick="() => _confirmDeleteSvcId = null">انصراف</button>
+                                        <RowActionButton IconName="trash" Label="تأیید حذف" Tone="danger-strong" Disabled="@_svcBusy" OnClick="@(() => DeleteServiceAsync(o, svc))" />
+                                        <RowActionButton IconName="x" Label="انصراف" OnClick="@(() => _confirmDeleteSvcId = null)" />
                                     }
                                     else
                                     {
-                                        <button type="button" class="btn-ghost" @onclick="() => StartEditService(svc)"><Icon Name="edit" Size="sm" /> ویرایش</button>
-                                        <button type="button" class="btn-danger-soft" @onclick="() => _confirmDeleteSvcId = svc.Id"><Icon Name="trash" Size="sm" /> حذف</button>
+                                        <RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => StartEditService(svc))" />
+                                        <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _confirmDeleteSvcId = svc.Id)" />
                                     }
                                 </div>
                             }
@@ -190,7 +190,7 @@ else
                 @foreach (var pr in visiblePartRequests)
                 {
                     <article class="station-part-request-card">
-                        <div class="station-part-request-top"><div><b>@pr.PartName</b><span>تعداد درخواستی: @pr.Quantity</span></div><div class="station-part-request-badges"><span class="badge @Labels.PartRequestCss(pr.Status)">@Labels.PartRequestStatus(pr.Status)</span><span class="badge @Labels.PriorityCss(pr.Priority)">@Labels.Priority(pr.Priority)</span></div></div>
+                        <div class="station-part-request-top"><div><b>@pr.PartName</b><span>تعداد درخواستی: @Labels.Qty(pr.Quantity)</span></div><div class="station-part-request-badges"><span class="badge @Labels.PartRequestCss(pr.Status)">@Labels.PartRequestStatus(pr.Status)</span><span class="badge @Labels.PriorityCss(pr.Priority)">@Labels.Priority(pr.Priority)</span></div></div>
                         @if (!string.IsNullOrWhiteSpace(pr.RequestNote)) { <div class="station-part-request-note">یادداشت: @pr.RequestNote</div> }
                         <div class="station-part-request-meta">مصرف‌شده: @pr.ConsumedQuantity <i></i> برگشتی: @pr.ReturnedQuantity <i></i> قابل اقدام: @pr.AvailableToConsume
                             @if (pr.Status == PartRequestStatus.Delivered) { <span><i></i> قیمت واحد: @Labels.Money(pr.UnitPrice)</span> }
@@ -247,7 +247,7 @@ else
                                                     {
                                                         <button type="button" class="station-autocomplete-option @(_reqPartId == p.Id ? "selected" : "")" role="option" aria-selected="@(_reqPartId == p.Id)" @onmousedown:preventDefault="true" @onclick="() => SelectPart(p)">
                                                             <IconChip Name="@UiIcons.Part" Tone="teal" Size="lg" Class="station-autocomplete-item-icon" /><span class="station-autocomplete-item-main"><b>@p.Name</b><small>@p.Code · @p.Category @(string.IsNullOrWhiteSpace(p.Brand) ? "" : $"· {p.Brand}") · @Labels.Money(p.SalePrice)</small></span>
-                                                            <span class="station-autocomplete-stock @(p.StockQuantity == 0 ? "out" : p.IsLowStock ? "low" : "available")">@(p.StockQuantity == 0 ? "ناموجود" : $"موجودی {p.StockQuantity}")</span>
+                                                            <span class="station-autocomplete-stock @(p.StockQuantity == 0 ? "out" : p.IsLowStock ? "low" : "available")">@(p.StockQuantity == 0 ? "ناموجود" : $"موجودی {Labels.Qty(p.StockQuantity)}")</span>
                                                         </button>
                                                     }
                                                     @if (!FilteredParts.Any()) { <div class="station-autocomplete-empty">کالایی پیدا نشد. عبارت جست‌وجو یا دسته‌بندی را بررسی کنید.</div> }
@@ -258,7 +258,7 @@ else
                                         <section class="station-request-config">
                                             @if (SelectedPart is not null)
                                             {
-                                                <div class="station-selected-part-card"><div class="station-selected-part-top"><span class="station-selected-part-icon"><Icon Name="check" /> </span><div><small>کالای انتخاب‌شده</small><b>@SelectedPart.Name</b></div></div><div class="station-selected-part-code">کد کالا <b>@SelectedPart.Code</b></div><div class="station-selected-part-meta"><span>@SelectedPart.Category</span>@if (!string.IsNullOrWhiteSpace(SelectedPart.Brand)){<span>@SelectedPart.Brand</span>}@if (!string.IsNullOrWhiteSpace(SelectedPart.Location)){<span>محل نگهداری: @SelectedPart.Location</span>}</div><div class="station-stock-summary"><span>موجودی</span><b>@SelectedPart.StockQuantity</b><small>@SelectedPart.Unit</small><i></i><span>قیمت مرجع</span><b>@Labels.Money(SelectedPart.SalePrice)</b>@if (SelectedPart.IsLowStock){<em>موجودی کم</em>}</div></div>
+                                                <div class="station-selected-part-card"><div class="station-selected-part-top"><span class="station-selected-part-icon"><Icon Name="check" /> </span><div><small>کالای انتخاب‌شده</small><b>@SelectedPart.Name</b></div></div><div class="station-selected-part-code">کد کالا <b>@SelectedPart.Code</b></div><div class="station-selected-part-meta"><span>@SelectedPart.Category</span>@if (!string.IsNullOrWhiteSpace(SelectedPart.Brand)){<span>@SelectedPart.Brand</span>}@if (!string.IsNullOrWhiteSpace(SelectedPart.Location)){<span>محل نگهداری: @SelectedPart.Location</span>}</div><div class="station-stock-summary"><span>موجودی</span><b>@Labels.Qty(SelectedPart.StockQuantity)</b><small>@SelectedPart.Unit</small><i></i><span>قیمت مرجع</span><b>@Labels.Money(SelectedPart.SalePrice)</b>@if (SelectedPart.IsLowStock){<em>موجودی کم</em>}</div></div>
                                                 @if (_reqQty > SelectedPart.StockQuantity) { <div class="station-stock-warning">تعداد درخواستی از موجودی ثبت‌شده بیشتر است؛ انبار می‌تواند درخواست را بررسی یا پس از تأمین تحویل دهد.</div> }
                                                 <div class="station-request-fields"><label>اولویت درخواست<select class="form-select" @bind="_reqPriority">@foreach (var pr in Enum.GetValues<PartRequestPriority>()) { <option value="@pr">@Labels.Priority(pr)</option> }</select></label><label class="station-request-note-field">توضیح برای انبار <small>اختیاری؛ مثل سمت یا محل نصب</small><textarea class="form-control" rows="2" maxlength="500" @bind="_reqNote" placeholder="مثلاً: برای چرخ جلو سمت راست"></textarea></label></div>
                                                 <button type="button" class="btn-main station-add-to-cart" @onclick="AddToCart">افزودن کالا به سبد درخواست <span>＋</span></button>

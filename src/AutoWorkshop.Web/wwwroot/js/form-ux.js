@@ -404,7 +404,32 @@
         }
     };
 
-    const refreshAll = () => { refreshMoneyHints(); positionErrors(); };
+    // ── هیچ عددی در پروژه اعشار ندارد: ورودی‌های عددی فقط عدد صحیح می‌پذیرند ─────
+    function cleanIntegerValue(el) {
+        const raw = (el.value || '').trim();
+        if (!raw || raw === '-' || raw === '+') return;
+        const sign = raw.startsWith('-') ? '-' : '';
+        // بخش اعشاری حذف می‌شود (۹٫۵ → ۹) نه اینکه ارقامش به هم بچسبد
+        const head = raw.replace(/^[-+]/, '').split(/[.,]/)[0];
+        const digits = head.replace(/[^0-9]/g, '');
+        const next = digits ? sign + String(parseInt(digits, 10)) : sign;
+        if (next !== raw) el.value = next;
+    }
+
+    function installIntegerGuard(root) {
+        (root ?? document).querySelectorAll('input[type="number"]').forEach((el) => {
+            if (el.dataset.awIntegerReady === '1') return;
+            el.dataset.awIntegerReady = '1';
+            el.setAttribute('step', '1');
+            el.addEventListener('keydown', (ev) => {
+                if (ev.key === '.' || ev.key === ',' || ev.key === 'e' || ev.key === 'E') ev.preventDefault();
+            });
+            el.addEventListener('input', () => cleanIntegerValue(el));
+            el.addEventListener('blur', () => cleanIntegerValue(el));
+        });
+    }
+
+    const refreshAll = () => { refreshMoneyHints(); installIntegerGuard(); positionErrors(); };
     window.awFormUxRefresh = () => { clearErrors(); refreshAll(); };
 
     document.addEventListener('DOMContentLoaded', refreshAll);

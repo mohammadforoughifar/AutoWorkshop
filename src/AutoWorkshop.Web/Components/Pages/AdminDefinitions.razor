@@ -35,7 +35,7 @@
         @foreach (var s in _stations)
         {
             <div class="marker-row"><div style="flex:1"><b>@s.Name</b> @if (!s.IsActive) { <span class="badge badge-slate">غیرفعال</span> }<div style="font-size:12px;color:var(--muted)"><Icon Name="clock" /> @s.WaitingCount · <Icon Name="gear" /> @s.InProgressCount · <Icon Name="check-circle" /> @s.DoneCount</div></div>
-                <button class="btn-ghost" style="padding:5px 11px" @onclick="() => EditStation(s)">ویرایش</button>
+                <RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => EditStation(s))" />
                 <button class="btn-ghost" style="padding:5px 11px" @onclick="() => ToggleStationAsync(s)">@(s.IsActive ? "غیرفعال" : "فعال")</button></div>
         }
         </div>
@@ -88,7 +88,7 @@
                 <input class="form-control" @bind="row.Section" placeholder="بخش؛ مثلاً ترمز" />
                 <input class="form-control" @bind="row.Title" placeholder="موردی که تکنسین بعد از تعمیر بررسی می‌کند" />
                 <label style="display:flex;align-items:center;gap:5px;white-space:nowrap"><input type="checkbox" @bind="row.IsRequired" /> اجباری</label>
-                <button class="btn-danger-soft" @onclick="() => _stationChecklistTemplate.Remove(row)">حذف</button>
+                <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _stationChecklistTemplate.Remove(row))" />
             </div>
         }
         <div class="grid grid-2" style="margin-top:10px">
@@ -115,7 +115,7 @@
                     <div style="font-size:12px;color:var(--muted)">@tech.Mobile · <span class="mono">@tech.Username</span></div>
                     @if (!tech.IsActive) { <span class="badge badge-slate">غیرفعال</span> }
                     <div style="display:flex;gap:6px">
-                        <button class="btn-ghost" style="padding:5px 11px" @onclick="() => EditTech(tech)">ویرایش</button>
+                        <RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => EditTech(tech))" />
                         <button class="btn-ghost" style="padding:5px 11px" @onclick="() => ToggleTechAsync(tech)">@(tech.IsActive ? "غیرفعال" : "فعال")</button>
                     </div>
                 </div>

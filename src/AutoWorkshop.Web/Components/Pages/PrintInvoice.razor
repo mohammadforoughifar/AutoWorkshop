@@ -28,7 +28,7 @@ else
             @for (var i = 0; i < _inv.Lines.Count; i++)
             {
                 var l = _inv.Lines[i];
-                <tr><td>@(i + 1)</td><td>@Labels.LineType(l.LineType)</td><td>@l.Title</td><td>@l.Quantity</td>
+                <tr><td>@(i + 1)</td><td>@Labels.LineType(l.LineType)</td><td>@l.Title</td><td>@Labels.Qty(l.Quantity)</td>
                 <td>@Labels.FaDigits(l.UnitPrice.ToString("N0"))</td><td>@Labels.FaDigits(l.LineTotal.ToString("N0"))</td></tr>
             }
             </tbody>

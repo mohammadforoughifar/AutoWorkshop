@@ -51,7 +51,7 @@
                 @foreach (var c in _categories)
                 {
                     <tr @key="c.Id"><td style="padding-inline-start:@(10 + c.Depth * 18)px">@c.Name</td><td>@c.Code</td><td>@c.MinStockLevel / @(c.MaxStockLevel?.ToString() ?? "—")</td><td>@(c.IsActive ? "فعال" : "غیرفعال")</td>
-                        <td style="white-space:nowrap"><button class="btn-ghost" @onclick="() => EditCategory(c)">ویرایش/جابه‌جایی</button> <button class="btn-ghost" @onclick="() => ToggleCategoryActiveAsync(c)">@(c.IsActive ? "غیرفعال" : "فعال")</button> <button class="btn-ghost" @onclick="() => DeleteCategoryAsync(c)">حذف</button></td></tr>
+                        <td style="white-space:nowrap"><RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => EditCategory(c))" /> <button class="btn-ghost" @onclick="() => ToggleCategoryActiveAsync(c)">@(c.IsActive ? "غیرفعال" : "فعال")</button> <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => DeleteCategoryAsync(c))" /></td></tr>
                 }
                 </tbody></table>
             </div>
@@ -69,7 +69,7 @@
         <table class="table-w"><thead><tr><th>کالا</th><th>انبار</th><th>تعداد افتتاحیه</th><th>بهای واحد تأییدشده</th><th></th></tr></thead><tbody>
         @foreach (var s in _inventoryStocks.Where(s => s.Quantity > 0 && !s.IsOpeningValueReviewed))
         {
-            <tr><td>@s.PartCode · @s.PartName</td><td>@s.WarehouseName</td><td>@s.Quantity</td>
+            <tr><td>@s.PartCode · @s.PartName</td><td>@s.WarehouseName</td><td>@Labels.Qty(s.Quantity)</td>
                 <td><input class="form-control" type="number" min="0" step="0.0001" @bind="_openingValues[s.Id]" /></td>
                 <td><button class="btn-main" @onclick="() => ReviewOpeningValueAsync(s)">ثبت ارزش افتتاحیه</button></td></tr>
         }
@@ -84,7 +84,7 @@
         @if (SelectedDocType?.RequiresDestinationWarehouse == true)
         { <select class="form-select" @bind="_docDestinationWarehouseId">@foreach (var w in _warehouses.Where(w => w.IsActive)) { <option value="@w.Id">مقصد: @w.Name</option> }</select> }
         <select class="form-select" @bind="_docPartId">@foreach (var p in _parts.Where(p => p.IsActive)) { <option value="@p.Id">@p.Code · @p.Name</option> }</select>
-        <input class="form-control" type="number" step="0.001" @bind="_docQuantity" placeholder="مقدار" />
+        <input class="form-control" type="number" min="1" step="1" @bind="_docQuantity" placeholder="مقدار" />
         @if (SelectedDocPart?.TrackBatch == true) { <input class="form-control" @bind="_docBatchNumber" placeholder="شماره بچ" /> }
         @if (SelectedDocPart?.TrackSerial == true) { <textarea class="form-control" @bind="_docSerialNumbersText" placeholder="شماره سریال؛ هر شماره در یک خط (تعداد باید با مقدار برابر باشد)" rows="2"></textarea> }
         @if (SelectedDocPart?.TrackExpiry == true) { <input class="form-control" type="date" @bind="_docExpiryDate" title="تاریخ انقضا" /> }
@@ -115,7 +115,7 @@
                 <tr><td colspan="6" style="font-size:12px;color:var(--muted)">
                     @foreach (var line in d.Lines)
                     {
-                        <span style="margin-inline-end:14px">@line.PartCode · @line.PartName: مقدار @line.Quantity
+                        <span style="margin-inline-end:14px">@line.PartCode · @line.PartName: مقدار @Labels.Qty(line.Quantity)
                             @if (!string.IsNullOrWhiteSpace(line.BatchNumber)) { <text> · بچ @line.BatchNumber</text> }
                             @if (!string.IsNullOrWhiteSpace(line.SerialNumber)) { <text> · سریال @line.SerialNumber</text> }
                             @if (line.ExpiryDate.HasValue) { <text> · انقضا @Labels.ToFa(line.ExpiryDate.Value)</text> }
@@ -143,7 +143,7 @@
             <div class="card stat"><div><div class="num">@_reconciliation.PostedDocumentCount</div><div class="lbl">سند قطعی</div></div></div>
             <div class="card stat"><div><div class="num">@_reconciliation.LedgerEntryCount</div><div class="lbl">ردیف دفتر</div></div></div>
         </div>
-        <div style="margin-top:8px">موجودی قدیمی: @_reconciliation.LegacyQuantityTotal · ماندهٔ جدید: @_reconciliation.InventoryStockQuantityTotal · دفتر: @_reconciliation.LedgerQuantityTotal · ارزش مانده: @_reconciliation.InventoryValueTotal.ToString("N2")</div>
+        <div style="margin-top:8px">موجودی قدیمی: @Labels.Qty(_reconciliation.LegacyQuantityTotal) · ماندهٔ جدید: @Labels.Qty(_reconciliation.InventoryStockQuantityTotal) · دفتر: @Labels.Qty(_reconciliation.LedgerQuantityTotal) · ارزش مانده: @_reconciliation.InventoryValueTotal.ToString("N0")</div>
         <div style="font-size:12px;color:var(--muted);margin-top:4px">پیش‌نویس: @_reconciliation.DraftDocumentCount · اسناد قطعی: @_reconciliation.PostedDocumentCount · زمان گزارش: @_reconciliation.GeneratedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</div>
         @if (_reconciliation.BlockingIssues.Count > 0) { <ul class="alert-err">@foreach (var issue in _reconciliation.BlockingIssues) { <li>@issue</li> }</ul> }
         @if (_reconciliation.LegacyDeliveredRequestsWithoutNewIssueDocument > 0)
@@ -152,7 +152,7 @@
         {
             <table class="table-w" style="margin-top:12px"><thead><tr><th>کالا</th><th>انبار</th><th>قدیمی</th><th>مانده</th><th>دفتر</th><th>ارزش</th><th>اختلاف/هشدار</th></tr></thead><tbody>
             @foreach (var row in _reconciliation.Differences)
-            { <tr><td>@row.PartCode · @row.PartName</td><td>@row.WarehouseName</td><td>@row.LegacyPartQuantity</td><td>@row.StockQuantity</td><td>@row.LedgerQuantity</td><td>@row.StockValue / @row.LedgerValue</td><td>@string.Join("؛ ", row.Differences)</td></tr> }
+            { <tr><td>@row.PartCode · @row.PartName</td><td>@row.WarehouseName</td><td>@Labels.Qty(row.LegacyPartQuantity)</td><td>@Labels.Qty(row.StockQuantity)</td><td>@Labels.Qty(row.LedgerQuantity)</td><td>@Labels.Num(row.StockValue) / @Labels.Num(row.LedgerValue)</td><td>@string.Join("؛ ", row.Differences)</td></tr> }
             </tbody></table>
         }
     }
@@ -176,7 +176,7 @@
     <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
         <button class="btn-main" @onclick="ApplyStockReportFiltersAsync">نمایش گزارش</button>
         @if (_stockReport is not null)
-        { <span class="badge badge-amber">@_stockReport.TotalCount قلم · مقدار @_stockReport.TotalQuantity · ارزش @_stockReport.TotalValue.ToString("N2")</span> }
+        { <span class="badge badge-amber">@_stockReport.TotalCount قلم · مقدار @Labels.Qty(_stockReport.TotalQuantity) · ارزش @_stockReport.TotalValue.ToString("N0")</span> }
     </div>
     @if (_stockReport is not null)
     {
@@ -185,8 +185,8 @@
             @foreach (var row in _stockReport.Items)
             {
                 <tr @key="(row.PartId, row.WarehouseId)">
-                    <td>@row.PartCode · @row.PartName</td><td>@row.Category</td><td>@row.WarehouseName</td><td>@row.Quantity</td>
-                    <td>@row.ReorderPoint</td><td>@CostingMethodLabel(row.CostingMethod)</td><td>@row.AverageUnitCost.ToString("N4")</td><td>@row.InventoryValue.ToString("N2")</td>
+                    <td>@row.PartCode · @row.PartName</td><td>@row.Category</td><td>@row.WarehouseName</td><td>@Labels.Qty(row.Quantity)</td>
+                    <td>@Labels.Qty(row.ReorderPoint)</td><td>@CostingMethodLabel(row.CostingMethod)</td><td>@row.AverageUnitCost.ToString("N0")</td><td>@row.InventoryValue.ToString("N0")</td>
                     <td>@(row.IsLowStock ? "زیر سفارش" : row.IsAboveMaxStock ? "بالاتر از سقف" : row.IsOpeningValueReviewed ? "عادی" : "ارزش افتتاحیه بازبینی‌نشده")</td>
                     <td><button class="btn-ghost" @onclick="() => LoadKardexAsync(row)">کاردکس</button></td>
                 </tr>
@@ -209,9 +209,9 @@
                 <button class="btn-main" @onclick="ReloadSelectedKardexAsync">به‌روزرسانی کاردکس</button>
             </div>
             <div class="grid grid-4" style="margin-top:10px">
-                <div><b>ماندهٔ اول دوره</b><br />@_kardex.OpeningQuantity · @_kardex.OpeningValue.ToString("N2")</div>
-                <div><b>گردش دوره</b><br />@_kardex.PeriodQuantityChange · @_kardex.PeriodValueChange.ToString("N2")</div>
-                <div><b>ماندهٔ پایان</b><br />@_kardex.ClosingQuantity · @_kardex.ClosingValue.ToString("N2")</div>
+                <div><b>ماندهٔ اول دوره</b><br />@_kardex.OpeningQuantity · @_kardex.OpeningValue.ToString("N0")</div>
+                <div><b>گردش دوره</b><br />@Labels.Qty(_kardex.PeriodQuantityChange) · @_kardex.PeriodValueChange.ToString("N0")</div>
+                <div><b>ماندهٔ پایان</b><br />@Labels.Qty(_kardex.ClosingQuantity) · @_kardex.ClosingValue.ToString("N0")</div>
                 <div><b>سطرهای دفتر</b><br />@_kardex.Entries.Count</div>
             </div>
             <div style="overflow:auto;margin-top:10px">
@@ -219,7 +219,7 @@
                 @foreach (var entry in _kardex.Entries)
                 {
                     <tr @key="entry.LedgerEntryId"><td>@Labels.ToFa(entry.DocumentDate)</td><td>@entry.DocumentNumber</td><td>@entry.DocumentKind</td><td>@entry.Reference @entry.Note</td>
-                        <td>@entry.QuantityChange</td><td>@entry.UnitCost.ToString("N4")</td><td>@entry.ValueChange.ToString("N2")</td><td>@entry.BalanceQuantity</td><td>@entry.BalanceValue.ToString("N2")</td></tr>
+                        <td>@Labels.Qty(entry.QuantityChange)</td><td>@entry.UnitCost.ToString("N0")</td><td>@entry.ValueChange.ToString("N0")</td><td>@entry.BalanceQuantity</td><td>@entry.BalanceValue.ToString("N0")</td></tr>
                 }
                 </tbody></table>
             </div>
@@ -242,8 +242,8 @@
                 <div class="grid grid-4" style="margin-top:10px">
                     <div><b>سند قطعی</b><br />@_valuationRebuild.PostedDocumentCount</div>
                     <div><b>دفتر تغییرپذیر</b><br />@_valuationRebuild.ChangedLedgerEntryCount</div>
-                    <div><b>ارزش کنونی</b><br />@_valuationRebuild.CurrentInventoryValue.ToString("N2")</div>
-                    <div><b>ارزش بازسازی‌شده</b><br />@_valuationRebuild.RebuiltInventoryValue.ToString("N2")</div>
+                    <div><b>ارزش کنونی</b><br />@_valuationRebuild.CurrentInventoryValue.ToString("N0")</div>
+                    <div><b>ارزش بازسازی‌شده</b><br />@_valuationRebuild.RebuiltInventoryValue.ToString("N0")</div>
                 </div>
                 @if (_valuationRebuild.BlockingIssues.Count > 0)
                 { <ul class="alert-err" style="margin-top:10px">@foreach (var issue in _valuationRebuild.BlockingIssues) { <li>@issue</li> }</ul> }
@@ -251,7 +251,7 @@
                 {
                     <table class="table-w" style="margin-top:10px"><thead><tr><th>سند</th><th>کالا</th><th>انبار</th><th>بهای قبلی</th><th>بهای بازسازی‌شده</th><th>ارزش قبلی</th><th>ارزش جدید</th></tr></thead><tbody>
                     @foreach (var change in _valuationRebuild.SampleChanges)
-                    { <tr><td>@change.DocumentNumber</td><td>@change.PartCode · @change.PartName</td><td>@change.WarehouseName</td><td>@change.OldUnitCost</td><td>@change.NewUnitCost</td><td>@change.OldValueChange</td><td>@change.NewValueChange</td></tr> }
+                    { <tr><td>@change.DocumentNumber</td><td>@change.PartCode · @change.PartName</td><td>@change.WarehouseName</td><td>@Labels.Num(change.OldUnitCost)</td><td>@Labels.Num(change.NewUnitCost)</td><td>@Labels.Num(change.OldValueChange)</td><td>@Labels.Num(change.NewValueChange)</td></tr> }
                     </tbody></table>
                 }
             }
@@ -594,7 +594,7 @@
     private async Task CreateInventoryDraftAsync()
     {
         if (SelectedDocType is null || _docPartId <= 0 || _docQuantity == 0) { _error = "نوع سند، کالا و مقدار معتبر را انتخاب کنید."; return; }
-        var quantity = Math.Abs(_docQuantity);
+        var quantity = Math.Abs(Labels.Whole(_docQuantity));
         if (SelectedDocType.Kind == InventoryDocumentKind.Adjustment) quantity *= Math.Sign(_adjustmentSign);
         var serials = (_docSerialNumbersText ?? "").Split(new[] { '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         List<InventoryDocumentLineInput> lines;

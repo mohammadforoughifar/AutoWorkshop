@@ -187,7 +187,7 @@
                             <input class="form-control" @bind="_customerIssue" placeholder="مثلا: لرزش فرمان در سرعت بالا" />
                             <button type="button" class="btn-ghost" @onclick="AddCustomerIssue">＋</button>
                         </div>
-                        @foreach (var i in _customerIssues) { <div class="marker-row"><div style="flex:1">@i</div><button type="button" class="btn-danger-soft" @onclick="() => _customerIssues.Remove(i)">حذف</button></div> }
+                        @foreach (var i in _customerIssues) { <div class="marker-row"><div style="flex:1">@i</div><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _customerIssues.Remove(i))" /></div> }
                         @if (_customerIssues.Count == 0) { <div class="empty" style="padding:10px">موردی نیست.</div> }
                     </div>
                     <div>
@@ -196,7 +196,7 @@
                             <input class="form-control" @bind="_diagnosedIssue" placeholder="مثلا: لنت جلو تمام شده" />
                             <button type="button" class="btn-ghost" @onclick="AddDiagnosedIssue">＋</button>
                         </div>
-                        @foreach (var i in _diagnosedIssues) { <div class="marker-row"><div style="flex:1">@i</div><button type="button" class="btn-danger-soft" @onclick="() => _diagnosedIssues.Remove(i)">حذف</button></div> }
+                        @foreach (var i in _diagnosedIssues) { <div class="marker-row"><div style="flex:1">@i</div><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _diagnosedIssues.Remove(i))" /></div> }
                         @if (_diagnosedIssues.Count == 0) { <div class="empty" style="padding:10px">موردی نیست.</div> }
                     </div>
                 </div>

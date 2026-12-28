@@ -75,7 +75,7 @@
                             <tr class="part-request-data-row" @key="request.Id">
                                 <td><div class="part-request-cell-part"><b>@request.PartName</b><small>@request.PartCode</small></div><small class="part-request-row-meta"><a href="/receptions/@request.ReceptionId">پذیرش @request.ReceptionNumber</a>@if (!string.IsNullOrWhiteSpace(request.RequestNote)){<span> · @request.RequestNote</span>}</small></td>
                                 <td><span class="part-request-station">@request.WorkStationName</span></td>
-                                <td><b class="part-request-quantity">@request.Quantity</b> <small>@part?.Unit</small></td>
+                                <td><b class="part-request-quantity">@Labels.Qty(request.Quantity)</b> <small>@part?.Unit</small></td>
                                 <td><span class="badge @Labels.PriorityCss(request.Priority)">@Labels.Priority(request.Priority)</span></td>
                                 <td><span class="part-request-date">@Labels.ToFa(request.RequestedAt)</span></td>
                                 <td><div class="part-request-status-cell"><span class="badge @Labels.PartRequestCss(request.Status)">@Labels.PartRequestStatus(request.Status)</span>

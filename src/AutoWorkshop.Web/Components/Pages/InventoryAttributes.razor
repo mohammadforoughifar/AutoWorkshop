@@ -33,7 +33,7 @@
                             <td>@(item.CategoryName ?? "عمومی")</td>
                             <td>@item.UsageCount کالا</td>
                             <td>@(item.IsActive ? "فعال" : "غیرفعال")</td>
-                            <td style="white-space:nowrap"><button class="btn-ghost" @onclick="() => Edit(item)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(item)">حذف</button></td>
+                            <td style="white-space:nowrap"><RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => Edit(item))" /> <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => DeleteAsync(item))" /></td>
                         </tr>
                     }
                     </tbody>
@@ -76,7 +76,7 @@
                 {
                     <div @key="option" style="display:flex;gap:8px;margin-top:7px;align-items:center">
                         <input class="form-control" @bind="option.Title" maxlength="150" placeholder="عنوان گزینه" />
-                        <button class="btn-ghost" title="حذف گزینه" @onclick="() => RemoveOption(option)">حذف</button>
+                        <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => RemoveOption(option))" />
                     </div>
                 }
             </div>
