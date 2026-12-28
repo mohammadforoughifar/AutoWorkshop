@@ -490,8 +490,8 @@ public class WorkshopApiClient(HttpClient http)
 
     // ---------- کاتالوگ ماژول انبار توتالِ موازی ----------
     public async Task<List<Totall.ProductCategoryDto>> GetTotallCategoriesAsync(bool activeOnly = false)
-        => await http.GetFromJsonAsync<List<Totall.ProductCategoryDto>>(
-            $"api/totall-inventory/categories?activeOnly={activeOnly.ToString().ToLowerInvariant()}") ?? new();
+        => await GetJsonAsync<List<Totall.ProductCategoryDto>>(
+            $"api/totall-inventory/categories?activeOnly={activeOnly.ToString().ToLowerInvariant()}");
 
     public async Task<(bool Ok, string? Error, int Id)> SaveTotallCategoryAsync(Totall.ProductCategoryInput input)
     {
@@ -512,8 +512,8 @@ public class WorkshopApiClient(HttpClient http)
         var qs = new List<string>();
         if (activeOnly) qs.Add("activeOnly=true");
         if (categoryId is > 0) qs.Add($"categoryId={categoryId}");
-        return await http.GetFromJsonAsync<List<Totall.ProductAttributeDto>>(
-            "api/totall-inventory/attributes" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+        return await GetJsonAsync<List<Totall.ProductAttributeDto>>(
+            "api/totall-inventory/attributes" + (qs.Count > 0 ? "?" + string.Join("&", qs) : ""));
     }
 
     public async Task<(bool Ok, string? Error, Totall.ProductAttributeDto? Attribute)> SaveTotallAttributeAsync(Totall.ProductAttributeInput input)
@@ -531,7 +531,7 @@ public class WorkshopApiClient(HttpClient http)
     }
 
     public async Task<List<Totall.WarehouseDto>> GetTotallWarehousesAsync(bool activeOnly = false)
-        => await http.GetFromJsonAsync<List<Totall.WarehouseDto>>($"api/totall-inventory/warehouses?activeOnly={activeOnly.ToString().ToLowerInvariant()}") ?? new();
+        => await GetJsonAsync<List<Totall.WarehouseDto>>($"api/totall-inventory/warehouses?activeOnly={activeOnly.ToString().ToLowerInvariant()}");
 
     public async Task<(bool Ok, string? Error, int Id)> SaveTotallWarehouseAsync(Totall.WarehouseInput input)
     {
@@ -554,7 +554,7 @@ public class WorkshopApiClient(HttpClient http)
         if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
         if (below) qs.Add("below=true");
         if (activeOnly) qs.Add("activeOnly=true");
-        return await http.GetFromJsonAsync<List<Totall.ProductDto>>("api/totall-inventory/products" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+        return await GetJsonAsync<List<Totall.ProductDto>>("api/totall-inventory/products" + (qs.Count > 0 ? "?" + string.Join("&", qs) : ""));
     }
 
     public async Task<Totall.ProductPageResult> GetTotallProductsPageAsync(string? search = null, int? categoryId = null,
@@ -564,7 +564,7 @@ public class WorkshopApiClient(HttpClient http)
         if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
         if (categoryId is > 0) qs.Add($"categoryId={categoryId}");
         if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
-        return await http.GetFromJsonAsync<Totall.ProductPageResult>("api/totall-inventory/products/paged?" + string.Join("&", qs)) ?? new();
+        return await GetJsonAsync<Totall.ProductPageResult>("api/totall-inventory/products/paged?" + string.Join("&", qs));
     }
 
     public async Task<Totall.TotallProductUnificationDryRunDto> GetTotallProductUnificationDryRunAsync()
@@ -590,7 +590,7 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<List<Totall.TotallPartyDto>> GetTotallPartiesAsync(Totall.TotallPartyType? type = null, bool activeOnly = false)
     {
         var qs = new List<string>(); if (type.HasValue) qs.Add($"type={(int)type.Value}"); if (activeOnly) qs.Add("activeOnly=true");
-        return await http.GetFromJsonAsync<List<Totall.TotallPartyDto>>("api/totall-inventory/parties" + (qs.Count > 0 ? "?" + string.Join("&", qs) : "")) ?? new();
+        return await GetJsonAsync<List<Totall.TotallPartyDto>>("api/totall-inventory/parties" + (qs.Count > 0 ? "?" + string.Join("&", qs) : ""));
     }
 
     public async Task<(bool Ok, string? Error, Totall.TotallPartyDto? Party)> SaveTotallPartyAsync(Totall.TotallPartyInput input)
@@ -607,7 +607,7 @@ public class WorkshopApiClient(HttpClient http)
     }
 
     public async Task<Totall.WarehousingSettingsDto> GetTotallSettingsAsync()
-        => await http.GetFromJsonAsync<Totall.WarehousingSettingsDto>("api/totall-inventory/settings") ?? new();
+        => await GetJsonAsync<Totall.WarehousingSettingsDto>("api/totall-inventory/settings");
 
     public async Task<(bool Ok, string? Error, Totall.WarehousingSettingsDto? Settings)> SaveTotallSettingsAsync(Totall.WarehousingSettingsInput input)
     {
@@ -623,7 +623,7 @@ public class WorkshopApiClient(HttpClient http)
         if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
         if (categoryId is > 0) qs.Add($"categoryId={categoryId}");
         if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
-        return await http.GetFromJsonAsync<Totall.TotallInvStockPage>("api/totall-inventory/stocks?" + string.Join("&", qs)) ?? new();
+        return await GetJsonAsync<Totall.TotallInvStockPage>("api/totall-inventory/stocks?" + string.Join("&", qs));
     }
 
     public async Task<Totall.TotallInvKardexResult?> GetTotallKardexAsync(int productId, int? warehouseId = null, DateTime? from = null, DateTime? to = null)
@@ -636,7 +636,7 @@ public class WorkshopApiClient(HttpClient http)
     }
 
     public async Task<List<Totall.InvDocTypeDto>> GetTotallDocTypesAsync(bool activeOnly = false)
-        => await http.GetFromJsonAsync<List<Totall.InvDocTypeDto>>($"api/totall-inventory/document-types?activeOnly={activeOnly.ToString().ToLowerInvariant()}") ?? new();
+        => await GetJsonAsync<List<Totall.InvDocTypeDto>>($"api/totall-inventory/document-types?activeOnly={activeOnly.ToString().ToLowerInvariant()}");
 
     public async Task<(bool Ok, string? Error, Totall.InvDocTypeDto? Type)> SaveTotallDocTypeAsync(Totall.InvDocTypeInput input)
     {
@@ -660,7 +660,7 @@ public class WorkshopApiClient(HttpClient http)
         if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
         if (status.HasValue) qs.Add($"status={(int)status.Value}");
         if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
-        return await http.GetFromJsonAsync<Totall.InvDocPageResult>("api/totall-inventory/documents?" + string.Join("&", qs)) ?? new();
+        return await GetJsonAsync<Totall.InvDocPageResult>("api/totall-inventory/documents?" + string.Join("&", qs));
     }
 
     public async Task<Totall.InvDocDto?> GetTotallDocumentAsync(int id)
@@ -1078,6 +1078,18 @@ public class WorkshopApiClient(HttpClient http)
            && !string.IsNullOrWhiteSpace(value.GetString())
             ? value.GetString()
             : null;
+
+    /// <summary>
+    /// GET با پیام خطای خوانا: اگر API خطا بدهد، متن پیام سرور (به‌جای «Response status code does not indicate success…»)
+    /// همراه با آدرس درخواست پرتاب می‌شود تا صفحه علت واقعی را نشان دهد.
+    /// </summary>
+    private async Task<T> GetJsonAsync<T>(string url) where T : class, new()
+    {
+        var response = await http.GetAsync(url);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"دریافت «{url}» ناموفق بود: {await ReadErrorAsync(response)}");
+        return await response.Content.ReadFromJsonAsync<T>() ?? new T();
+    }
 }
 
 public static class Labels
