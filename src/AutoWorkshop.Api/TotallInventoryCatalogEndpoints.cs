@@ -38,16 +38,19 @@ public static class TotallInventoryCatalogEndpoints
                 if (input.ParentId == input.Id) return Results.BadRequest(new { message = "گروه نمی‌تواند والد خودش باشد." });
                 if (!await db.TotallProductCategories.AnyAsync(c => c.Id == input.ParentId)) return Results.BadRequest(new { message = "گروه والد پیدا نشد." });
                 var map = await db.TotallProductCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.ParentId);
+                // زنجیرهٔ والدها را تا ریشه بالا می‌رویم؛ چرخه فقط وقتی است که به گرهٔ تکراری برسیم،
+                // نه وقتی زنجیره به گروه ریشه (بدون والد) می‌رسد.
                 var current = input.ParentId.Value;
-                var seen = new HashSet<int>();
-                while (seen.Add(current) && map.TryGetValue(current, out var parent) && parent is > 0)
+                var visited = new HashSet<int>();
+                while (true)
                 {
-                    if (current == input.Id || parent.Value == input.Id)
+                    if (!visited.Add(current))
+                        return Results.Conflict(new { message = "ساختار فعلی گروه‌ها چرخه دارد؛ ابتدا آن را اصلاح کنید." });
+                    if (current == input.Id || (map.TryGetValue(current, out var seenParent) && seenParent == input.Id))
                         return Results.BadRequest(new { message = "گروه والد نمی‌تواند یکی از زیرگروه‌های همین گروه باشد." });
+                    if (!map.TryGetValue(current, out var parent) || parent is not > 0) break;
                     current = parent.Value;
                 }
-                if (!seen.Add(current) && map.ContainsKey(current))
-                    return Results.Conflict(new { message = "ساختار فعلی گروه‌ها چرخه دارد؛ ابتدا آن را اصلاح کنید." });
             }
 
             var entity = input.Id == 0

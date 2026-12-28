@@ -1130,15 +1130,15 @@ app.MapPut("/api/inventory/categories/{id:int}", async (int id, PartCategoryInpu
     if (req.ParentId.HasValue)
     {
         var ancestor = req.ParentId.Value; var visited = new HashSet<int>();
-        while (visited.Add(ancestor))
+        // چرخه فقط وقتی است که در زنجیرهٔ والدها به گرهٔ تکراری برسیم؛ رسیدن به ریشه چرخه نیست.
+        while (true)
         {
+            if (!visited.Add(ancestor)) return Results.BadRequest(new { message = "سلسله‌مراتب فعلی چرخه دارد؛ ابتدا آن را اصلاح کنید." });
             if (ancestor == id) return Results.BadRequest(new { message = "این تغییر چرخه‌ای در سلسله‌مراتب گروه‌ها می‌سازد." });
             var parent = await db.PartCategories.Where(x => x.Id == ancestor).Select(x => x.ParentId).FirstOrDefaultAsync();
             if (!parent.HasValue) break;
             ancestor = parent.Value;
         }
-        if (visited.Contains(ancestor) && await db.PartCategories.AnyAsync(x => x.Id == ancestor && x.ParentId != null))
-            return Results.BadRequest(new { message = "سلسله‌مراتب فعلی چرخه دارد؛ ابتدا آن را اصلاح کنید." });
     }
     if (await db.PartCategories.AnyAsync(x => x.Id != id && x.Code == code)) return Results.Conflict(new { message = "کد گروه کالا تکراری است." });
     if (await db.PartCategories.AnyAsync(x => x.Id != id && x.Name == name)) return Results.Conflict(new { message = "نام گروه کالا تکراری است." });
