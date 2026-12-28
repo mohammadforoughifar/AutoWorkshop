@@ -27,7 +27,7 @@
    <label>رنگ نوع سند
     <button type="button" class="totall-color-trigger" @onclick="OpenPalette" aria-haspopup="dialog" aria-expanded="@(_paletteOpen ? "true" : "false")">
      <span class="totall-doc-type-color-chip" style="background-color:@PickerColor"></span>
-     <span class="mono">@PickerColor</span>
+     <span class="mono" data-fa-digits="off">@PickerColor</span>
      <span class="totall-color-trigger-hint">انتخاب از پالت…</span>
     </button>
    </label>
@@ -65,7 +65,7 @@
     <div class="totall-palette-preview">
      <span class="totall-doc-type-color-chip" style="background-color:@_pendingColor"></span>
      <span>پیش‌نمایش: @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
-     <b class="mono">@_pendingColor</b>
+     <b class="mono" data-fa-digits="off">@_pendingColor</b>
     </div>
    </div>
    <div class="totall-palette-actions">

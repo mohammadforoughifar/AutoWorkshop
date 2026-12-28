@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>فونت‌لب — مقایسهٔ فونت‌های فارسی</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <style>
+        :root {
+            --ink: #101a2e;
+            --muted: #6b7a90;
+            --line: #e3e8f0;
+            --bg: #eef1f6;
+            --card: #ffffff;
+            --navy: #131a3a;
+            --purple: #6d4dfb;
+            --purple-soft: #efe9ff;
+            --teal: #0fa07a;
+            --teal-soft: #e3f7f0;
+            --amber: #d98324;
+            --amber-soft: #fdf1e0;
+            --red: #dc2f45;
+            --red-soft: #fde9ec;
+        }
+        * {
+            box-sizing: border-box;
+            font-family: Vazirmatn, Tahoma, sans-serif;
+        }
+        body {
+            margin: 0;
+            padding: 22px 22px 120px;
+            background: var(--bg);
+            color: var(--ink);
+            font-size: 14px;
+            line-height: 1.9;
+        }
+        .page-head {
+            max-width: 1080px;
+            margin: 0 auto 18px;
+            padding: 16px 20px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: linear-gradient(135deg, #ffffff, #f4f7fd);
+        }
+        .page-head h1 { margin: 0 0 6px; font-size: 19px; }
+        .page-head p { margin: 0; color: var(--muted); font-size: 12.5px; }
+        .page-head .hint { margin-top: 10px; font-size: 12px; color: #40506a; }
+        .page-head code { font-family: ui-monospace, Consolas, monospace; background: #eef1f8; border-radius: 6px; padding: 1px 6px; }
+
+        .lab { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; }
+
+        .font-card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; box-shadow: 0 2px 10px rgba(16, 26, 46, .04); }
+        .font-card.is-selected { border-color: var(--purple); box-shadow: 0 0 0 2px rgba(109, 77, 251, .18), 0 6px 22px rgba(109, 77, 251, .12); }
+        .font-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); background: #fbfcfe; }
+        .font-name { font-size: 16px; font-weight: 800; }
+        .font-meta { color: var(--muted); font-size: 11.5px; }
+        .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+        .pill.ok { background: var(--teal-soft); color: #0a6f55; }
+        .pill.warn { background: var(--amber-soft); color: #95611a; }
+        .pill.err { background: var(--red-soft); color: #a51b2e; }
+        .pill.soft { background: #eef1f8; color: #4a5a72; }
+        .font-actions { margin-inline-start: auto; display: flex; gap: 8px; align-items: center; }
+        .btn { border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #35435c; padding: 7px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+        .btn:hover { border-color: #b9c4d6; }
+        .btn.primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+        .btn.primary:hover { background: #5c3ded; }
+
+        /* ---------- نمونهٔ رابط کاربری (مستقل از فونت کارت) ---------- */
+        .sample { padding: 16px; background: #f7f9fc; }
+        .sample-inner { display: grid; grid-template-columns: 1fr 232px; gap: 14px; }
+        @media (max-width: 780px) { .sample-inner { grid-template-columns: 1fr; } }
+
+        .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+        .panel-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+        .panel-title { font-size: 14.5px; font-weight: 800; }
+        .panel-sub { color: var(--muted); font-size: 11.5px; }
+
+        .chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 0; }
+        .chip { border-radius: 999px; padding: 3px 11px; font-size: 11px; font-weight: 700; border: 1px solid transparent; }
+        .chip.new { background: var(--purple-soft); color: #5b3ce0; }
+        .chip.done { background: var(--teal-soft); color: #0a6f55; }
+        .chip.urgent { background: var(--red-soft); color: var(--red); }
+        .chip.normal { background: #f1f4fa; color: #526079; }
+
+        .tabs { display: flex; gap: 6px; padding: 12px 14px 0; flex-wrap: wrap; }
+        .tab { border-radius: 10px; padding: 6px 13px; font-size: 12px; font-weight: 700; background: #f1f4fa; color: #46536b; }
+        .tab.active { background: var(--purple); color: #fff; }
+
+        .letter { margin: 12px 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fcfdff; font-size: 13px; line-height: 2.15; }
+        .letter .from { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: #34405a; }
+        .avatar { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #c9d6ea, #9fb2d0); }
+        .letter p { margin: 0 0 6px; }
+
+        .side { padding: 12px 14px; display: grid; gap: 9px; align-content: start; }
+        .side dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 12px; }
+        .side dt { color: var(--muted); }
+        .side dd { margin: 0; font-weight: 700; }
+
+        .table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+        .table th, .table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+        .table th { color: var(--muted); font-weight: 700; background: #fafbfe; }
+        .table tr:last-child td { border-bottom: 0; }
+
+        .digits { margin: 12px 14px 14px; padding: 10px 12px; border: 1px dashed #c8d3e4; border-radius: 12px; background: #f7f9fe; font-size: 12.5px; }
+        .digits b { font-weight: 800; }
+        .digits .k { color: var(--muted); font-size: 11px; }
+        .weights { display: flex; gap: 14px; flex-wrap: wrap; padding: 0 14px 14px; font-size: 13px; }
+        .weights span { color: #2b3852; }
+
+        /* ---------- نوار پایین ---------- */
+        .dock { position: fixed; inset-inline: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 22px; border-top: 1px solid #d6def0; background: rgba(255, 255, 255, .94); backdrop-filter: blur(8px); }
+        .dock strong { font-size: 13.5px; }
+        .dock .spacer { margin-inline-start: auto; }
+        .toast { color: #0a6f55; font-size: 12px; font-weight: 700; opacity: 0; transition: opacity .2s; }
+        .toast.show { opacity: 1; }
+
+        .upload { border: 1px dashed #b9c7dd; border-radius: 14px; background: #f6f8fd; padding: 14px 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+        .upload input[type=file] { font-size: 12px; }
+        .upload small { color: var(--muted); font-size: 11.5px; }
+    </style>
+</head>
+<body>
+<div class="page-head">
+    <h1>فونت‌لب — کدام فونت را برای کل پروژه بگذارم؟</h1>
+    <p>هر کارت، همان چیدمان مرجع (تیتر، تب، چیپ وضعیت، نامه، جدول، مبالغ و تاریخ) را با یک فونت رندر می‌کند تا مقایسه منصفانه باشد.</p>
+    <div class="hint">
+        ارقام همه‌جا فارسی شده‌اند (بر اساس انتخاب تو). اگر فونت تجاری مثل <code>IRANSansX</code> یا <code>Dana</code> را داری، پایین صفحه فایلش را بارگذاری کن تا همان را هم کنار بقیه ببینی.
+        بعد فقط اسم فونت را به من بگو؛ اعمالش یک تغییر کوچک در <code>App.razor</code> و <code>app.css</code> است.
+    </div>
+</div>
+
+<div class="lab" id="lab"></div>
+
+<div class="lab" style="margin-top:16px">
+    <div class="upload">
+        <b>فونت دلخواه خودت:</b>
+        <input type="file" id="fontFile" accept=".woff2,.woff,.ttf,.otf" />
+        <small>فایل روی سیستم خودت می‌ماند و جایی آپلود نمی‌شود (فقط در همین صفحه رندر می‌شود).</small>
+    </div>
+</div>
+
+<div class="dock">
+    <span>فونت انتخاب‌شده:</span>
+    <strong id="picked">—</strong>
+    <button class="btn primary" id="copy">کپی نام فونت</button>
+    <span class="toast" id="toast">کپی شد ✓</span>
+    <span class="spacer"></span>
+    <span class="font-meta">۶ فونت آزاد + فونت خودت · بارگذاری از CDN</span>
+</div>
+
+<script>
+    const FONTS = [
+        {
+            id: 'vazirmatn',
+            label: 'Vazirmatn',
+            css: ['https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css'],
+            family: 'Vazirmatn',
+            note: 'فونت فعلی پروژه (خط پایه)',
+            license: 'OFL — آزاد'
+        },
+        {
+            id: 'shabnam',
+            label: 'Shabnam',
+            faces: [
+                { weight: 400, file: 'Shabnam.woff2' },
+                { weight: 500, file: 'Shabnam-Medium.woff2' },
+                { weight: 700, file: 'Shabnam-Bold.woff2' }
+            ],
+            base: 'https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.1/dist/',
+            family: 'Shabnam',
+            note: 'نرم و گرد؛ خوانایی خوب در فرم‌ها',
+            license: 'OFL — آزاد'
+        },
+        {
+            id: 'samim',
+            label: 'Samim',
+            css: ['https://cdn.jsdelivr.net/gh/rastikerdar/samim-font@v4.0.5/dist/font-face.css'],
+            family: 'Samim',
+            note: 'جمع‌وجورتر؛ مناسب جدول‌های فشرده',
+            license: 'OFL — آزاد'
+        },
+        {
+            id: 'estedad',
+            label: 'Estedad',
+            faces: [
+                { weight: 400, file: 'Estedad-Regular.woff2' },
+                { weight: 500, file: 'Estedad-Medium.woff2' },
+                { weight: 700, file: 'Estedad-Bold.woff2' }
+            ],
+            base: 'https://cdn.jsdelivr.net/gh/aminabedi68/Estedad@8.5/fonts/webfonts/',
+            family: 'Estedad',
+            note: 'هندسی و مدرن؛ نزدیک‌ترین حس به مرجع',
+            license: 'OFL — آزاد'
+        },
+        {
+            id: 'plex',
+            label: 'IBM Plex Sans Arabic',
+            css: [
+                'https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-arabic@6.0.0/400.css',
+                'https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-arabic@6.0.0/500.css',
+                'https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans-arabic@6.0.0/700.css'
+            ],
+            family: 'IBM Plex Sans Arabic',
+            note: 'شرکتی و خنثی؛ شبیه فونت‌های داشبوردهای بزرگ',
+            license: 'OFL — آزاد'
+        },
+        {
+            id: 'noto',
+            label: 'Noto Sans Arabic',
+            css: [
+                'https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-arabic@6.0.0/400.css',
+                'https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-arabic@6.0.0/500.css',
+                'https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-arabic@6.0.0/700.css'
+            ],
+            family: 'Noto Sans Arabic',
+            note: 'خنثی و بسیار خوانا؛ کمی عربی‌تر در فرم حروف',
+            license: 'OFL — آزاد'
+        },
+        {
+            id: 'custom',
+            label: 'فونت خودت (بارگذاری)',
+            family: 'LabCustomFont',
+            note: 'مثل IRANSansX یا Dana — فایل را پایین صفحه انتخاب کن',
+            license: 'محلی',
+            local: true
+        }
+    ];
+
+    const SAMPLE = `
+        <div class="sample-inner">
+            <div class="panel">
+                <div class="panel-head">
+                    <div>
+                        <div class="panel-title">بررسی اجرت تعمیرات</div>
+                        <div class="panel-sub">نامهٔ داخلی · شمارهٔ IT/398/1405 · ۱۴۰۵/۱۰/۰۷ — 09:11</div>
+                    </div>
+                    <span class="chip new">جدید</span>
+                </div>
+                <div class="chips">
+                    <span class="chip new">پاسخ</span>
+                    <span class="chip done">ارجاع / هامش</span>
+                    <span class="chip normal">تبدیل به دستور کار</span>
+                    <span class="chip urgent">فوری</span>
+                    <span class="chip normal">عادی</span>
+                </div>
+                <div class="tabs">
+                    <span class="tab active">تأیید و ثبت پاسخ</span>
+                    <span class="tab">ثبت پاسخ متنی</span>
+                    <span class="tab">رد</span>
+                    <span class="tab">بازگشت</span>
+                </div>
+                <div class="letter">
+                    <div class="from"><span class="avatar"></span><b>مهندس کمالی</b><span>فرستنده · کارتابل نامهٔ داخلی</span></div>
+                    <p>سلام وقت شما بخیر</p>
+                    <p>دیشب ما در چاپ فاکتور به مشکل برخوردیم؛ اجرت تعمیرات همینان در صفحهٔ اخراج در پرینت گرفته شده است.</p>
+                    <p>بی‌زحمت یک چک کنید در ۱۰۸ که ما فاکتور هاو لازم داریم. با تشکر</p>
+                </div>
+                <table class="table">
+                    <thead><tr><th>شرح</th><th>تعداد</th><th>مبلغ واحد</th><th>جمع</th></tr></thead>
+                    <tbody>
+                        <tr><td>اجرت تعمیر گیربکس</td><td>۲</td><td>۱٫۲۵۰٫۰۰۰</td><td>۲٫۵۰۰٫۰۰۰</td></tr>
+                        <tr><td>قطعات مصرفی</td><td>۱۲</td><td>۱۸۵٫۴۰۰</td><td>۲٫۲۲۴٫۸۰۰</td></tr>
+                        <tr><td>جمع کل (ریال)</td><td>۱۴</td><td>—</td><td><b>۴٫۷۲۴٫۸۰۰</b></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="panel side">
+                <div class="panel-title" style="font-size:13px">مشخصات نامه</div>
+                <dl>
+                    <dt>شماره اندیکاتور</dt><dd>IT/398/1405</dd>
+                    <dt>تاریخ ثبت</dt><dd>۱۴۰۵/۱۰/۰۷</dd>
+                    <dt>ساعت</dt><dd>09:11</dd>
+                    <dt>فوریت</dt><dd>فوری</dd>
+                    <dt>محرمانگی</dt><dd>عادی</dd>
+                    <dt>گیرندگان</dt><dd>سحر همتی (کپی‌ده)</dd>
+                </dl>
+                <div class="panel-sub">پیش‌نمایش بارگذاری: ۴ سند جدید · ۳ پیش‌نویس</div>
+            </div>
+        </div>
+        <div class="digits">
+            <div class="k">آزمون ارقام (همه فارسی)</div>
+            <b>۱۴۰۵/۱۰/۰۷</b> · <b>09:11</b> · <b>۱٫۲۵۰٫۰۰۰ ریال</b> · <b>۱۲۳۴۵</b> · کد <b>IT/۳۹۸/۱۴۰۵</b> · سریال <b>۸۴۹۱۲۳۴۵</b>
+        </div>
+        <div class="weights">
+            <span style="font-weight:400">وزن ۴۰۰ — متن معمولی برای فرم‌ها و جدول‌ها</span>
+            <span style="font-weight:500">وزن ۵۰۰ — تیتر کوچک و برچسب</span>
+            <span style="font-weight:700">وزن ۷۰۰ — عنوان و دکمه</span>
+        </div>
+    `;
+
+    const lab = document.getElementById('lab');
+    let selected = null;
+
+    function styleId(id) { return 'font-style-' + id; }
+
+    function injectFontCss(font) {
+        if (document.getElementById(styleId(font.id))) return;
+        const style = document.createElement('style');
+        style.id = styleId(font.id);
+        let css = '';
+        if (font.css) {
+            css += font.css.map(href => `@import url("${href}");`).join('\n');
+        }
+        if (font.faces) {
+            css += font.faces.map(face => `
+                @font-face {
+                    font-family: '${font.family}';
+                    src: url('${font.base}${face.file}') format('woff2');
+                    font-weight: ${face.weight};
+                    font-style: normal;
+                    font-display: swap;
+                }`).join('\n');
+        }
+        style.textContent = css;
+        document.head.appendChild(style);
+    }
+
+    function buildCard(font) {
+        const card = document.createElement('section');
+        card.className = 'font-card';
+        card.dataset.fontId = font.id;
+
+        const head = document.createElement('div');
+        head.className = 'font-head';
+        head.innerHTML = `
+            <span class="font-name" style="font-family:'${font.family}', Tahoma, sans-serif">${font.label}</span>
+            <span class="pill soft">${font.license}</span>
+            <span class="pill soft" id="status-${font.id}">در حال بارگذاری…</span>
+            <span class="font-meta">${font.note}</span>
+            <span class="font-actions">
+                <button class="btn" data-pick="${font.id}">انتخاب این فونت</button>
+            </span>
+        `;
+
+        const sample = document.createElement('div');
+        sample.className = 'sample';
+        sample.style.fontFamily = `'${font.family}', Tahoma, sans-serif`;
+        sample.innerHTML = SAMPLE;
+
+        card.appendChild(head);
+        card.appendChild(sample);
+        return card;
+    }
+
+    function markSelected(id) {
+        selected = FONTS.find(f => f.id === id) || null;
+        document.querySelectorAll('.font-card').forEach(card => {
+            card.classList.toggle('is-selected', card.dataset.fontId === id);
+        });
+        document.getElementById('picked').textContent = selected ? selected.label : '—';
+    }
+
+    function setStatus(id, text, kind) {
+        const el = document.getElementById('status-' + id);
+        if (!el) return;
+        el.textContent = text;
+        el.className = 'pill ' + kind;
+    }
+
+    function checkLoaded(font) {
+        if (font.local) return;
+        const probe = `16px "${font.family}"`;
+        const timeout = new Promise(resolve => setTimeout(() => resolve('timeout'), 6000));
+        Promise.race([document.fonts.load(probe, 'بررسی اجرت ۱۲۳'), timeout])
+            .then(() => {
+                const ok = document.fonts.check(probe, 'بررسی اجرت ۱۲۳');
+                setStatus(font.id, ok ? 'بارگذاری شد ✓' : 'از CDN بارگذاری نشد', ok ? 'ok' : 'err');
+            })
+            .catch(() => setStatus(font.id, 'از CDN بارگذاری نشد', 'err'));
+    }
+
+    FONTS.forEach(font => {
+        if (!font.local) injectFontCss(font);
+        lab.appendChild(buildCard(font));
+    });
+
+    lab.addEventListener('click', event => {
+        const pick = event.target.closest('[data-pick]');
+        if (!pick) return;
+        markSelected(pick.dataset.pick);
+        window.scrollTo({ top: document.querySelector(`[data-font-id="${pick.dataset.pick}"]`).offsetTop - 12, behavior: 'smooth' });
+    });
+
+    document.getElementById('copy').addEventListener('click', async () => {
+        if (!selected) return;
+        const name = selected.label + (selected.local ? ' (بارگذاری محلی)' : '');
+        try { await navigator.clipboard.writeText(name); } catch (e) { /* clipboard در دسترس نیست */ }
+        const toast = document.getElementById('toast');
+        toast.textContent = 'کپی شد: ' + name;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 2200);
+    });
+
+    document.getElementById('fontFile').addEventListener('change', async event => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        try {
+            const buffer = await file.arrayBuffer();
+            const face = new FontFace('LabCustomFont', buffer);
+            await face.load();
+            document.fonts.add(face);
+            setStatus('custom', 'فونت محلی بارگذاری شد ✓', 'ok');
+            markSelected('custom');
+            document.querySelector('[data-font-id="custom"] .sample').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (error) {
+            setStatus('custom', 'این فایل قابل خواندن نبود', 'err');
+        }
+    });
+
+    FONTS.forEach(checkLoaded);
+    markSelected('vazirmatn');
+</script>
+</body>
+</html>
