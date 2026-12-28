@@ -357,6 +357,8 @@ input[type=range] { width: 100%; accent-color: var(--teal); }
 .car-chip.selected { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(13,148,136,.18); }
 .car-chip-top { display: flex; justify-content: space-between; align-items: center; }
 .car-emoji { font-size: 19px; }
+/* ایموجی خودرو در «مانیتورینگ زنده» — استک فونت ایموجی تا در هر سیستمی رندر شود */
+.live-road-car, .car-emoji, .road-car { font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif; }
 .car-chip.working { border-color: #86efac; background: linear-gradient(180deg, #f0fdf4, #fff); }
 .car-chip.status-ReadyForDelivery { border-color: #fbbf24; background: linear-gradient(180deg, #fffbeb, #fff); box-shadow: 0 0 0 3px rgba(245,158,11,.18), 0 8px 22px rgba(245,158,11,.18); }
 .car-chip.status-WaitingForPart { border-color: #fca5a5; background: #fff7f7; }

@@ -26,7 +26,7 @@
 @if (!_customerMode)
 {
     <div class="live-road" aria-hidden="true">
-        <div class="live-road-car"><Icon Name="car" /> </div>
+        <div class="live-road-car">🚗</div>
         <div class="live-road-sign sign1"><Icon Name="file" /> پذیرش</div>
         <div class="live-road-sign sign2"><Icon Name="wrench" /> تعمیر</div>
         <div class="live-road-sign sign3"><Icon Name="check-circle" /> QC</div>
@@ -43,7 +43,7 @@
                 {
                     <div class="car-chip status-@car.Reception.Status @(IsWorking(car) ? "working" : "") @(_selected?.Reception.Id == car.Reception.Id ? "selected" : "") @(_movedIds.Contains(car.Reception.Id) ? "just-moved" : "") @(_flashIds.Contains(car.Reception.Id) ? "just-changed" : "")"
                          @onclick="() => Select(car)">
-                        <div class="car-chip-top"><span class="car-emoji">@if (car.Reception.Status == ReceptionStatus.ReadyForDelivery) { <Icon Name="sparkle" Size="lg" /> } else { <Icon Name="car" Size="lg" /> }</span>
+                        <div class="car-chip-top"><span class="car-emoji">@if (car.Reception.Status == ReceptionStatus.ReadyForDelivery) { <Icon Name="sparkle" Size="lg" /> } else { <text>🚗</text> }</span>
                             <span class="plate">@car.Reception.PlateNumber</span></div>
                         <b>@car.Reception.VehicleTitle</b>
                         <div class="car-chip-sub">@car.Reception.OwnerName · @Labels.Status(car.Reception.Status)</div>
@@ -118,7 +118,7 @@ else
     <div class="customer-demo">
         <div class="customer-phone">
             <div class="phone-notch"></div>
-            <div class="customer-head"><Icon Name="car" /> اتوپرو — رهگیری خودروی شما</div>
+            <div class="customer-head"><span class="car-emoji">🚗</span> اتوپرو — رهگیری خودروی شما</div>
             @if (_selected is null)
             {
                 <div class="empty" style="padding:22px">اول از نمای داخلی یک خودرو را انتخاب کنید تا این پیش‌نمایش رویش نشان داده شود.<br />
@@ -332,10 +332,7 @@ else
         builder.AddAttribute(6, "style", $"width:{step * 25}%"); builder.CloseElement();
         builder.OpenElement(7, "span"); builder.AddAttribute(8, "class", "road-car");
         builder.AddAttribute(9, "style", $"inset-inline-start:calc({step * 25}% - 16px)");
-        builder.OpenComponent<Icon>(10);
-        builder.AddAttribute(11, "Name", "car");
-        builder.AddAttribute(12, "Size", "sm");
-        builder.CloseComponent();
+        builder.AddContent(10, "🚗");
         builder.CloseElement();
         builder.CloseElement();
         builder.OpenElement(11, "div"); builder.AddAttribute(12, "class", "road-steps");
