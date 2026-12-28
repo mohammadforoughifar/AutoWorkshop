@@ -9,10 +9,11 @@ public static class TotallInventoryProductEndpoints
     public static IEndpointRouteBuilder MapTotallInventoryProductEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/totall-inventory/products").WithTags("Totall Inventory · products");
-        group.MapGet("/", async (string? search, int? categoryId, int? warehouseId, bool below, bool activeOnly, WorkshopDbContext db) =>
+        // below/activeOnly اختیاری‌اند؛ نبودنشان در query نباید درخواست را رد کند
+        group.MapGet("/", async (string? search, int? categoryId, int? warehouseId, bool? below, bool? activeOnly, WorkshopDbContext db) =>
         {
             var q = db.TotallProducts.AsNoTracking().AsQueryable();
-            if (activeOnly) q = q.Where(p => p.IsActive);
+            if (activeOnly == true) q = q.Where(p => p.IsActive);
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var s = search.Trim();
@@ -25,7 +26,7 @@ public static class TotallInventoryProductEndpoints
                 q = q.Where(p => p.CategoryId.HasValue && ids.Contains(p.CategoryId.Value));
             }
             if (warehouseId is > 0) q = q.Where(p => p.IsService || p.WarehouseId == warehouseId);
-            if (below)
+            if (below == true)
                 q = q.Where(p => p.ReorderPoint > 0 && (db.TotallInvStocks.Where(s => s.ProductId == p.Id
                     && (warehouseId == null || warehouseId == 0 || s.WarehouseId == warehouseId)).Sum(s => (decimal?)s.Quantity) ?? 0) <= p.ReorderPoint);
 

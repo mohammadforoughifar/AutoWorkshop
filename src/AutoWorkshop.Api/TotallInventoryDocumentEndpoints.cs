@@ -67,7 +67,7 @@ public static class TotallInventoryDocumentEndpoints
 
         var docs = app.MapGroup("/api/totall-inventory/documents").WithTags("Totall Inventory · documents");
         docs.MapGet("/", async (StockNature? nature, int? docTypeId, int? warehouseId, InvDocStatus? status,
-            string? search, DateTime? from, DateTime? to, int page, int pageSize, WorkshopDbContext db) =>
+            string? search, DateTime? from, DateTime? to, int? page, int? pageSize, WorkshopDbContext db) =>
         {
             if (from.HasValue && to.HasValue && from.Value.Date > to.Value.Date)
                 return Results.BadRequest(new { message = "تاریخ شروع نباید بعد از تاریخ پایان باشد." });
@@ -88,13 +88,13 @@ public static class TotallInventoryDocumentEndpoints
                 q = q.Where(d => d.Number.Contains(text) || (d.RefNumber != null && d.RefNumber.Contains(text))
                     || (d.Description != null && d.Description.Contains(text)));
             }
-            page = Math.Max(1, page); pageSize = Math.Clamp(pageSize <= 0 ? 15 : pageSize, 1, 200);
+            var pageNo = Math.Max(1, page ?? 1); var size = Math.Clamp(pageSize is > 0 ? pageSize.Value : 15, 1, 200);
             var total = await q.CountAsync();
             var list = await q.OrderByDescending(d => d.Date).ThenByDescending(d => d.Id)
-                .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                .Skip((pageNo - 1) * size).Take(size).ToListAsync();
             var items = new List<InvDocDto>();
             foreach (var doc in list) items.Add(await ToDocDtoAsync(db, doc, includeLines: false));
-            return Results.Ok(new InvDocPageResult { Items = items, TotalCount = total, Page = page, PageSize = pageSize });
+            return Results.Ok(new InvDocPageResult { Items = items, TotalCount = total, Page = pageNo, PageSize = size });
         });
 
         docs.MapGet("/{id:int}", async (int id, WorkshopDbContext db) =>

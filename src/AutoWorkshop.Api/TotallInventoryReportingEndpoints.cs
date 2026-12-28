@@ -8,8 +8,8 @@ public static class TotallInventoryReportingEndpoints
 {
     public static IEndpointRouteBuilder MapTotallInventoryReportingEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/totall-inventory/stocks", async (int? warehouseId, int? categoryId, string? search, bool belowOnly,
-            int page, int pageSize, WorkshopDbContext db) =>
+        app.MapGet("/api/totall-inventory/stocks", async (int? warehouseId, int? categoryId, string? search, bool? belowOnly,
+            int? page, int? pageSize, WorkshopDbContext db) =>
         {
             var q = from stock in db.TotallInvStocks.AsNoTracking()
                     join product in db.TotallProducts.AsNoTracking() on stock.ProductId equals product.Id
@@ -32,12 +32,12 @@ public static class TotallInventoryReportingEndpoints
                 var ids = Descendants(all.Select(x => (x.Id, x.ParentId)).ToList(), categoryId.Value);
                 q = q.Where(x => db.TotallProducts.Any(p => p.Id == x.ProductId && p.CategoryId != null && ids.Contains(p.CategoryId.Value)));
             }
-            if (belowOnly) q = q.Where(x => x.ReorderPoint > 0 && x.Quantity <= x.ReorderPoint);
-            page = Math.Max(1, page); pageSize = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 200);
+            if (belowOnly == true) q = q.Where(x => x.ReorderPoint > 0 && x.Quantity <= x.ReorderPoint);
+            var pageNo = Math.Max(1, page ?? 1); var size = Math.Clamp(pageSize is > 0 ? pageSize.Value : 20, 1, 200);
             var count = await q.CountAsync();
             var items = await q.OrderBy(x => x.ProductName).ThenBy(x => x.ProductId).ThenBy(x => x.WarehouseId)
-                .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
-            return Results.Ok(new TotallInvStockPage { Items = items, TotalCount = count, Page = page, PageSize = pageSize });
+                .Skip((pageNo - 1) * size).Take(size).ToListAsync();
+            return Results.Ok(new TotallInvStockPage { Items = items, TotalCount = count, Page = pageNo, PageSize = size });
         }).WithTags("Totall Inventory · reports");
 
         app.MapGet("/api/totall-inventory/kardex", async (int productId, int? warehouseId, DateTime? from, DateTime? to, WorkshopDbContext db) =>
