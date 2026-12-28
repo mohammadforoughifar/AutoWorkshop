@@ -1,6 +1,6 @@
 /* form-ux.js
    بهبود یکجای تجربهٔ فرم‌های اپ:
-   ۱) میان‌بر F1 برای ثبت/ذخیره و F2 برای افزودن سطر
+   ۱) میان‌بر F1 برای ثبت/ذخیره، F2 برای افزودن سطر و Esc برای بستن فرم
    ۲) پاک‌شدن صفر ابتدایی فیلدهای عددی با کلیک/فوکوس
    ۳) اعتبارسنجی فارسی با نمایش خطا زیر همان فیلد (بدون دست‌زدن به DOM بلیزر)
    ۴) پیام تأیید در وسط صفحه هنگام بستن فرم دارای اطلاعات ذخیره‌نشده
@@ -300,6 +300,23 @@
             }
         }
         button.click();
+    }, true);
+
+    /* ---------------------------------------------------------------- *
+     * ۶.۱) میان‌بر Esc = بستن پنجرهٔ بازِ فرم (با همان تأیید «تغییرات ذخیره‌نشده»)
+     * ---------------------------------------------------------------- */
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || event.ctrlKey || event.altKey || event.metaKey) return;
+        // اگر تأییدیه/پالت/تقویم باز است، Esc مالِ همان لایه است.
+        if (document.querySelector('.aw-confirm-backdrop, .totall-palette-dialog, .totall-jalali-calendar')) return;
+        const target = event.target;
+        if (target instanceof Element && target.closest('select, .totall-palette-dialog, .totall-jalali-calendar')) return;
+        const dialog = openDialog();
+        if (!dialog) return;
+        const closeButton = dialog.querySelector('.totall-standard-modal-close, [data-modal-close]');
+        if (!closeButton) return;
+        event.preventDefault();
+        closeButton.click();   // همین دکمه میانبر «بستن (Esc)» را روی خودش نشان می‌دهد
     }, true);
 
     /* ---------------------------------------------------------------- *

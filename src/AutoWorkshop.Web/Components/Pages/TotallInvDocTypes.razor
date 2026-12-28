@@ -43,7 +43,7 @@
   <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsTransfer" /> انتقال بین انبار</label><label><input type="checkbox" @bind="_form.RequiresParty" /> طرف حساب الزامی</label><label><input type="checkbox" @bind="_form.RequiresPrice" /> مبلغ واحد الزامی</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
   <small class="field-hint">«طرف حساب الزامی» فقط ذخیرهٔ سند را سخت‌گیر می‌کند؛ فیلد طرف‌حساب در فرم سند همیشه نمایش داده می‌شود (برای رسید: تأمین‌کننده، برای حواله: مشتری). اگر لازم نیست، می‌توانید خاموشش کنید.</small>
   <label>توضیحات<textarea class="form-control" rows="2" @bind="_form.Description"></textarea></label>
-  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">ذخیره <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن</button></div>
+  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">ذخیره <span class="btn-key">(F1)</span></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن</button></div>
 </TotallModal>
 @if (_paletteOpen)
 {

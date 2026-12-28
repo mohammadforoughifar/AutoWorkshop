@@ -1465,20 +1465,19 @@ input[type=range] { width: 100%; accent-color: var(--teal); }
 .aw-confirm-ok:hover { filter: brightness(1.06); }
 .aw-confirm-hint { display: block; margin-top: 12px; font-size: 10.5px; color: #94a3b8; }
 
-kbd {
+/* کلید میان‌بر روی دکمه‌ها: به‌جای چیپ kbd، فقط یک پرانتز کم‌رنگ کنار برچسب */
+.btn-key {
     display: inline-block;
-    min-width: 20px;
-    padding: 1px 6px;
-    border-radius: 6px;
-    background: #0f172a;
-    color: #f8fafc;
-    font-family: 'Vazirmatn', Tahoma, sans-serif;
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 1.7;
-    box-shadow: 0 2px 0 rgba(15, 23, 42, .28);
+    margin-inline-start: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: .2px;
+    opacity: .68;
+    direction: ltr;
+    unicode-bidi: isolate;
 }
-.totall-doc-shortcuts kbd, .btn-main kbd, .btn-ghost kbd { margin-inline-start: 5px; }
+.btn-main .btn-key, .btn-ghost .btn-key { opacity: .78; }
 
 .totall-doc-lines-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .totall-doc-scope-note { display: block; margin-top: 4px; color: var(--teal-dark); font-weight: 600; }
@@ -1671,7 +1670,7 @@ h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; 
 .idoc-check--tight { gap:5px; font-size:10.5px; color:#70837a; }
 .idoc-check--tight input { width:13px; height:13px; }
 .idoc-add { padding:8px 13px; font-size:12px; border-radius:10px; white-space:nowrap; }
-.idoc-add kbd { margin-inline-start:6px; }
+.idoc-add .btn-key { margin-inline-start:6px; }
 .idoc-scope { margin-top:5px !important; color:var(--i-accent) !important; font-weight:600; }
 .idoc-inline-alert { margin:14px 16px; }
 

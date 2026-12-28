@@ -112,7 +112,7 @@
          <span>نمایش همهٔ کالاها</span>
         </label>
        }
-       <button type="button" class="btn-ghost idoc-add" data-doc-add-line @onclick="AddLine">＋ افزودن ردیف</button>
+       <button type="button" class="btn-ghost idoc-add" data-doc-add-line @onclick="AddLine">＋ افزودن ردیف <span class="btn-key">(F2)</span></button>
       </div>
      </header>
 
@@ -290,7 +290,7 @@
      @if(_form.Id>0){<button type="button" class="btn-ghost idoc-btn-danger" @onclick="DeleteAsync">حذف پیش‌نویس</button>}
      <button type="button" class="btn-ghost" disabled="@_saving" @onclick="SaveAsync">ذخیرهٔ پیش‌نویس</button>
      @if(_form.Id>0){<button type="button" class="btn-ghost" @onclick='()=>RunActionAsync("confirm")'>قطعی‌سازی</button>}
-     <button type="button" class="btn-main" data-doc-register disabled="@_saving" @onclick="RegisterAsync">ثبت نهایی</button>
+     <button type="button" class="btn-main" data-doc-register disabled="@_saving" @onclick="RegisterAsync">ثبت نهایی <span class="btn-key">(F1)</span></button>
     }
     else if(_currentStatus==Totall.InvDocStatus.Confirmed)
     {

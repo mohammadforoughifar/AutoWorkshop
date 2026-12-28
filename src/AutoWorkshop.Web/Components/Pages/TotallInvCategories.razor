@@ -66,7 +66,7 @@
         </div>
         <label>شرح<textarea class="form-control" rows="3" @bind="_form.Description"></textarea></label>
         <div style="display:flex;gap:8px;margin-top:16px">
-            <button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیرهٔ گروه") <kbd>F1</kbd></button>
+            <button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیرهٔ گروه") <span class="btn-key">(F1)</span></button>
             <button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button>
         </div>
 </TotallModal>

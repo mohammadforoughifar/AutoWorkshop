@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>آزمایش تجربهٔ فرم | AutoWorkshop</title>
     <link rel="stylesheet" href="bootstrap/bootstrap.min.css" />
-    <link rel="stylesheet" href="app.css?v=37" />
+    <link rel="stylesheet" href="app.css?v=38" />
     <style>
         body { padding: 24px; background: var(--bg); }
         .demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
@@ -51,7 +51,7 @@
                 <input class="form-control" type="number" min="1" data-required data-label="تعداد" value="0" />
             </label>
             <div class="demo-actions">
-                <button type="button" class="btn-main" data-shortcut="save" id="demo-save">ذخیره <kbd>F1</kbd></button>
+                <button type="button" class="btn-main" data-shortcut="save" id="demo-save">ذخیره <span class="btn-key">(F1)</span></button>
                 <button type="button" class="btn-ghost" data-guard-reset onclick="document.getElementById('demo-save-result').textContent='فرم تازه شد'">فرم تازه</button>
             </div>
             <p class="demo-note" id="demo-save-result">با کلیک روی «ذخیره» یا کلید F1 پیام خطا زیر همان فیلد می‌آید.</p>
@@ -74,7 +74,7 @@
             <h3>۴) میان‌بر F2</h3>
             <label>ردیف‌های سند <span class="badge badge-slate" id="demo-rows">۰</span></label>
             <div class="demo-actions">
-                <button type="button" class="btn-ghost" data-shortcut="add" id="demo-add">＋ افزودن ردیف <kbd>F2</kbd></button>
+                <button type="button" class="btn-ghost" data-shortcut="add" id="demo-add">＋ افزودن ردیف <span class="btn-key">(F2)</span></button>
             </div>
             <p class="demo-note">در فرم‌های واقعی (مثل سند انبار) F2 یک ردیف تازه می‌سازد و F1 ثبت می‌کند.</p>
         </section>
