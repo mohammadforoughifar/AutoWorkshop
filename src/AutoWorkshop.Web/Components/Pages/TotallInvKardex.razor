@@ -47,7 +47,7 @@ else if(_result is not null){
   <section class="card"><small>ماندهٔ ابتدای بازه</small><div><b>@_result.OpeningQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.OpeningValue.ToString("N0")</small></section>
   <section class="card"><small>وارده</small><div><b>@_result.TotalInQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.TotalInValue.ToString("N0")</small></section>
   <section class="card"><small>صادره</small><div><b>@_result.TotalOutQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.TotalOutValue.ToString("N0")</small></section>
-  <section class="card"><small>ماندهٔ پایان بازه</small><div><b>@_result.ClosingQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.ClosingValue.ToString("N0") · میانگین @(_result.ClosingQty==0?0:_result.ClosingValue/_result.ClosingQty).ToString("N0")</small></section>
+  <section class="card"><small>ماندهٔ پایان بازه</small><div><b>@_result.ClosingQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.ClosingValue.ToString("N0") · میانگین @((_result.ClosingQty==0?0:_result.ClosingValue/_result.ClosingQty).ToString("N0"))</small></section>
  </div>
  <section class="card"><h3>گردش‌ها (@_result.Rows.Count)</h3>
  @if(_result.Rows.Count==0){<div class="empty">در این بازه گردش ثبت نشده است.</div>}

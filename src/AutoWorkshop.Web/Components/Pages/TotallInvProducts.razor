@@ -57,7 +57,7 @@
             {
                 <button type="button" class="product-wizard-step @(item.index == _tab ? "is-current" : item.index < _tab ? "is-complete" : null)"
                         aria-current="@(item.index == _tab ? "step" : null)" @onclick="() => GoToStep(item.index)">
-                    <span class="product-step-number">@if (item.index < _tab) { <Icon Name="check" Size="sm" /> } else { @(item.index + 1).ToString("00") }</span>
+                    <span class="product-step-number">@if (item.index < _tab) { <Icon Name="check" Size="sm" /> } else { <text>@((item.index + 1).ToString("00"))</text> }</span>
                     <span class="product-step-label">@item.title</span>
                 </button>
             }
