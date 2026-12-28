@@ -1568,3 +1568,11 @@ h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; 
 .aw-chip.icon > .aw-icon { width: 22px; height: 22px; }
 .dashboard-stats .aw-chip.icon { width: 40px; height: 40px; border-radius: 12px; }
 .dashboard-stats .aw-chip.icon > .aw-icon { width: 20px; height: 20px; }
+
+/* ردیف خدمت انجام‌شده در ایستگاه: ویرایش/حذف همان ردیف */
+.station-service-row { align-items: center; cursor: default; }
+.station-service-edit { flex: 1; display: grid; gap: 8px; }
+.station-service-actions { display: flex; gap: 6px; align-items: center; flex: 0 0 auto; flex-wrap: wrap; }
+.station-service-actions .btn-ghost, .station-service-actions .btn-danger-soft { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; font-size: 12px; }
+.station-service-confirm { font-size: 11.5px; font-weight: 700; color: #b91c1c; }
+.station-service-feedback { display: flex; align-items: center; gap: 6px; margin: 6px 0 10px; }

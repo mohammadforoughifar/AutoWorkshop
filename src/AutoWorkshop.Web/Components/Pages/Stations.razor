@@ -126,11 +126,49 @@ else
                 { <div class="alert-ok">این کار تمام شده است. اگر همه ایستگاه‌های این پذیرش تمام شده باشند، خودرو وارد صف QC شده است.</div> }
 
                 <h3 class="station-subsection-heading">خدمات انجام‌شده <span>@o.Services.Count</span></h3>
+                @if (_svcMsg is not null) { <div class="alert-ok station-service-feedback"><Icon Name="check-circle" Size="sm" /> @_svcMsg</div> }
                 @foreach (var svc in o.Services)
                 {
-                    <div class="marker-row"><div style="flex:1"><b>@svc.ServiceTitle</b>
-                        <div style="color:var(--muted);font-size:12.5px">@svc.Description</div>
-                        <div style="font-size:12px">@Labels.Money(svc.LaborCost) · @svc.DurationMinutes دقیقه · @Labels.ToFa(svc.PerformedAt)</div></div></div>
+                    var svcEditable = o.Status is WorkOrderStatus.Received or WorkOrderStatus.InProgress;
+                    <div class="marker-row station-service-row">
+                        @if (_editSvcId == svc.Id)
+                        {
+                            <div class="station-service-edit">
+                                <div class="field"><label class="lbl">عنوان خدمت *</label><input class="form-control" @bind="_editSvcTitle" placeholder="مثلا: تعویض لنت جلو" /></div>
+                                <div class="field"><label class="lbl">توضیح</label><input class="form-control" @bind="_editSvcDesc" /></div>
+                                <div class="grid grid-2">
+                                    <div class="field"><label class="lbl">اجرت (تومان)</label><input class="form-control" style="direction:ltr;text-align:right" type="text" inputmode="numeric" autocomplete="off" data-money-input value="@Labels.MoneyText(_editSvcCost)" @oninput="e => _editSvcCost = ParseMoney(e)" /></div>
+                                    <div class="field"><label class="lbl">مدت (دقیقه)</label><input class="form-control" type="number" min="0" @bind="_editSvcMinutes" /></div>
+                                </div>
+                                <div class="station-service-actions">
+                                    <button type="button" class="btn-main" disabled="@_svcBusy" @onclick="() => SaveServiceAsync(o, svc)"><Icon Name="save" Size="sm" /> ذخیرهٔ تغییرات</button>
+                                    <button type="button" class="btn-ghost" @onclick="CancelEditService">انصراف</button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div style="flex:1"><b>@svc.ServiceTitle</b>
+                                <div style="color:var(--muted);font-size:12.5px">@svc.Description</div>
+                                <div style="font-size:12px">@Labels.Money(svc.LaborCost) · @svc.DurationMinutes دقیقه · @Labels.ToFa(svc.PerformedAt)</div></div>
+                            @if (svcEditable)
+                            {
+                                <div class="station-service-actions">
+                                    @if (_confirmDeleteSvcId == svc.Id)
+                                    {
+                                        <span class="station-service-confirm">حذف شود؟</span>
+                                        <button type="button" class="btn-danger-soft" disabled="@_svcBusy" @onclick="() => DeleteServiceAsync(o, svc)"><Icon Name="trash" Size="sm" /> تأیید حذف</button>
+                                        <button type="button" class="btn-ghost" @onclick="() => _confirmDeleteSvcId = null">انصراف</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn-ghost" @onclick="() => StartEditService(svc)"><Icon Name="edit" Size="sm" /> ویرایش</button>
+                                        <button type="button" class="btn-danger-soft" @onclick="() => _confirmDeleteSvcId = svc.Id"><Icon Name="trash" Size="sm" /> حذف</button>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
                 }
                 @if (o.Status is WorkOrderStatus.Received or WorkOrderStatus.InProgress)
                 {
@@ -262,6 +300,11 @@ else
     private string? _error;
     private string _technician = "", _svcTitle = "", _svcDesc = "";
     private decimal _svcCost; private int _svcMinutes = 30;
+    private int? _editSvcId, _confirmDeleteSvcId;
+    private string _editSvcTitle = "", _editSvcDesc = "";
+    private decimal _editSvcCost; private int _editSvcMinutes = 30;
+    private bool _svcBusy;
+    private string? _svcMsg;
     private static decimal ParseMoney(ChangeEventArgs e) => Labels.TryParseMoney(e.Value?.ToString(), out var value) ? value : 0m;
     private List<PartDto> _parts = new();
     private List<TechnicianDto> _technicians = new();
@@ -322,6 +365,7 @@ else
         _selectedStation = id;
         _selectedStationName = _stations?.FirstOrDefault(s => s.Id == id)?.Name ?? "";
         _selected = null;
+        _editSvcId = null; _confirmDeleteSvcId = null; _svcMsg = null;
         await LoadOrdersAsync();
     }
 
@@ -347,6 +391,8 @@ else
         {
             _cart.Clear(); _requestModalOpen = false; _reqMsg = null;
             _partSearch = ""; _partComboText = ""; _partCatFilter = ""; _reqPartId = 0; _partSearchOpen = false;
+            // وضعیت ویرایش/حذف خدمت به کار دیگری منتقل نشود
+            _editSvcId = null; _confirmDeleteSvcId = null; _svcMsg = null;
         }
         _selected = o; _technician = o.TechnicianName ?? "";
         _selectedTechId = o.TechnicianId ?? 0;
@@ -386,8 +432,58 @@ else
         var (ok, err) = await Api.AddServiceAsync(_selected.Id, new AddServiceRequest
         { ServiceTitle = _svcTitle, Description = _svcDesc, LaborCost = _svcCost, DurationMinutes = _svcMinutes });
         if (!ok) { _error = err; return; }
-        _error = null; _svcTitle = ""; _svcDesc = ""; _svcCost = 0;
+        _error = null; _svcTitle = ""; _svcDesc = ""; _svcCost = 0; _svcMinutes = 30;
+        _svcMsg = "خدمت ثبت شد.";
         await RefreshAsync();
+    }
+
+    private void StartEditService(ServiceDto svc)
+    {
+        _editSvcId = svc.Id;
+        _editSvcTitle = svc.ServiceTitle;
+        _editSvcDesc = svc.Description ?? "";
+        _editSvcCost = svc.LaborCost;
+        _editSvcMinutes = svc.DurationMinutes;
+        _confirmDeleteSvcId = null; _svcMsg = null; _error = null;
+        StateHasChanged();
+    }
+
+    private void CancelEditService()
+    {
+        _editSvcId = null;
+    }
+
+    private async Task SaveServiceAsync(WorkOrderDto o, ServiceDto svc)
+    {
+        if (string.IsNullOrWhiteSpace(_editSvcTitle)) { _error = "عنوان خدمت الزامی است."; return; }
+        _svcBusy = true;
+        try
+        {
+            var (ok, err) = await Api.UpdateServiceAsync(o.Id, svc.Id, new AddServiceRequest
+            {
+                ServiceTitle = _editSvcTitle, Description = _editSvcDesc,
+                LaborCost = _editSvcCost, DurationMinutes = _editSvcMinutes
+            });
+            if (!ok) { _error = err; return; }
+            _error = null; _editSvcId = null; _svcMsg = "خدمت ویرایش شد.";
+            await RefreshAsync();
+        }
+        finally { _svcBusy = false; }
+    }
+
+    private async Task DeleteServiceAsync(WorkOrderDto o, ServiceDto svc)
+    {
+        _svcBusy = true;
+        try
+        {
+            var (ok, err) = await Api.DeleteServiceAsync(o.Id, svc.Id);
+            if (!ok) { _error = err; return; }
+            _error = null; _confirmDeleteSvcId = null;
+            if (_editSvcId == svc.Id) _editSvcId = null;
+            _svcMsg = "خدمت حذف شد.";
+            await RefreshAsync();
+        }
+        finally { _svcBusy = false; }
     }
 
     private void OpenRequestModal()

@@ -488,6 +488,20 @@ public class WorkshopApiClient(HttpClient http)
         return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
+    /// <summary>ویرایش خدمتی که تکنسین در ایستگاه ثبت کرده است.</summary>
+    public async Task<(bool Ok, string? Error)> UpdateServiceAsync(int workOrderId, int serviceId, AddServiceRequest req)
+    {
+        var res = await http.PutAsJsonAsync($"api/workorders/{workOrderId}/services/{serviceId}", req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
+    }
+
+    /// <summary>حذف خدمت ثبت‌شده در ایستگاه (خطوط Job View فقط از این خدمت جدا می‌شوند).</summary>
+    public async Task<(bool Ok, string? Error)> DeleteServiceAsync(int workOrderId, int serviceId)
+    {
+        var res = await http.DeleteAsync($"api/workorders/{workOrderId}/services/{serviceId}");
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
+    }
+
     // ---------- کاتالوگ ماژول انبار توتالِ موازی ----------
     public async Task<List<Totall.ProductCategoryDto>> GetTotallCategoriesAsync(bool activeOnly = false)
         => await GetJsonAsync<List<Totall.ProductCategoryDto>>(
