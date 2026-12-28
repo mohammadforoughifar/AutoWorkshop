@@ -7,7 +7,7 @@
 <PageTitle>تنظیمات انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>تنظیمات انبار توتال</h1><p>قواعد ارزش‌گذاری و کنترل مانده، مستقل از تنظیمات موجودی تعمیرگاه AutoPro.</p></div><button class="btn-main" disabled="@_loading" @onclick="OpenSettingsModal">ویرایش تنظیمات</button></div>
-@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+@if(_error is not null){<div class="alert-err"><Icon Name="warning" /> @_error</div>}
 @if(_message is not null){<div class="alert-ok">@_message</div>}
 @if(_loading){<section class="card"><div class="empty">در حال بارگذاری…</div></section>}
 else
@@ -17,8 +17,8 @@ else
   <div style="overflow:auto"><table class="table-w"><thead><tr><th>تنظیم</th><th>مقدار فعلی</th></tr></thead><tbody>
    <tr><td>روش قیمت‌گذاری</td><td>@CostingLabel(_form.CostingMethod)</td></tr>
    <tr><td>موجودی منفی</td><td>@(_form.AllowNegativeStock ? "مجاز" : "غیرمجاز")</td></tr>
-   <tr><td>مالیات پیش‌فرض</td><td>@_form.DefaultVatRate.ToString("N2")٪</td></tr>
-   <tr><td>عوارض پیش‌فرض</td><td>@_form.DefaultDutyRate.ToString("N2")٪</td></tr>
+   <tr><td>مالیات پیش‌فرض</td><td>@_form.DefaultVatRate.ToString("N0")٪</td></tr>
+   <tr><td>عوارض پیش‌فرض</td><td>@_form.DefaultDutyRate.ToString("N0")٪</td></tr>
    <tr><td>تولید کد خودکار از گروه</td><td>@(_form.AutoCodeFromCategory ? "فعال" : "غیرفعال")</td></tr>
    <tr><td>طول کد گروه / کالا</td><td>@_form.CategoryCodeLength / @_form.ProductCodeLength</td></tr>
    <tr><td>جداکنندهٔ کد</td><td>@(string.IsNullOrEmpty(_form.CodeDelimiter) ? "بدون جداکننده" : _form.CodeDelimiter)</td></tr>
@@ -28,7 +28,7 @@ else
 }
 <section class="card" style="margin-top:14px">
  <div class="totall-grid-toolbar"><div><h3>پیش‌بررسی اتصال AutoPro و Totall</h3><p style="margin:4px 0 0;color:var(--muted);font-size:12px">فقط‌خواندنی؛ کد/بارکد و مانده‌ها را مقایسه می‌کند و هیچ تغییری اعمال نمی‌کند.</p></div><button class="btn-ghost" disabled="@_unificationLoading" @onclick="LoadUnificationDryRunAsync">@(_unificationLoading ? "در حال بررسی…" : "اجرای پیش‌بررسی")</button></div>
- @if (_unificationError is not null) { <div class="alert-err">⚠️ @_unificationError</div> }
+ @if (_unificationError is not null) { <div class="alert-err"><Icon Name="warning" /> @_unificationError</div> }
  @if (_unification is not null)
  {
   <div class="grid grid-4" style="margin-top:12px">
@@ -36,9 +36,9 @@ else
    <div><b>@_unification.ExactCodeMatchCount</b><br /><small>تطبیق کد</small></div>
    <div><b>@_unification.ExactBarcodeMatchCount</b><br /><small>تطبیق بارکد</small></div>
    <div><b>@_unification.UnmatchedLegacyPartCount / @_unification.AmbiguousLegacyPartCount / @_unification.DuplicateTargetCount</b><br /><small>بدون تطبیق / مبهم / مقصد تکراری</small></div>
-   <div><b>@_unification.LegacyPartQuantityTotal.ToString("N3")</b><br /><small>جمع موجودی legacy Parts</small></div>
-   <div><b>@_unification.LegacyWarehouseQuantityTotal.ToString("N3")</b><br /><small>دفتر انبار قدیمی</small></div>
-   <div><b>@_unification.TotallQuantityTotal.ToString("N3")</b><br /><small>موجودی Totall</small></div>
+   <div><b>@_unification.LegacyPartQuantityTotal.ToString("N0")</b><br /><small>جمع موجودی legacy Parts</small></div>
+   <div><b>@_unification.LegacyWarehouseQuantityTotal.ToString("N0")</b><br /><small>دفتر انبار قدیمی</small></div>
+   <div><b>@_unification.TotallQuantityTotal.ToString("N0")</b><br /><small>موجودی Totall</small></div>
    <div><b>@_unification.MatchedQuantityDiscrepancyCount</b><br /><small>تطبیق‌یافته با اختلاف تعداد</small></div>
    <div><b>@_unification.PendingPartRequestCount / @_unification.ApprovedPartRequestCount</b><br /><small>درخواست باز: در انتظار / تأییدشده</small></div>
   </div>
@@ -49,13 +49,13 @@ else
   {
    <div style="overflow:auto;margin-top:12px"><table class="table-w"><thead><tr><th>کالای قدیمی</th><th>کالای Totall</th><th>نتیجه</th><th>کلید</th><th>تعداد قدیم / Totall</th></tr></thead><tbody>
    @foreach (var row in _unification.ReviewRows)
-   { <tr><td>@row.LegacyCode · @row.LegacyName</td><td>@(row.TotallCode is null ? "—" : $"{row.TotallCode} · {row.TotallName}")</td><td>@row.MatchStatus</td><td>@(row.MatchKey ?? "—")</td><td>@row.LegacyQuantity.ToString("N3") / @row.TotallQuantity.ToString("N3")</td></tr> }
+   { <tr><td>@row.LegacyCode · @row.LegacyName</td><td>@(row.TotallCode is null ? "—" : $"{row.TotallCode} · {row.TotallName}")</td><td>@row.MatchStatus</td><td>@(row.MatchKey ?? "—")</td><td>@row.LegacyQuantity.ToString("N0") / @row.TotallQuantity.ToString("N0")</td></tr> }
    </tbody></table></div>
   }
  }
 </section>
 <TotallModal Open="@_modalOpen" Title="ویرایش تنظیمات انبار" Subtitle="تغییرات قیمت‌گذاری ممکن است باعث بازسازی دفتر و ماندهٔ اسناد قطعی شود." OnClose="CloseModal">
- @if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+ @if(_error is not null){<div class="alert-err"><Icon Name="warning" /> @_error</div>}
  <h3>قواعد گردش و ارزش‌گذاری</h3>
  <div class="grid grid-2">
   <label>روش قیمت‌گذاری پیش‌فرض<select class="form-select" @bind="_form.CostingMethod"><option value="Average">میانگین موزون</option><option value="FIFO">FIFO · اولین وارده</option><option value="LIFO">LIFO · آخرین وارده</option></select></label>

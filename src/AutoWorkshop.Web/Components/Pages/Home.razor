@@ -10,19 +10,19 @@
     <a class="btn-main" href="/receptions/new">＋ پذیرش خودرو جدید</a>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ اتصال به API برقرار نشد: @_error <br />مطمئن شوید AutoWorkshop.Api روی پورت 5101 در حال اجراست.</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> اتصال به API برقرار نشد: @_error <br />مطمئن شوید AutoWorkshop.Api روی پورت 5101 در حال اجراست.</div> }
 else if (_dash is null) { <div class="empty">در حال بارگذاری…</div> }
 else
 {
     <div class="grid grid-4 dashboard-stats" style="margin-bottom:16px">
-        <div class="card stat"><div class="icon">🚗</div><div><div class="num">@_dash.TotalVehicles</div><div class="lbl">خودروی ثبت‌شده</div></div></div>
-        <div class="card stat"><div class="icon">🔧</div><div><div class="num">@_dash.ActiveReceptions</div><div class="lbl">در حال پذیرش/تعمیر</div></div></div>
-        <div class="card stat"><div class="icon">✅</div><div><div class="num">@_dash.InQualityControl</div><div class="lbl">در کنترل کیفیت</div></div></div>
-        <div class="card stat"><div class="icon">🎉</div><div><div class="num">@_dash.ReadyForDelivery</div><div class="lbl">آماده تحویل</div></div></div>
+        <div class="card stat"><IconChip Name="car" Tone="blue" Size="lg" Class="icon" /><div><div class="num">@_dash.TotalVehicles</div><div class="lbl">خودروی ثبت‌شده</div></div></div>
+        <div class="card stat"><IconChip Name="wrench" Tone="violet" Size="lg" Class="icon" /><div><div class="num">@_dash.ActiveReceptions</div><div class="lbl">در حال پذیرش/تعمیر</div></div></div>
+        <div class="card stat"><IconChip Name="check-circle" Tone="green" Size="lg" Class="icon" /><div><div class="num">@_dash.InQualityControl</div><div class="lbl">در کنترل کیفیت</div></div></div>
+        <div class="card stat"><IconChip Name="sparkle" Tone="violet" Size="lg" Class="icon" /><div><div class="num">@_dash.ReadyForDelivery</div><div class="lbl">آماده تحویل</div></div></div>
     </div>
 
     <div class="card" style="margin-bottom:16px">
-        <h3>🗂️ برد گردش‌کار (Kanban)</h3>
+        <h3><Icon Name="folder" /> برد گردش‌کار (Kanban)</h3>
         <div class="board dashboard-board" aria-label="برد گردش‌کار — همهٔ مراحل در یک ردیف">
             @foreach (var col in Columns)
             {
@@ -33,7 +33,7 @@ else
                     @foreach (var r in items)
                     {
                         <a href="/receptions/@r.Id"><div class="board-card">
-                            <div style="display:flex;justify-content:space-between"><span class="plate">@r.PlateNumber</span><span class="badge badge-red">📍@r.MarkerCount</span></div>
+                            <div style="display:flex;justify-content:space-between"><span class="plate">@r.PlateNumber</span><span class="badge badge-red"><Icon Name="pin" /> @r.MarkerCount</span></div>
                             <div style="margin-top:6px"><b>@r.VehicleTitle</b> · @r.OwnerName</div>
                             <div style="color:var(--muted)">@r.ReceptionNumber · @Labels.ToFa(r.EntryAt)</div>
                         </div></a>
@@ -44,7 +44,7 @@ else
     </div>
 
     <div class="card">
-        <h3>🧾 آخرین پذیرش‌ها</h3>
+        <h3><Icon Name="receipt" /> آخرین پذیرش‌ها</h3>
         <table class="table-w"><thead><tr><th>شماره</th><th>پلاک</th><th>خودرو</th><th>مالک</th><th>ورود</th><th>وضعیت</th></tr></thead>
         <tbody>
         @foreach (var r in _dash.Recent)

@@ -7,28 +7,28 @@
 
 <PageTitle>جزئیات پذیرش | اتوپرو</PageTitle>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 else if (_r is null) { <div class="empty">در حال بارگذاری…</div> }
 else
 {
     <div class="page-head">
-        <div><h1>🧾 پذیرش @_r.ReceptionNumber</h1>
+        <div><h1><Icon Name="receipt" /> پذیرش @_r.ReceptionNumber</h1>
         <p><span class="plate">@_r.PlateNumber</span> @_r.VehicleTitle · مالک: @_r.OwnerName <span class="mono">@_r.OwnerMobile</span></p></div>
         <div style="display:flex;gap:8px;align-items:center">
             <span class="badge @Labels.StatusCss(_r.Status)">@Labels.Status(_r.Status)</span>
-            <a class="btn-ghost" href="/print/reception/@_r.Id" target="_blank">🖨 برگ پذیرش</a>
-            @if (_invoice is not null) { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank">🖨 چاپ فاکتور</a> }
-            @if (_r.Status is ReceptionStatus.ReadyForDelivery or ReceptionStatus.Delivered) { <a class="btn-main" href="/delivery">🚗 کارتابل تحویل</a> }
-            @if (_estimate is not null) { <a class="btn-ghost" href="/print/estimate/@_r.Id" target="_blank">🖨 پیش‌فاکتور</a> }
-            <a class="btn-ghost" href="/receptions/@_r.Id/dvi">🔍 DVI و بازرسی</a>
-            <a class="btn-ghost" href="/vehicles/@_r.VehicleId">پرونده خودرو ←</a>
+            <a class="btn-ghost" href="/print/reception/@_r.Id" target="_blank"><Icon Name="printer" /> برگ پذیرش</a>
+            @if (_invoice is not null) { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank"><Icon Name="printer" /> چاپ فاکتور</a> }
+            @if (_r.Status is ReceptionStatus.ReadyForDelivery or ReceptionStatus.Delivered) { <a class="btn-main" href="/delivery"><Icon Name="car" /> کارتابل تحویل</a> }
+            @if (_estimate is not null) { <a class="btn-ghost" href="/print/estimate/@_r.Id" target="_blank"><Icon Name="printer" /> پیش‌فاکتور</a> }
+            <a class="btn-ghost" href="/receptions/@_r.Id/dvi"><Icon Name="search" /> DVI و بازرسی</a>
+            <a class="btn-ghost" href="/vehicles/@_r.VehicleId">پرونده خودرو <Icon Name="arrow-left" /> </a>
         </div>
     </div>
 
     @if (_r.Type == ReceptionType.Comeback)
     {
         <div class="alert-err" style="margin-bottom:16px;background:#fff7ed;border-color:#fed7aa;color:#9a3412">
-            <b>↩ مراجعهٔ مجدد</b> · دلیل: @ComebackReasonLabel(_r.ComebackReason)
+            <b><Icon Name="arrow-left" /> مراجعهٔ مجدد</b> · دلیل: @ComebackReasonLabel(_r.ComebackReason)
             @if (_r.RelatedReceptionId is not null)
             { <span> · مرتبط با پذیرش <a href="/receptions/@_r.RelatedReceptionId">@(_r.RelatedReceptionNumber ?? $"#{_r.RelatedReceptionId}")</a></span> }
             @if (!string.IsNullOrWhiteSpace(_r.ComebackDescription)) { <div style="margin-top:5px">@_r.ComebackDescription</div> }
@@ -36,29 +36,29 @@ else
     }
 
     <div class="grid grid-4" style="margin-bottom:16px">
-        <div class="card stat"><div class="icon">🕐</div><div><div style="font-weight:800">@Labels.ToFa(_r.EntryAt)</div><div class="lbl">زمان ورود</div></div></div>
-        <div class="card stat"><div class="icon">🛣️</div><div><div class="num">@_r.MileageKm.ToString("N0")</div><div class="lbl">کیلومتر ورود</div></div></div>
-        <div class="card stat"><div class="icon">⛽</div><div><div class="num">@_r.FuelLevelPercent٪</div><div class="lbl">میزان سوخت</div></div></div>
-        <div class="card stat"><div class="icon">📍</div><div><div class="num">@_r.DamageMarkers.Count</div><div class="lbl">نقطه آسیب بدنه</div></div></div>
+        <div class="card stat"><IconChip Name="clock" Tone="violet" Size="lg" Class="icon" /><div><div style="font-weight:800">@Labels.ToFa(_r.EntryAt)</div><div class="lbl">زمان ورود</div></div></div>
+        <div class="card stat"><IconChip Name="road" Tone="slate" Size="lg" Class="icon" /><div><div class="num">@_r.MileageKm.ToString("N0")</div><div class="lbl">کیلومتر ورود</div></div></div>
+        <div class="card stat"><IconChip Name="fuel" Tone="amber" Size="lg" Class="icon" /><div><div class="num">@_r.FuelLevelPercent٪</div><div class="lbl">میزان سوخت</div></div></div>
+        <div class="card stat"><IconChip Name="pin" Tone="slate" Size="lg" Class="icon" /><div><div class="num">@_r.DamageMarkers.Count</div><div class="lbl">نقطه آسیب بدنه</div></div></div>
     </div>
 
     <div class="grid grid-2">
         <div class="card">
-            <h3>🧊 آسیب‌های بدنه ثبت‌شده هنگام پذیرش (فقط‌نمایش)</h3>
+            <h3><Icon Name="snowflake" /> آسیب‌های بدنه ثبت‌شده هنگام پذیرش (فقط‌نمایش)</h3>
             <Damage3DEditor Markers="@_markers" ReadOnly="true" ReceptionId="@Id" AllowPhotoUpload="true"
                             CarModelKey="@CarModels.FindKey(null, _r.VehicleTitle)"
                             PaintColor="@Labels.ColorHex(_r.Color)" />
         </div>
         <div>
             <div class="card" style="margin-bottom:16px">
-                <h3>🗣️ شرح مشتری</h3>
+                <h3><Icon Name="chat" /> شرح مشتری</h3>
                 <p style="margin:0">@(string.IsNullOrWhiteSpace(_r.CustomerDescription) ? "—" : _r.CustomerDescription)</p>
-                <h3 style="margin-top:18px">🎒 اقلام همراه</h3>
+                <h3 style="margin-top:18px"><Icon Name="bag" /> اقلام همراه</h3>
                 <div class="checks">@foreach (var it in _r.AccompanyingItems) { <span class="check-chip on">@it</span> }
                 @if (_r.AccompanyingItems.Count == 0) { <span style="color:var(--muted)">موردی ثبت نشده</span> }</div>
             </div>
             <div class="card">
-                <h3>🐞 ایرادها</h3>
+                <h3><Icon Name="bug" /> ایرادها</h3>
                 <h5 style="font-size:13px;color:var(--muted)">اعلامی مشتری</h5>
                 @foreach (var i in _r.Issues.Where(x => x.Source == IssueSource.CustomerReported))
                 { <div class="marker-row"><div style="flex:1"><b>@i.Title</b><div style="color:var(--muted);font-size:12.5px">@i.Description</div></div></div> }
@@ -70,7 +70,7 @@ else
         </div>
     </div>
     <div class="card" style="margin-top:16px">
-        <h3>🔧 ارجاع به ایستگاه‌های کاری</h3>
+        <h3><Icon Name="wrench" /> ارجاع به ایستگاه‌های کاری</h3>
         @if (_workMsg is not null) { <div class="alert-ok">@_workMsg</div> }
         <AuthorizeView Roles="Admin,Receptionist">
             <Authorized Context="assignAuth">
@@ -81,7 +81,7 @@ else
                     </select>
                     <input class="form-control" style="max-width:220px" @bind="_assignTechnician" placeholder="تکنسین (اختیاری)" />
                     <button class="btn-main" @onclick="AssignAsync">＋ ارجاع خودرو به ایستگاه</button>
-                    <a class="btn-ghost" href="/stations">رفتن به برد ایستگاه‌ها ←</a>
+                    <a class="btn-ghost" href="/stations">رفتن به برد ایستگاه‌ها <Icon Name="arrow-left" /> </a>
                 </div>
             </Authorized>
             <NotAuthorized>
@@ -94,7 +94,7 @@ else
             <table class="table-w"><thead><tr><th>ایستگاه</th><th>تکنسین</th><th>وضعیت کار</th><th>خدمات</th><th>جمع اجرت</th></tr></thead>
             <tbody>@foreach (var o in _workOrders)
             {
-                <tr><td>🔧 @o.WorkStationName</td><td>@(o.TechnicianName ?? "—")</td>
+                <tr><td><Icon Name="wrench" /> @o.WorkStationName</td><td>@(o.TechnicianName ?? "—")</td>
                 <td><span class="badge @Labels.WorkOrderCss(o.Status)">@Labels.WorkOrderStatus(o.Status)</span></td>
                 <td>@o.Services.Count خدمت · @o.TotalDurationMinutes دقیقه</td><td>@Labels.Money(o.TotalLaborCost)</td></tr>
             }</tbody></table>
@@ -103,11 +103,11 @@ else
     </div>
 
     <div class="card" style="margin-top:16px">
-        <h3>🧾 برآورد هزینه و تأیید مشتری</h3>
+        <h3><Icon Name="receipt" /> برآورد هزینه و تأیید مشتری</h3>
         <AuthorizeView Roles="Admin,Receptionist">
             <Authorized Context="estimateAuth">
                 @if (_estimateMessage is not null) { <div class="alert-ok">@_estimateMessage</div> }
-                @if (_estimateError is not null) { <div class="alert-err">⚠️ @_estimateError</div> }
+                @if (_estimateError is not null) { <div class="alert-err"><Icon Name="warning" /> @_estimateError</div> }
                 @if (_estimate is not null && _estimate.Status != EstimateStatus.Draft)
                 {
                     <div class="marker-row"><div style="flex:1">
@@ -126,7 +126,7 @@ else
                     }
                     @if (_estimate.Status == EstimateStatus.Approved)
                     {
-                        <div class="alert-ok">✅ اجازهٔ شروع تعمیر ثبت شده است. مبلغ تأییدشده: <b>@Labels.Money(_estimate.GrandTotal) تومان</b></div>
+                        <div class="alert-ok"><Icon Name="check-circle" /> اجازهٔ شروع تعمیر ثبت شده است. مبلغ تأییدشده: <b>@Labels.Money(_estimate.GrandTotal) تومان</b></div>
                         @if (_estimate.SignatureDataUrl is not null) { <div style="margin:10px 0"><img src="@_estimate.SignatureDataUrl" alt="امضای مشتری" style="max-width:360px;width:100%;border:1px solid #ccd6df;border-radius:8px;background:white" /></div> }
                         <div style="font-size:12px;color:var(--muted);line-height:1.8">شمارهٔ ثبت: @_estimate.RespondedMobile · هش SHA-256 امضا: <code>@_estimate.SignatureSha256</code><br />IP ثبت: @_estimate.SignatureIp · رضایت: @_estimate.SignatureConsent</div>
                         <button class="btn-ghost" style="margin-top:10px" @onclick="SaveEstimateAsync">＋ ساخت برآورد تکمیلی (تأیید مجدد مشتری لازم است)</button>
@@ -139,12 +139,12 @@ else
                                 <button class="btn-ghost" style="margin-inline-start:8px" @onclick="CopyEstimateLinkAsync">کپی پیوند</button></div>
                         }
                         else { <p style="color:var(--muted)">برای امنیت، پیوند خام در پایگاه داده نگهداری نمی‌شود. اگر آن را ندارید لینک تازه بسازید؛ لینک قبلی باطل می‌شود.</p> }
-                        <button class="btn-ghost" @onclick="SendEstimateAsync">🔄 ساخت لینک تازه (لینک قبلی باطل می‌شود)</button>
+                        <button class="btn-ghost" @onclick="SendEstimateAsync"><Icon Name="refresh" /> ساخت لینک تازه (لینک قبلی باطل می‌شود)</button>
                     }
                     else if (_estimate.Status is EstimateStatus.Rejected or EstimateStatus.Expired)
                     {
                         <div class="alert-err">این نسخه ردشده یا منقضی است. می‌توانید با حفظ سابقهٔ پاسخ مشتری، پیش‌نویس اصلاحی بسازید.</div>
-                        <button class="btn-main" @onclick="SaveEstimateAsync">✏️ ساخت پیش‌نویس اصلاحی از این نسخه</button>
+                        <button class="btn-main" @onclick="SaveEstimateAsync"><Icon Name="edit" /> ساخت پیش‌نویس اصلاحی از این نسخه</button>
                     }
                     else
                     {
@@ -179,7 +179,7 @@ else
                                 <td><input class="form-control" style="width:90px" type="number" min="1" @bind="line.Quantity" /></td>
                                 <td><input class="form-control" style="width:170px;direction:ltr;text-align:right" type="text" inputmode="numeric" data-money-input value="@Labels.MoneyInput(line.UnitPrice)" @onchange="e => UpdateEstimateUnitPrice(line, e)" placeholder="۱٬۲۵۰٬۰۰۰" title="عدد را وارد کنید؛ جداکنندهٔ هزارگان خودکار می‌شود" /></td>
                                 <td><b>@Labels.Money(line.Quantity * line.UnitPrice)</b></td>
-                                <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="btn-ghost" style="padding:6px 10px" title="افزودن ردیف بعد از این ردیف" @onclick="() => AddEstimateLineAfter(line)">＋</button><button type="button" class="btn-ghost" style="padding:6px 10px" @onclick="() => RemoveEstimateLine(line)">حذف</button></div></td>
+                                <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button type="button" class="btn-ghost" style="padding:6px 10px" title="افزودن ردیف بعد از این ردیف" @onclick="() => AddEstimateLineAfter(line)">＋</button><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => RemoveEstimateLine(line))" /></div></td>
                             </tr>
                         }
                         </tbody></table>
@@ -187,9 +187,9 @@ else
                     <button type="button" class="btn-ghost" style="margin-top:10px" @onclick="AddEstimateLine">＋ افزودن ردیف جدید</button>
                     @if (_estimate is not null && _estimate.Lines.Any(l => l.DviInspectionItemId is not null))
                     {
-                        <div class="source-box" style="margin-top:12px"><b>🔍 ردیف‌های ساخته‌شده از DVI (مدیریت از صفحهٔ بازرسی)</b>
+                        <div class="source-box" style="margin-top:12px"><b><Icon Name="search" /> ردیف‌های ساخته‌شده از DVI (مدیریت از صفحهٔ بازرسی)</b>
                             @foreach (var line in _estimate.Lines.Where(l => l.DviInspectionItemId is not null))
-                            { <div style="font-size:12.5px;margin-top:5px">· @line.Category · @line.Title × @line.Quantity · @Labels.Money(line.Quantity * line.UnitPrice) · <a href="/receptions/@Id/dvi">بازکردن DVI</a></div> }
+                            { <div style="font-size:12.5px;margin-top:5px">· @line.Category · @line.Title × @Labels.Qty(line.Quantity) · @Labels.Money(line.Quantity * line.UnitPrice) · <a href="/receptions/@Id/dvi">بازکردن DVI</a></div> }
                         </div>
                     }
                     <p style="font-size:12px;color:var(--muted);margin-top:8px">با انتخاب کالا، نام و قیمت فروش آن از انبار پر می‌شود. تخفیف و قیمت واحد هنگام تایپ با جداکنندهٔ سه‌رقمی نمایش داده می‌شوند.</p>
@@ -197,8 +197,8 @@ else
                     { <div style="margin:12px 0;font-weight:800">جمع برآورد: @Labels.Money(EstimateSubtotal) تومان · مبلغ پس از تخفیف و مالیات: @Labels.Money(EstimateGrandTotal) تومان</div> }
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                         <button class="btn-ghost" @onclick="SaveEstimateAsync">ذخیرهٔ پیش‌نویس</button>
-                        <button class="btn-ghost" @onclick="PrintEstimateAsync">🖨 ذخیره و چاپ پیش‌فاکتور</button>
-                        <button class="btn-main" @onclick="SendEstimateAsync">🔗 ذخیره و ساخت پیوند تأیید مشتری (۷ روز اعتبار)</button>
+                        <button class="btn-ghost" @onclick="PrintEstimateAsync"><Icon Name="printer" /> ذخیره و چاپ پیش‌فاکتور</button>
+                        <button class="btn-main" @onclick="SendEstimateAsync"><Icon Name="link" /> ذخیره و ساخت پیوند تأیید مشتری (۷ روز اعتبار)</button>
                     </div>
                 }
                 @if (_estimateShareLink is not null)
@@ -221,9 +221,9 @@ else
 
     <div class="grid grid-2" style="margin-top:16px;align-items:start">
         <div class="card">
-            <h3>✅ کنترل کیفیت</h3>
+            <h3><Icon Name="check-circle" /> کنترل کیفیت</h3>
             @if (_r.Status == ReceptionStatus.QualityControl)
-            { <div class="alert-ok">این خودرو در صف QC است. <a href="/qc">رفتن به صفحه کنترل کیفیت ←</a></div> }
+            { <div class="alert-ok">این خودرو در صف QC است. <a href="/qc">رفتن به صفحه کنترل کیفیت <Icon Name="arrow-left" /> </a></div> }
             @if (_qcHistory.Count == 0) { <div class="empty" style="padding:12px">هنوز بازرسی QC ثبت نشده است.</div> }
             @foreach (var q in _qcHistory)
             {
@@ -231,13 +231,13 @@ else
                     <span class="badge @(q.Result == QcResult.Approved ? "badge-green" : "badge-red")">@Labels.QcResult(q.Result)</span>
                     <b>@q.InspectorName</b>
                     <div style="color:var(--muted);font-size:12.5px">@Labels.ToFa(q.InspectedAt) · @q.Notes</div>
-                    <div style="font-size:12px">@string.Join(" · ", q.Checklist.Select(c => $"{(c.Value ? "✔" : "✖")} {c.Key}"))</div>
+                    <div style="font-size:12px">@string.Join(" · ", q.Checklist.Select(c => $"{(c.Value ? "قبول" : "رد")} {c.Key}"))</div>
                 </div></div>
             }
         </div>
 
         <div class="card">
-            <h3>💳 فاکتور و تحویل</h3>
+            <h3><Icon Name="card" /> فاکتور و تحویل</h3>
             @if (_invoiceMsg is not null) { <div class="alert-ok">@_invoiceMsg</div> }
             @if (_invoice is null)
             {
@@ -247,7 +247,7 @@ else
                         <div class="field"><label class="lbl">تخفیف (تومان)</label><input class="form-control" style="direction:ltr;text-align:right" type="text" inputmode="numeric" autocomplete="off" data-money-input value="@Labels.MoneyText(_discount)" @oninput="e => _discount = ParseMoney(e)" /><small class="field-hint" data-money-hint="toman">ورودی به تومان</small></div>
                         <div class="field"><label class="lbl">مالیات (٪)</label><input class="form-control" type="number" @bind="_tax" /></div>
                     </div>
-                    <button class="btn-main" @onclick="GenerateInvoiceAsync">🧾 ساخت فاکتور از خدمات و قطعات مصرف‌شده</button>
+                    <button class="btn-main" @onclick="GenerateInvoiceAsync"><Icon Name="receipt" /> ساخت فاکتور از خدمات و قطعات مصرف‌شده</button>
                 }
                 else if (_r.Status == ReceptionStatus.Delivered)
                 { <div class="empty" style="padding:12px">خودرو تحویل شده ولی فاکتوری در سیستم نیست.</div> }
@@ -265,27 +265,27 @@ else
                 <tbody>@foreach (var l in _invoice.Lines)
                 {
                     <tr><td><span class="badge @(l.LineType == InvoiceLineType.Service ? "badge-sky" : "badge-violet")">@Labels.LineType(l.LineType)</span></td>
-                    <td>@l.Title</td><td>@l.Quantity</td><td>@Labels.Money(l.UnitPrice)</td><td><b>@Labels.Money(l.LineTotal)</b></td></tr>
+                    <td>@l.Title</td><td>@Labels.Qty(l.Quantity)</td><td>@Labels.Money(l.UnitPrice)</td><td><b>@Labels.Money(l.LineTotal)</b></td></tr>
                 }</tbody></table>
                 <div style="text-align:left;line-height:2.1;font-size:14px;margin-top:10px">
                     جمع خدمات و قطعات: <b>@Labels.Money(_invoice.SubTotal)</b><br />
                     تخفیف: <b>− @Labels.Money(_invoice.Discount)</b><br />
-                    مالیات (@_invoice.TaxPercent٪): <b>+ @Labels.Money(_invoice.TaxAmount)</b><br />
+                    مالیات (@Labels.Qty(_invoice.TaxPercent)٪): <b>+ @Labels.Money(_invoice.TaxAmount)</b><br />
                     <span style="font-size:17px">مبلغ قابل پرداخت: <b style="color:var(--teal-dark)">@Labels.Money(_invoice.GrandTotal)</b></span>
                 </div>
                 <AuthorizeView Roles="Admin,Receptionist">
                     <Authorized Context="invAuth">
                         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-                            @if (!_invoice.IsPaid) { <button class="btn-ghost" @onclick="MarkPaidAsync">💰 ثبت پرداخت</button> }
+                            @if (!_invoice.IsPaid) { <button class="btn-ghost" @onclick="MarkPaidAsync"><Icon Name="money" /> ثبت پرداخت</button> }
                             @if (_r.Status == ReceptionStatus.ReadyForDelivery && _invoice.IsPaid)
-                            { <button class="btn-main" @onclick="DeliverAsync">🚗 تحویل خودرو به مشتری</button> }
+                            { <button class="btn-main" @onclick="DeliverAsync"><Icon Name="car" /> تحویل خودرو به مشتری</button> }
                             else if (_r.Status == ReceptionStatus.ReadyForDelivery)
                             { <span class="badge badge-amber">ابتدا تسویهٔ کامل فاکتور لازم است.</span> }
                         </div>
                     </Authorized>
                 </AuthorizeView>
                 @if (_r.Status == ReceptionStatus.Delivered)
-                { <span class="badge badge-green" style="padding:9px 16px">✅ خودرو تحویل داده شده است</span> }
+                { <span class="badge badge-green" style="padding:9px 16px"><Icon Name="check-circle" /> خودرو تحویل داده شده است</span> }
             }
         </div>
     </div>
@@ -495,7 +495,7 @@ else
         var (ok, err, invoice) = await Api.GenerateInvoiceAsync(Id,
             new CreateInvoiceRequest { Discount = _discount, TaxPercent = _tax });
         if (!ok) { _error = err; return; }
-        _error = null; _invoice = invoice; _invoiceMsg = "🧾 فاکتور با موفقیت ساخته شد.";
+        _error = null; _invoice = invoice; _invoiceMsg = "فاکتور با موفقیت ساخته شد.";
     }
 
     private async Task MarkPaidAsync()
@@ -504,14 +504,14 @@ else
         var (ok, err) = await Api.MarkInvoicePaidAsync(_invoice.Id);
         if (!ok) { _error = err; return; }
         _invoice = await Api.GetReceptionInvoiceAsync(Id);
-        _invoiceMsg = "💰 پرداخت فاکتور ثبت شد.";
+        _invoiceMsg = "پرداخت فاکتور ثبت شد.";
     }
 
     private async Task DeliverAsync()
     {
         var (ok, err) = await Api.DeliverAsync(Id);
         if (!ok) { _error = err; return; }
-        _error = null; _invoiceMsg = "🚗 خودرو تحویل مشتری شد و پرونده پذیرش بسته شد.";
+        _error = null; _invoiceMsg = "خودرو تحویل مشتری شد و پرونده پذیرش بسته شد.";
         _r = await Api.GetReceptionAsync(Id);
         if (_invoice is not null) _invoice = await Api.GetReceptionInvoiceAsync(Id);
     }
@@ -523,7 +523,7 @@ else
         var (ok, err) = await Api.AssignWorkOrderAsync(Id,
             new AssignWorkOrderRequest { WorkStationId = _assignStationId, TechnicianName = _assignTechnician });
         if (!ok) { _error = err; return; }
-        _error = null; _workMsg = "✅ خودرو به ایستگاه ارجاع شد. ایستگاه از صفحه «ایستگاه‌های کاری» آن را دریافت می‌کند.";
+        _error = null; _workMsg = "خودرو به ایستگاه ارجاع شد. ایستگاه از صفحه «ایستگاه‌های کاری» آن را دریافت می‌کند.";
         _workOrders = await Api.GetWorkOrdersAsync(receptionId: Id);
         _r = await Api.GetReceptionAsync(Id);
     }

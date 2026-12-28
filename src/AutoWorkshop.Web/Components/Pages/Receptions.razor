@@ -5,18 +5,18 @@
 
 <PageTitle>پذیرش‌ها | اتوپرو</PageTitle>
 <div class="page-head">
-    <div><h1>🧾 پذیرش‌ها</h1><p>جست‌وجو با پلاک، VIN یا شماره پذیرش</p></div>
+    <div><h1><Icon Name="receipt" /> پذیرش‌ها</h1><p>جست‌وجو با پلاک، VIN یا شماره پذیرش</p></div>
     <a class="btn-main" href="/receptions/new">＋ پذیرش جدید</a>
 </div>
 
 <div class="card" style="margin-bottom:16px">
     <div style="display:flex;gap:8px">
-        <input class="form-control" @bind="_q" @bind:event="oninput" placeholder="🔎 پلاک / VIN / شماره پذیرش…" />
+        <input class="form-control" @bind="_q" @bind:event="oninput" placeholder="پلاک / VIN / شماره پذیرش…" />
         <button class="btn-ghost" @onclick="LoadAsync">جست‌وجو</button>
     </div>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 else if (_list is null) { <div class="empty">در حال بارگذاری…</div> }
 else if (_list.Count == 0) { <div class="card empty">پذیرشی یافت نشد.</div> }
 else
@@ -25,11 +25,11 @@ else
         <thead><tr><th>شماره پذیرش</th><th>نوع</th><th>پلاک</th><th>خودرو</th><th>مالک</th><th>ورود</th><th>کیلومتر</th><th>آسیب بدنه</th><th>وضعیت</th><th></th></tr></thead>
         <tbody>@foreach (var r in _list)
         {
-            <tr><td>@r.ReceptionNumber</td><td><span class="badge @(r.Type == ReceptionType.Comeback ? "badge-amber" : "badge-sky")">@(r.Type == ReceptionType.Comeback ? "↩ مراجعه مجدد" : "عادی")</span></td><td><span class="plate">@r.PlateNumber</span></td><td>@r.VehicleTitle</td>
+            <tr><td>@r.ReceptionNumber</td><td><span class="badge @(r.Type == ReceptionType.Comeback ? "badge-amber" : "badge-sky")">@if (r.Type == ReceptionType.Comeback) { <Icon Name="arrow-left" Size="sm" /> <text>مراجعه مجدد</text> } else { <text>عادی</text> }</span></td><td><span class="plate">@r.PlateNumber</span></td><td>@r.VehicleTitle</td>
             <td>@r.OwnerName</td><td>@Labels.ToFa(r.EntryAt)</td><td>@r.MileageKm.ToString("N0")</td>
-            <td><span class="badge badge-red">📍 @r.MarkerCount نقطه</span></td>
+            <td><span class="badge badge-red"><Icon Name="pin" /> @r.MarkerCount نقطه</span></td>
             <td><span class="badge @Labels.StatusCss(r.Status)">@Labels.Status(r.Status)</span></td>
-            <td><a href="/receptions/@r.Id">جزئیات ←</a></td></tr>
+            <td><a href="/receptions/@r.Id">جزئیات <Icon Name="arrow-left" /> </a></td></tr>
         }</tbody></table></div>
 }
 

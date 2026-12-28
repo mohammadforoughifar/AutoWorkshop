@@ -144,7 +144,7 @@
     <span>فونت انتخاب‌شده:</span>
     <strong id="picked">—</strong>
     <button class="btn primary" id="copy">کپی نام فونت</button>
-    <span class="toast" id="toast">کپی شد ✓</span>
+    <span class="toast" id="toast">کپی شد </span>
     <span class="spacer"></span>
     <span class="font-meta">۶ فونت آزاد + فونت خودت · بارگذاری از CDN</span>
 </div>
@@ -374,7 +374,7 @@
         Promise.race([document.fonts.load(probe, 'بررسی اجرت ۱۲۳'), timeout])
             .then(() => {
                 const ok = document.fonts.check(probe, 'بررسی اجرت ۱۲۳');
-                setStatus(font.id, ok ? 'بارگذاری شد ✓' : 'از CDN بارگذاری نشد', ok ? 'ok' : 'err');
+                setStatus(font.id, ok ? 'بارگذاری شد ' : 'از CDN بارگذاری نشد', ok ? 'ok' : 'err');
             })
             .catch(() => setStatus(font.id, 'از CDN بارگذاری نشد', 'err'));
     }
@@ -409,7 +409,7 @@
             const face = new FontFace('LabCustomFont', buffer);
             await face.load();
             document.fonts.add(face);
-            setStatus('custom', 'فونت محلی بارگذاری شد ✓', 'ok');
+            setStatus('custom', 'فونت محلی بارگذاری شد ', 'ok');
             markSelected('custom');
             document.querySelector('[data-font-id="custom"] .sample').scrollIntoView({ behavior: 'smooth', block: 'center' });
         } catch (error) {

@@ -8,7 +8,7 @@
 <PageTitle>تعریف کالا | انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>تعریف کالا</h1><p>کاتالوگ مستقل ERP توتال؛ این کالاها فعلاً از قطعات تعمیرگاه AutoPro جدا هستند.</p></div><button class="btn-main" @onclick="New">＋ کالای جدید</button></div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 <div class="card" style="margin-bottom:14px">
     <div class="grid grid-3" style="align-items:end">
@@ -27,16 +27,16 @@
     else
     {
         <div style="overflow:auto"><table class="table-w totall-products-table"><thead><tr><th>کد کالا</th><th>نام کالا</th><th>گروه</th><th>موجودی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
-            @foreach (var p in _products) { <tr @key="p.Id"><td class="mono">@p.Code</td><td><b>@p.Name</b></td><td>@(p.CategoryName ?? "—")</td><td>@p.TotalStock.ToString("N3") @p.Unit</td><td><span class="badge @(p.IsActive ? "badge-green" : "badge-slate")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td><td><button class="btn-ghost" @onclick="() => EditAsync(p.Id)">مشاهده / ویرایش</button></td></tr> }
+            @foreach (var p in _products) { <tr @key="p.Id"><td class="mono">@p.Code</td><td><b>@p.Name</b></td><td>@(p.CategoryName ?? "—")</td><td>@p.TotalStock.ToString("N0") @p.Unit</td><td><span class="badge @(p.IsActive ? "badge-green" : "badge-slate")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td><td><RowActionButton IconName="eye" Label="مشاهده / ویرایش" OnClick="@(() => EditAsync(p.Id))" /></td></tr> }
         </tbody></table></div>
     }
     <div class="totall-pagination" aria-label="صفحه‌بندی فهرست کالاها">
-        <button class="btn-ghost" disabled="@(_pageSkip <= 0 || _loading)" @onclick="PreviousPageAsync">→ قبلی</button>
+        <button class="btn-ghost" disabled="@(_pageSkip <= 0 || _loading)" @onclick="PreviousPageAsync"><Icon Name="arrow-right" /> قبلی</button>
         <span>صفحه @CurrentPage از @TotalPages</span>
         <label>تعداد در صفحه
             <select class="form-select" value="@_pageTake" @onchange="PageSizeChangedAsync"><option value="10">۱۰</option><option value="25">۲۵</option><option value="50">۵۰</option><option value="100">۱۰۰</option></select>
         </label>
-        <button class="btn-ghost" disabled="@(_pageSkip + _pageTake >= _totalCount || _loading)" @onclick="NextPageAsync">بعدی ←</button>
+        <button class="btn-ghost" disabled="@(_pageSkip + _pageTake >= _totalCount || _loading)" @onclick="NextPageAsync">بعدی <Icon Name="arrow-left" /> </button>
     </div>
 </section>
 
@@ -49,15 +49,15 @@
                 <button type="button" class="totall-product-modal-close" aria-label="بستن فرم" @onclick="CloseModalAsync">×</button>
             </div>
             <div class="totall-product-modal-content" data-validate data-form-guard="@_guardId">
-                @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+                @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 
-        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px">@if (_form.Id > 0) { <span class="badge badge-slate">موجودی فعلی: @_currentStock.ToString("N3") @_form.Unit</span> }</div>
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px">@if (_form.Id > 0) { <span class="badge badge-slate">موجودی فعلی: @_currentStock.ToString("N0") @_form.Unit</span> }</div>
         <nav class="product-wizard-stepper" aria-label="مراحل تعریف کالا">
             @foreach (var item in Tabs.Select((title, index) => (title, index)))
             {
                 <button type="button" class="product-wizard-step @(item.index == _tab ? "is-current" : item.index < _tab ? "is-complete" : null)"
                         aria-current="@(item.index == _tab ? "step" : null)" @onclick="() => GoToStep(item.index)">
-                    <span class="product-step-number">@(item.index < _tab ? "✓" : (item.index + 1).ToString("00"))</span>
+                    <span class="product-step-number">@if (item.index < _tab) { <Icon Name="check" Size="sm" /> } else { <text>@((item.index + 1).ToString("00"))</text> }</span>
                     <span class="product-step-label">@item.title</span>
                 </button>
             }
@@ -105,9 +105,9 @@
             <div class="grid grid-2">
                 <label>انبار اختصاصی<select class="form-select" @bind="_form.WarehouseId"><option value="0">— انتخاب انبار —</option>@foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }</select></label>
                 <label>کد قفسه<input class="form-control" @bind="_form.ShelfCode" /></label>
-                <label>نقطه سفارش<input class="form-control" type="number" min="0" step="0.001" data-label="نقطه سفارش" @bind="_form.ReorderPoint" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
-                <label>حداکثر موجودی<input class="form-control" type="number" min="0" step="0.001" data-label="حداکثر موجودی" @bind="_form.MaxStock" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
-                <label>حداقل مقدار سفارش<input class="form-control" type="number" min="0" step="0.001" data-label="حداقل مقدار سفارش" @bind="_form.MinOrderQty" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
+                <label>نقطه سفارش<input class="form-control" type="number" min="0" step="1" data-label="نقطه سفارش" @bind="_form.ReorderPoint" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
+                <label>حداکثر موجودی<input class="form-control" type="number" min="0" step="1" data-label="حداکثر موجودی" @bind="_form.MaxStock" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
+                <label>حداقل مقدار سفارش<input class="form-control" type="number" min="0" step="1" data-label="حداقل مقدار سفارش" @bind="_form.MinOrderQty" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
                 <label>مدت اعتبار (روز)<input class="form-control" type="number" min="0" data-label="مدت اعتبار" @bind="_form.ShelfLifeDays" /><small class="field-hint">تعداد روز</small></label>
             </div>
             <div style="display:flex;gap:18px;flex-wrap:wrap;margin:14px 0"><label><input type="checkbox" @bind="_form.TrackBatch" /> رهگیری بچ</label><label><input type="checkbox" @bind="_form.TrackSerial" /> رهگیری سریال</label><label><input type="checkbox" @bind="_form.TrackExpiry" /> رهگیری انقضا</label></div>
@@ -157,15 +157,15 @@
         }
         <div class="product-wizard-footer">
             <div class="product-wizard-back">
-                @if (_tab > 0) { <button type="button" class="btn-ghost" @onclick="PreviousStep">← مرحله قبل</button> }
+                @if (_tab > 0) { <button type="button" class="btn-ghost" @onclick="PreviousStep"><Icon Name="arrow-left" /> مرحله قبل</button> }
                 else { <span class="product-wizard-save-note">اطلاعات به‌صورت یکپارچه ذخیره می‌شود · <kbd>F1</kbd> ذخیره</span> }
             </div>
             <div class="product-wizard-actions">
                 <button type="button" class="btn-ghost" data-guard-reset @onclick="New">فرم تازه</button>
-                @if (_form.Id > 0) { <button type="button" class="btn-ghost product-delete-button" @onclick="DeleteAsync">حذف کالا</button> }
+                @if (_form.Id > 0) { <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => DeleteAsync())" /> }
                 @if (_tab < Tabs.Length - 1)
                 {
-                    <button type="button" class="btn-main" data-shortcut="next" @onclick="NextStep">مرحله بعد <span aria-hidden="true">←</span></button>
+                    <button type="button" class="btn-main" data-shortcut="next" @onclick="NextStep">مرحله بعد <span aria-hidden="true"><Icon Name="arrow-left" /> </span></button>
                 }
                 else
                 {
@@ -292,9 +292,12 @@
     private async Task SaveAsync()
     {
         _error = _message = null;
+        _form.ReorderPoint = Labels.Whole(_form.ReorderPoint);
+        _form.MaxStock = Labels.Whole(_form.MaxStock);
+        _form.MinOrderQty = Labels.Whole(_form.MinOrderQty);
         _form.CategoryId = _form.CategoryId is > 0 ? _form.CategoryId : null;
         _form.Attributes = _attributeFields.Select(a => new ProductAttributeValueInput { AttributeId = a.AttributeId,
-            OptionId = a.OptionId, TextValue = a.TextValue, NumberValue = a.NumberValue, BoolValue = a.BoolValue, DateValue = a.DateValue }).ToList();
+            OptionId = a.OptionId, TextValue = a.TextValue, NumberValue = a.NumberValue.HasValue ? Labels.Whole(a.NumberValue.Value) : null, BoolValue = a.BoolValue, DateValue = a.DateValue }).ToList();
         _saving = true;
         try
         {

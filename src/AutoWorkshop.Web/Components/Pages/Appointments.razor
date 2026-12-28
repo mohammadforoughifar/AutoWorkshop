@@ -6,18 +6,18 @@
 <PageTitle>مدیریت نوبت‌های مشتری | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>📅 مدیریت نوبت‌های Portal</h1><p>درخواست‌های آنلاین مشتریان را ببینید، نوبت را تأیید کنید یا پس از انجام کار وضعیت را ببندید. بازه‌های لغو‌شده دوباره در تقویم مشتری آزاد می‌شوند.</p></div>
-    <a class="btn-ghost" href="/portal" target="_blank">🔗 مشاهده Portal مشتری</a>
+    <div><h1><Icon Name="calendar" /> مدیریت نوبت‌های Portal</h1><p>درخواست‌های آنلاین مشتریان را ببینید، نوبت را تأیید کنید یا پس از انجام کار وضعیت را ببندید. بازه‌های لغو‌شده دوباره در تقویم مشتری آزاد می‌شوند.</p></div>
+    <a class="btn-ghost" href="/portal" target="_blank"><Icon Name="link" /> مشاهده Portal مشتری</a>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
 <div class="grid grid-4" style="margin-bottom:16px">
-    <div class="card stat"><div class="icon">⏳</div><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Pending)</div><div class="lbl">در انتظار تأیید</div></div></div>
-    <div class="card stat"><div class="icon">✅</div><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Confirmed)</div><div class="lbl">تأییدشده</div></div></div>
-    <div class="card stat"><div class="icon">🛠️</div><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Completed)</div><div class="lbl">انجام‌شده</div></div></div>
-    <div class="card stat"><div class="icon">🚫</div><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Cancelled)</div><div class="lbl">لغوشده</div></div></div>
+    <div class="card stat"><IconChip Name="clock" Tone="violet" Size="lg" Class="icon" /><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Pending)</div><div class="lbl">در انتظار تأیید</div></div></div>
+    <div class="card stat"><IconChip Name="check-circle" Tone="green" Size="lg" Class="icon" /><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Confirmed)</div><div class="lbl">تأییدشده</div></div></div>
+    <div class="card stat"><IconChip Name="wrench" Tone="violet" Size="lg" Class="icon" /><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Completed)</div><div class="lbl">انجام‌شده</div></div></div>
+    <div class="card stat"><IconChip Name="ban" Tone="slate" Size="lg" Class="icon" /><div><div class="num">@_appointments.Count(a => a.Status == AppointmentStatus.Cancelled)</div><div class="lbl">لغوشده</div></div></div>
 </div>
 
 <div class="card">

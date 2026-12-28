@@ -907,8 +907,8 @@ app.MapPut("/api/workorders/{id:int}/checklist", async (int id, UpdateWorkOrderC
         {
             var action = previousResult == WorkChecklistResult.NotChecked && input.Result != WorkChecklistResult.NotChecked
                 ? "ثبت نتیجهٔ چک‌لیست ایستگاه" : "اصلاح نتیجهٔ چک‌لیست ایستگاه";
-            var description = $"کار #{wo.Id}، بند #{item.Id} «{item.Title}»: {ChecklistResultLabel(previousResult)} ← {ChecklistResultLabel(input.Result)}؛ " +
-                $"توضیح قبلی: {previousNotes ?? "—"}؛ توضیح جدید: {note ?? "—"}؛ تکنسین: {previousTechnician ?? "—"} ← {nextTechnician ?? "—"}";
+            var description = $"کار #{wo.Id}، بند #{item.Id} «{item.Title}»: {ChecklistResultLabel(previousResult)} به {ChecklistResultLabel(input.Result)}؛ " +
+                $"توضیح قبلی: {previousNotes ?? "—"}؛ توضیح جدید: {note ?? "—"}؛ تکنسین: {previousTechnician ?? "—"} به {nextTechnician ?? "—"}";
             AddChecklistAuditEntry(db, wo.Id, auditActor, action, description, now);
         }
         item.Result = input.Result;
@@ -1062,6 +1062,55 @@ app.MapPost("/api/workorders/{id:int}/services", async (int id, AddServiceReques
 
     return Results.Created($"/api/workorders/{id}/services/{svc.Id}",
         new ServiceDto { Id = svc.Id, ServiceTitle = svc.ServiceTitle, Description = svc.Description, LaborCost = svc.LaborCost, DurationMinutes = svc.DurationMinutes, PerformedAt = svc.PerformedAt });
+});
+
+// ویرایش خدمتی که تکنسین ثبت کرده است (فقط تا وقتی کار بسته نشده)
+app.MapPut("/api/workorders/{id:int}/services/{serviceId:int}", async (int id, int serviceId, AddServiceRequest req, WorkshopDbContext db) =>
+{
+    var wo = await db.WorkOrders.FirstOrDefaultAsync(o => o.Id == id);
+    if (wo is null) return Results.NotFound();
+    if (wo.Status == WorkOrderStatus.Waiting) return Results.BadRequest(new { message = "ابتدا کار را در ایستگاه دریافت کنید." });
+    if (wo.Status == WorkOrderStatus.Done) return Results.BadRequest(new { message = "کار تمام‌شده قابل ویرایش نیست." });
+    var svc = await db.ServiceRecords.FirstOrDefaultAsync(s => s.Id == serviceId && s.WorkOrderId == id);
+    if (svc is null) return Results.NotFound();
+    var estimateGate = await db.RepairEstimates.AsNoTracking().FirstOrDefaultAsync(e => e.ReceptionId == wo.ReceptionId && e.IsCurrent);
+    if (estimateGate is not null && estimateGate.Status != EstimateStatus.Approved)
+        return Results.BadRequest(new { message = "ویرایش خدمت/هزینه تا تأیید برآورد توسط مشتری مجاز نیست." });
+    if (string.IsNullOrWhiteSpace(req.ServiceTitle)) return Results.BadRequest(new { message = "عنوان خدمت الزامی است." });
+    if (req.LaborCost < 0) return Results.BadRequest(new { message = "اجرت نمی‌تواند منفی باشد." });
+
+    svc.ServiceTitle = req.ServiceTitle.Trim();
+    svc.Description = req.Description;
+    svc.LaborCost = req.LaborCost;
+    svc.DurationMinutes = Math.Max(0, req.DurationMinutes);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new ServiceDto
+    {
+        Id = svc.Id, ServiceTitle = svc.ServiceTitle, Description = svc.Description,
+        LaborCost = svc.LaborCost, DurationMinutes = svc.DurationMinutes, PerformedAt = svc.PerformedAt
+    });
+});
+
+// حذف خدمت ثبت‌شده؛ خطوط Job View که به آن وصل بودند «snapshot» خود را نگه می‌دارند و فقط لینکشان قطع می‌شود
+app.MapDelete("/api/workorders/{id:int}/services/{serviceId:int}", async (int id, int serviceId, WorkshopDbContext db) =>
+{
+    var wo = await db.WorkOrders.FirstOrDefaultAsync(o => o.Id == id);
+    if (wo is null) return Results.NotFound();
+    if (wo.Status == WorkOrderStatus.Waiting) return Results.BadRequest(new { message = "ابتدا کار را در ایستگاه دریافت کنید." });
+    if (wo.Status == WorkOrderStatus.Done) return Results.BadRequest(new { message = "کار تمام‌شده قابل حذف خدمت نیست." });
+    var svc = await db.ServiceRecords.FirstOrDefaultAsync(s => s.Id == serviceId && s.WorkOrderId == id);
+    if (svc is null) return Results.NotFound();
+    var estimateGate = await db.RepairEstimates.AsNoTracking().FirstOrDefaultAsync(e => e.ReceptionId == wo.ReceptionId && e.IsCurrent);
+    if (estimateGate is not null && estimateGate.Status != EstimateStatus.Approved)
+        return Results.BadRequest(new { message = "حذف خدمت/هزینه تا تأیید برآورد توسط مشتری مجاز نیست." });
+
+    var linkedJobLines = await db.WorkshopJobLines.Where(l => l.SourceServiceId == serviceId).ToListAsync();
+    foreach (var line in linkedJobLines) line.SourceServiceId = null;
+    db.ServiceRecords.Remove(svc);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { removed = true, unlinkedJobLines = linkedJobLines.Count });
 });
 
 // ---------------- تعاریف انبار (فاز ۳ انتقال تعاریف ERP) ----------------
@@ -3167,6 +3216,8 @@ static (string Action, string EntityType, string? EntityId) DescribeAudit(string
         ("POST", var p) when p.Contains("/jobs/") && p.EndsWith("/sync-actuals") => ("همگام‌سازی مقادیر واقعی Job View", "WorkshopJob", IdAfter("jobs")),
         ("PUT", var p) when p.Contains("/jobs/") => ("ویرایش کار و سود Job View", "WorkshopJob", IdAfter("jobs")),
         ("POST", var p) when p.Contains("/workorders") && p.Contains("/services") => ("ثبت خدمت انجام‌شده", "WorkOrder", IdAfter("workorders")),
+        ("PUT", var p) when p.Contains("/workorders") && p.Contains("/services") => ("ویرایش خدمت انجام‌شده", "WorkOrderService", IdAfter("services")),
+        ("DELETE", var p) when p.Contains("/workorders") && p.Contains("/services") => ("حذف خدمت انجام‌شده", "WorkOrderService", IdAfter("services")),
         ("POST", var p) when p.Contains("/workorders") => ("ارجاع خودرو به ایستگاه", "WorkOrder", null),
         ("PUT", var p) when p.Contains("/workorders") => ("تغییر وضعیت کار ایستگاه", "WorkOrder", IdAfter("workorders")),
         ("POST", var p) when p.EndsWith("/qc") => ("ثبت نتیجه کنترل کیفیت", "QualityControl", IdAfter("receptions")),

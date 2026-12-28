@@ -7,24 +7,24 @@
 <PageTitle>Job View و سود هر کار | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>💼 Job View / مدیریت کار و سود</h1><p>اجرت و قطعات هر کار را جداگانه ببینید، سود برنامه‌ای و واقعی را مقایسه کنید و کارهای موکول‌شده را بدون تغییر انبار یا برآورد مشتری به کار فعال منتقل کنید.</p></div>
+    <div><h1><Icon Name="briefcase" /> Job View / مدیریت کار و سود</h1><p>اجرت و قطعات هر کار را جداگانه ببینید، سود برنامه‌ای و واقعی را مقایسه کنید و کارهای موکول‌شده را بدون تغییر انبار یا برآورد مشتری به کار فعال منتقل کنید.</p></div>
     <button class="btn-main" @onclick="() => _showCreate = !_showCreate">@( _showCreate ? "بستن فرم" : "＋ کار جدید")</button>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
 <div class="grid grid-4" style="margin-bottom:16px">
-    <div class="card stat"><div class="icon">💼</div><div><div class="num">@_summary.Active</div><div class="lbl">کار فعال · جمع جاری</div></div></div>
-    <div class="card stat"><div class="icon">⏸️</div><div><div class="num">@_summary.Deferred</div><div class="lbl">کار موکول‌شده</div></div></div>
-    <div class="card stat"><div class="icon">📈</div><div><div class="num">@Labels.Money(_summary.PlannedRevenue)</div><div class="lbl">درآمد برنامه‌ای</div></div></div>
-    <div class="card stat"><div class="icon">💰</div><div><div class="num">@Labels.Money(_summary.ActualGrossProfit)</div><div class="lbl">سود واقعی ثبت‌شده</div></div></div>
+    <div class="card stat"><IconChip Name="briefcase" Tone="violet" Size="lg" Class="icon" /><div><div class="num">@_summary.Active</div><div class="lbl">کار فعال · جمع جاری</div></div></div>
+    <div class="card stat"><IconChip Name="pause" Tone="slate" Size="lg" Class="icon" /><div><div class="num">@_summary.Deferred</div><div class="lbl">کار موکول‌شده</div></div></div>
+    <div class="card stat"><IconChip Name="chart-up" Tone="teal" Size="lg" Class="icon" /><div><div class="num">@Labels.Money(_summary.PlannedRevenue)</div><div class="lbl">درآمد برنامه‌ای</div></div></div>
+    <div class="card stat"><IconChip Name="money" Tone="green" Size="lg" Class="icon" /><div><div class="num">@Labels.Money(_summary.ActualGrossProfit)</div><div class="lbl">سود واقعی ثبت‌شده</div></div></div>
 </div>
 
 @if (_showCreate)
 {
     <div class="card" style="margin-bottom:16px;border-color:var(--teal)">
-        <h3>➕ ساخت کار جدید</h3>
+        <h3><Icon Name="plus" /> ساخت کار جدید</h3>
         <p style="color:var(--muted);font-size:12.5px">می‌توانید از ردیف‌های برآورد، خدمات و درخواست‌های همان کار ایستگاه استفاده کنید یا ردیف دستی اجرت/قطعه اضافه کنید. ساخت کار موجودی را کم نمی‌کند و درخواست قطعه جدید نمی‌سازد.</p>
         <div class="grid grid-3">
             <div class="field"><label class="lbl">پذیرش *</label>
@@ -40,7 +40,7 @@
             <div class="field"><label class="lbl">کار ایستگاه (اختیاری؛ منابع همان کار)</label>
                 <select class="form-select" value="@_formWorkOrderId" @onchange="OnFormWorkOrderChanged">
                     <option value="0">— بدون کار ایستگاه —</option>
-                    @foreach (var o in _formOrders) { <option value="@o.Id">🔧 @o.WorkStationName · @Labels.WorkOrderStatus(o.Status) · @o.TechnicianName</option> }
+                    @foreach (var o in _formOrders) { <option value="@o.Id">@o.WorkStationName · @Labels.WorkOrderStatus(o.Status) · @o.TechnicianName</option> }
                 </select>
             </div>
             <div class="field"><label class="lbl">برآورد (اختیاری)</label>
@@ -53,29 +53,29 @@
 
         @if (_formEstimate is not null)
         {
-            <div class="source-box"><b>📄 ردیف‌های برآورد نسخه @_formEstimate.Revision</b>
+            <div class="source-box"><b><Icon Name="file" /> ردیف‌های برآورد نسخه @_formEstimate.Revision</b>
                 @foreach (var line in _formEstimate.Lines)
                 {
-                    <label class="source-check"><input type="checkbox" checked="@_formEstimateLineIds.Contains(line.Id)" @onchange="e => ToggleId(_formEstimateLineIds, line.Id, e)" /> @line.Category · @line.Title × @line.Quantity · @Labels.Money(line.Quantity * line.UnitPrice)</label>
+                    <label class="source-check"><input type="checkbox" checked="@_formEstimateLineIds.Contains(line.Id)" @onchange="e => ToggleId(_formEstimateLineIds, line.Id, e)" /> @line.Category · @line.Title × @Labels.Qty(line.Quantity) · @Labels.Money(line.Quantity * line.UnitPrice)</label>
                 }
             </div>
         }
         @if (_formOrder is not null)
         {
-            <div class="source-box"><b>🔧 خدمات و قطعات کار ایستگاه</b>
+            <div class="source-box"><b><Icon Name="wrench" /> خدمات و قطعات کار ایستگاه</b>
                 @foreach (var service in _formOrder.Services)
                 {
                     <label class="source-check"><input type="checkbox" checked="@_formServiceIds.Contains(service.Id)" @onchange="e => ToggleId(_formServiceIds, service.Id, e)" /> اجرت: @service.ServiceTitle · @Labels.Money(service.LaborCost)</label>
                 }
                 @foreach (var request in _formOrder.PartRequests)
                 {
-                    <label class="source-check"><input type="checkbox" checked="@_formPartRequestIds.Contains(request.Id)" @onchange="e => ToggleId(_formPartRequestIds, request.Id, e)" /> قطعه: @request.PartName × @request.Quantity · @Labels.PartRequestStatus(request.Status)</label>
+                    <label class="source-check"><input type="checkbox" checked="@_formPartRequestIds.Contains(request.Id)" @onchange="e => ToggleId(_formPartRequestIds, request.Id, e)" /> قطعه: @request.PartName × @Labels.Qty(request.Quantity) · @Labels.PartRequestStatus(request.Status)</label>
                 }
                 @if (_formOrder.Services.Count == 0 && _formOrder.PartRequests.Count == 0) { <div class="empty">برای این کار هنوز خدمت یا درخواست قطعه ثبت نشده است.</div> }
             </div>
         }
 
-        <h4 style="margin-top:16px">🛠️ ردیف دستی اجرت یا قطعه</h4>
+        <h4 style="margin-top:16px"><Icon Name="wrench" /> ردیف دستی اجرت یا قطعه</h4>
         <div class="grid grid-3">
             <div class="field"><label class="lbl">نوع</label><select class="form-select" @bind="_newLine.LineType"><option value="@WorkshopJobLineType.Labor">اجرت</option><option value="@WorkshopJobLineType.Part">قطعه</option></select></div>
             <div class="field"><label class="lbl">کالا از انبار (اختیاری برای قطعه)</label>
@@ -100,12 +100,12 @@
             <table class="table-w" style="margin-top:10px"><thead><tr><th>نوع/شرح</th><th>تعداد</th><th>فروش برنامه‌ای</th><th>هزینه برنامه‌ای</th><th>فروش/هزینه واقعی</th><th></th></tr></thead><tbody>
             @foreach (var line in _formManualLines)
             {
-                <tr><td><b>@(line.LineType == WorkshopJobLineType.Labor ? "اجرت" : "قطعه")</b> · @line.Title</td><td>@line.Quantity / واقعی @line.ActualQuantity</td><td>@Labels.Money(line.Quantity * line.UnitPrice)</td><td>@Labels.Money(line.Quantity * line.UnitCostPrice)</td><td>@Labels.Money(line.ActualQuantity * (line.ActualUnitPrice ?? line.UnitPrice)) / @Labels.Money(line.ActualQuantity * (line.ActualUnitCostPrice ?? line.UnitCostPrice))</td><td><button class="btn-danger-soft" @onclick="() => _formManualLines.Remove(line)">حذف</button></td></tr>
+                <tr><td><b>@(line.LineType == WorkshopJobLineType.Labor ? "اجرت" : "قطعه")</b> · @line.Title</td><td>@Labels.Qty(line.Quantity) / واقعی @Labels.Qty(line.ActualQuantity)</td><td>@Labels.Money(line.Quantity * line.UnitPrice)</td><td>@Labels.Money(line.Quantity * line.UnitCostPrice)</td><td>@Labels.Money(line.ActualQuantity * (line.ActualUnitPrice ?? line.UnitPrice)) / @Labels.Money(line.ActualQuantity * (line.ActualUnitCostPrice ?? line.UnitCostPrice))</td><td><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _formManualLines.Remove(line))" /></td></tr>
             }
             </tbody></table>
         }
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
-            <button class="btn-main" @onclick="CreateJobAsync">💾 ساخت کار (@(_formEstimateLineIds.Count + _formServiceIds.Count + _formPartRequestIds.Count + _formManualLines.Count) ردیف)</button>
+            <button class="btn-main" @onclick="CreateJobAsync"><Icon Name="save" /> ساخت کار (@(_formEstimateLineIds.Count + _formServiceIds.Count + _formPartRequestIds.Count + _formManualLines.Count) ردیف)</button>
             <button class="btn-ghost" @onclick="() => _showCreate = false">انصراف</button>
         </div>
     </div>
@@ -113,7 +113,7 @@
 
 <div class="card" style="margin-bottom:16px">
     <div class="wh-filters">
-        <input class="form-control" style="max-width:280px" @bind="_filterQ" @bind:event="oninput" placeholder="🔎 عنوان / پلاک / شماره پذیرش…" />
+        <input class="form-control" style="max-width:280px" @bind="_filterQ" @bind:event="oninput" placeholder="عنوان / پلاک / شماره پذیرش…" />
         <select class="form-select" style="max-width:180px" @bind="_filterStatus"><option value="">همه وضعیت‌ها</option><option value="Active">فعال</option><option value="Deferred">موکول‌شده</option></select>
         <select class="form-select" style="max-width:230px" @bind="_filterReception"><option value="0">همه پذیرش‌ها</option>@foreach (var r in _receptions) { <option value="@r.Id">@r.ReceptionNumber · @r.PlateNumber</option> }</select>
         <button class="btn-main" @onclick="LoadJobsAsync">اعمال فیلتر</button><button class="btn-ghost" @onclick="ClearFiltersAsync">حذف فیلتر</button>
@@ -122,7 +122,7 @@
 </div>
 
 <div class="card" style="margin-bottom:16px">
-    <h3>🔍 خدمات DVI ردشده و موکول‌شده</h3>
+    <h3><Icon Name="search" /> خدمات DVI ردشده و موکول‌شده</h3>
     <p style="color:var(--muted);font-size:12.5px">این خدمات از چک‌لیست بازرسی آمده‌اند و تغییر موجودی یا فاکتور نمی‌دهند. خدمت موکول‌شده را می‌توان به کار موکول‌شده Job View تبدیل کرد.</p>
     @if (_dviServices.Count == 0) { <div class="empty">خدمتی با این فیلتر نیست.</div> }
     else
@@ -133,7 +133,7 @@
             <tr><td><b>@service.Title</b><div style="font-size:12px;color:var(--muted)">@service.Category · @service.VehicleTitle</div></td>
                 <td>@service.ReceptionNumber<br /><span class="plate">@service.PlateNumber</span></td>
                 <td><span class="badge @(service.Status == DviServiceStatus.Deferred ? "badge-amber" : "badge-red")">@(service.Status == DviServiceStatus.Deferred ? "موکول‌شده" : "ردشده")</span><div style="font-size:12px;margin-top:4px">@service.Reason</div></td>
-                <td>@service.Quantity × @Labels.Money(service.UnitPrice)</td>
+                <td>@Labels.Qty(service.Quantity) × @Labels.Money(service.UnitPrice)</td>
                 <td>@if (service.WorkshopJobId is not null) { <a href="/jobs">کار #@service.WorkshopJobId</a> } else if (service.Status == DviServiceStatus.Deferred) { <button class="btn-ghost" style="padding:5px 9px" @onclick="() => CreateDviServiceJobAsync(service.Id)">ساخت کار موکول‌شده</button> } else { <span>—</span> }</td></tr>
         }
         </tbody></table>
@@ -142,7 +142,7 @@
 
 <div class="grid job-layout" style="align-items:start">
     <div class="card">
-        <h3>🗂️ فهرست کارها</h3>
+        <h3><Icon Name="folder" /> فهرست کارها</h3>
         @if (_jobs.Count == 0) { <div class="empty">کاری با این فیلتر نیست؛ «کار جدید» بسازید.</div> }
         else
         {
@@ -152,14 +152,14 @@
                     <div style="flex:1"><b>@job.Title</b><div style="font-size:12px;color:var(--muted)">@job.ReceptionNumber · <span class="plate">@job.PlateNumber</span> · @job.VehicleTitle</div><div style="font-size:12px;color:var(--muted)">@job.ServiceCount خدمت · @job.PartRequestCount قطعه · ایجاد @Labels.ToFa(job.CreatedAt)</div></div>
                     <div style="text-align:left"><span class="badge @(job.IsTransferred ? "badge-slate" : JobStatusCss(job.Status))">@(job.IsTransferred ? "انتقال‌یافته" : JobStatusLabel(job.Status))</span><div style="font-size:12px;margin-top:5px">سود برنامه‌ای: <b>@Labels.Money(job.PlannedGrossProfit)</b></div><div style="font-size:12px">سود واقعی: <b>@Labels.Money(job.ActualGrossProfit)</b></div></div>
                 </div>
-                @if (job.SourceJobId is not null) { <div style="font-size:11px;color:var(--muted);padding:0 10px 8px">↪ snapshot انتقال‌یافته از کار #@job.SourceJobId</div> }
-                else if (job.IsTransferred) { <div style="font-size:11px;color:var(--muted);padding:0 10px 8px">↪ این کار به snapshot فعال منتقل شده است.</div> }
+                @if (job.SourceJobId is not null) { <div style="font-size:11px;color:var(--muted);padding:0 10px 8px"><Icon Name="arrow-right" /> snapshot انتقال‌یافته از کار #@job.SourceJobId</div> }
+                else if (job.IsTransferred) { <div style="font-size:11px;color:var(--muted);padding:0 10px 8px"><Icon Name="arrow-right" /> این کار به snapshot فعال منتقل شده است.</div> }
             }
         }
     </div>
 
     <div class="card">
-        <h3>🧾 جزئیات کار و سود</h3>
+        <h3><Icon Name="receipt" /> جزئیات کار و سود</h3>
         @if (_selected is null) { <div class="empty">یک کار را از فهرست انتخاب کنید.</div> }
         else if (_selectedOutsideFilter) { <div class="alert-ok" style="margin-bottom:8px">این کار با فیلتر فعلی در فهرست نیست؛ جزئیات تازهٔ آن نمایش داده می‌شود.</div> }
         else
@@ -167,8 +167,8 @@
             var job = _selected;
             <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><h3 style="margin:0">@job.Title</h3><div style="color:var(--muted);font-size:12.5px">@job.ReceptionNumber · <span class="plate">@job.PlateNumber</span> · @job.VehicleTitle · @job.OwnerName</div></div><span class="badge @(job.IsTransferred ? "badge-slate" : JobStatusCss(job.Status))">@(job.IsTransferred ? "انتقال‌یافته" : JobStatusLabel(job.Status))</span></div>
             <div style="font-size:12.5px;line-height:1.9;margin-top:8px">
-                <a href="/receptions/@job.ReceptionId">پرونده پذیرش ←</a>
-                @if (job.WorkOrderId is not null) { <span> · 🔧 @job.WorkStationName · <a href="/stations">ایستگاه‌ها</a></span> }
+                <a href="/receptions/@job.ReceptionId">پرونده پذیرش <Icon Name="arrow-left" /> </a>
+                @if (job.WorkOrderId is not null) { <span> · <Icon Name="wrench" /> @job.WorkStationName · <a href="/stations">ایستگاه‌ها</a></span> }
                 @if (job.RepairEstimateId is not null) { <span> · برآورد نسخه @job.EstimateRevision</span> }
                 @if (job.SourceJobId is not null) { <span> · از کار #@job.SourceJobId منتقل شده</span> }
                 @if (job.DeferredReason is not null) { <div class="alert-err" style="margin-top:8px">دلیل موکول‌شدن: @job.DeferredReason</div> }
@@ -183,9 +183,9 @@
             { <div class="alert-ok" style="font-size:12px">برای خدمات واردشده از ایستگاه، «هزینه نیروی کار» را در ستون هزینه واحد برنامه‌ای/واقعی تکمیل کنید؛ مبلغ خدمت موجود فقط درآمد خدمت/فاکتور است.</div> }
 
             @if (job.Lines.Any(l => l.SourceServiceId is not null || l.SourcePartRequestId is not null))
-            { <button class="btn-ghost" style="margin-bottom:8px" @onclick="SyncSelectedAsync">🔄 همگام‌سازی واقعی از ایستگاه/انبار</button> }
+            { <button class="btn-ghost" style="margin-bottom:8px" @onclick="SyncSelectedAsync"><Icon Name="refresh" /> همگام‌سازی واقعی از ایستگاه/انبار</button> }
 
-            <h4>🛠️ اجرت (@job.Lines.Count(l => l.LineType == WorkshopJobLineType.Labor))</h4>
+            <h4><Icon Name="wrench" /> اجرت (@job.Lines.Count(l => l.LineType == WorkshopJobLineType.Labor))</h4>
             @if (!job.Lines.Any(l => l.LineType == WorkshopJobLineType.Labor)) { <div class="empty">ردیف اجرت نیست.</div> }
             else
             {
@@ -197,7 +197,7 @@
                 </tbody></table></div>
             }
 
-            <h4 style="margin-top:16px">📦 قطعات (@job.Lines.Count(l => l.LineType == WorkshopJobLineType.Part))</h4>
+            <h4 style="margin-top:16px"><Icon Name="box" /> قطعات (@job.Lines.Count(l => l.LineType == WorkshopJobLineType.Part))</h4>
             @if (!job.Lines.Any(l => l.LineType == WorkshopJobLineType.Part)) { <div class="empty">ردیف قطعه نیست.</div> }
             else
             {
@@ -208,7 +208,7 @@
                 }
                 </tbody></table></div>
             }
-            <button class="btn-main" style="margin-top:10px" @onclick="UpdateSelectedAsync">💾 ذخیرهٔ قیمت‌ها و مقادیر واقعی</button>
+            <button class="btn-main" style="margin-top:10px" @onclick="UpdateSelectedAsync"><Icon Name="save" /> ذخیرهٔ قیمت‌ها و مقادیر واقعی</button>
 
             <details style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><summary style="cursor:pointer;font-weight:800">＋ افزودن ردیف به این کار</summary>
                 <div class="grid grid-3" style="margin-top:8px"><div class="field"><label class="lbl">نوع</label><select class="form-select" @bind="_detailNewLine.LineType"><option value="@WorkshopJobLineType.Labor">اجرت</option><option value="@WorkshopJobLineType.Part">قطعه</option></select></div><div class="field"><label class="lbl">عنوان *</label><input class="form-control" @bind="_detailNewLine.Title" /></div><div class="field"><label class="lbl">کالا (اختیاری)</label><select class="form-select" value="@(_detailNewLine.PartId?.ToString() ?? "")" @onchange="SelectDetailLinePart"><option value="">— بدون کالا —</option>@foreach (var p in _parts) { <option value="@p.Id">@p.Name (@p.Code)</option> }</select></div></div>
@@ -218,11 +218,11 @@
 
             @if (job.Status == WorkshopJobStatus.Active)
             {
-                <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><h4>⏸️ موکول‌کردن کار</h4><input class="form-control" @bind="_deferReason" maxlength="1000" placeholder="دلیل موکول‌شدن (اختیاری)" /><button class="btn-danger-soft" style="margin-top:8px" @onclick="DeferSelectedAsync">موکول‌کردن به تعویق</button></div>
+                <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><h4><Icon Name="pause" /> موکول‌کردن کار</h4><input class="form-control" @bind="_deferReason" maxlength="1000" placeholder="دلیل موکول‌شدن (اختیاری)" /><button class="btn-danger-soft" style="margin-top:8px" @onclick="DeferSelectedAsync">موکول‌کردن به تعویق</button></div>
             }
             else
             {
-                <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><h4>↪ انتقال کار موکول‌شده</h4><p style="font-size:12px;color:var(--muted)">یک snapshot فعال جدید برای همین پذیرش ساخته می‌شود؛ کار موکول‌شده و سابقهٔ آن حفظ می‌ماند.</p>
+                <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><h4><Icon Name="arrow-right" /> انتقال کار موکول‌شده</h4><p style="font-size:12px;color:var(--muted)">یک snapshot فعال جدید برای همین پذیرش ساخته می‌شود؛ کار موکول‌شده و سابقهٔ آن حفظ می‌ماند.</p>
                     <div class="grid grid-2"><div class="field"><label class="lbl">انتقال به کار ایستگاه (اختیاری)</label><select class="form-select" @bind="_targetWorkOrderId"><option value="0">— همان پذیرش، بدون لینک ایستگاه —</option>@foreach (var o in _targetOrders) { <option value="@o.Id">@o.WorkStationName · @Labels.WorkOrderStatus(o.Status)</option> }</select></div><div class="field"><label class="lbl">انتقال به برآورد (اختیاری)</label><select class="form-select" @bind="_targetEstimateId"><option value="0">— بدون لینک برآورد —</option>@foreach (var e in _targetEstimates) { <option value="@e.Id">نسخه @e.Revision · @e.Title</option> }</select></div></div>
                     <input class="form-control" style="margin-top:8px" @bind="_transferNote" maxlength="1000" placeholder="یادداشت انتقال" /><button class="btn-main" style="margin-top:8px" @onclick="TransferSelectedAsync">ساخت کار فعال از این کار موکول‌شده</button>
                 </div>

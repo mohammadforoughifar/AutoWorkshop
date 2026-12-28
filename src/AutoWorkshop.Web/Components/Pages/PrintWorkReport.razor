@@ -13,7 +13,7 @@ else
 {
     <div class="print-page">
         <div class="print-head">
-            <div><div class="print-logo">🚗 اتوپرو</div><div class="print-sub">گزارش کار انجام‌شده و کنترل کیفیت</div></div>
+            <div><div class="print-logo"><Icon Name="car" /> اتوپرو</div><div class="print-sub">گزارش کار انجام‌شده و کنترل کیفیت</div></div>
             <div class="print-meta">پذیرش: <b>@_reception.ReceptionNumber</b><br />تاریخ گزارش: @Labels.ToFa(DateTime.Now)</div>
         </div>
         <table class="print-table">
@@ -29,16 +29,16 @@ else
                 <b>@order.WorkStationName</b> · کارشناس: @(order.TechnicianName ?? "—")
                 <span style="float:left">@Labels.WorkOrderStatus(order.Status)</span>
                 @foreach (var service in order.Services)
-                { <div style="padding:5px 0;border-bottom:1px solid #e8edf2">🔧 @service.ServiceTitle@if (!string.IsNullOrWhiteSpace(service.Description)) { <span> — @service.Description</span> }</div> }
+                { <div style="padding:5px 0;border-bottom:1px solid #e8edf2"><Icon Name="wrench" /> @service.ServiceTitle@if (!string.IsNullOrWhiteSpace(service.Description)) { <span> — @service.Description</span> }</div> }
                 @foreach (var part in order.PartRequests.Where(x => x.ConsumedQuantity > 0))
-                { <div style="padding:5px 0;border-bottom:1px solid #e8edf2">📦 @part.PartName · تعداد مصرف‌شده: @Labels.FaDigits(part.ConsumedQuantity.ToString("N0"))</div> }
+                { <div style="padding:5px 0;border-bottom:1px solid #e8edf2"><Icon Name="box" /> @part.PartName · تعداد مصرف‌شده: @Labels.FaDigits(part.ConsumedQuantity.ToString("N0"))</div> }
                 @if (!order.Services.Any() && !order.PartRequests.Any(x => x.ConsumedQuantity > 0))
                 { <div style="font-size:12px;color:#667085;padding-top:5px">خدمت یا قطعه‌ای برای این ایستگاه ثبت نشده است.</div> }
                 @if (order.StationChecklist.Count > 0)
                 {
                     <div style="margin-top:8px"><b>چک‌لیست تأییدشده توسط QC</b> · @order.ChecklistQcReviewedBy · @Labels.ToFa(order.ChecklistQcReviewedAt ?? order.CompletedAt ?? DateTime.UtcNow)
                         @foreach (var item in order.StationChecklist.Where(x => x.Result != WorkChecklistResult.NotChecked).OrderBy(x => x.SortOrder))
-                        { <div style="font-size:12px;margin-top:3px">✓ @item.Title — @(item.Result == WorkChecklistResult.NotApplicable ? "قابل‌اعمال نبود" : "تأیید شد")</div> }
+                        { <div style="font-size:12px;margin-top:3px"><Icon Name="check" /> @item.Title — @(item.Result == WorkChecklistResult.NotApplicable ? "قابل‌اعمال نبود" : "تأیید شد")</div> }
                     </div>
                 }
                 @if (order.CompletedAt is not null) { <div style="font-size:11px;color:#667085;margin-top:6px">اتمام کار: @Labels.ToFa(order.CompletedAt.Value)</div> }
@@ -53,7 +53,7 @@ else
         else { <div>نتیجهٔ QC ثبت نشده است.</div> }
         <div class="sign-row"><div>نمایندهٔ تعمیرگاه<br /><br />________________</div><div>مشتری<br /><br />________________</div></div>
         <div class="no-print" style="margin-top:22px;display:flex;gap:8px">
-            <button class="btn-main" @onclick="PrintAsync">🖨 چاپ / ذخیره PDF</button>
+            <button class="btn-main" @onclick="PrintAsync"><Icon Name="printer" /> چاپ / ذخیره PDF</button>
             <a class="btn-ghost" href="/delivery">بازگشت به کارتابل تحویل</a>
         </div>
     </div>

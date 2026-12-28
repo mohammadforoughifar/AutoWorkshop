@@ -1,37 +1,55 @@
 namespace AutoWorkshop.Web.Services;
 
 /// <summary>
-/// آیکن‌های متنی پروژه در یک جا.
-/// قبلاً در صفحه‌هایی مثل «ایستگاه‌های کاری» از گلیف‌های نویسه‌ای مثل ▦ / ⌕ / ▣ استفاده می‌شد که
-/// نه ایموجی هستند و نه در فونت پروژه گلیف دارند؛ نتیجه‌اش یک مربّع تورفته یا علامت نامفهوم بود
-/// و برای همهٔ ایستگاه‌ها هم یکسان نمایش داده می‌شد. اینجا برای هر ایستگاه بر اساس نامش
-/// یک ایموجی استاندارد (با Presentation Emoji) انتخاب می‌شود.
+/// نام آیکن‌های مشترک پروژه در یک جا (به‌جای گلیف/ایموجی).
+/// مقادیر، «نام آیکن» برای کامپوننت &lt;Icon&gt; / &lt;IconChip&gt; هستند و مسیر SVG آن‌ها در
+/// <see cref="IconPaths"/> نگهداری می‌شود. دلیل: گلیف‌های نویسه‌ای مثل ▦ / ⌕ / ▣ در فونت پروژه
+/// گلیف ندارند و به‌صورت مربّع نامفهوم دیده می‌شدند و ایموجی هم در هر سیستم شکل دیگری داشت.
 /// </summary>
 public static class UiIcons
 {
-    public const string Search = "🔍";
-    public const string Part = "📦";
-    public const string Clipboard = "📋";
-    public const string Calendar = "📅";
-    public const string StationFallback = "🧰";
+    public const string Search = "search";
+    public const string Part = "box";
+    public const string Clipboard = "clipboard";
+    public const string Calendar = "calendar";
+    public const string StationFallback = "wrench";
 
-    /// <summary>آیکن ایستگاه بر اساس کلیدواژه‌های نام آن (مکانیکی، برق، صافکاری، …).</summary>
+    /// <summary>نام آیکن ایستگاه بر اساس کلیدواژه‌های نام آن (مکانیکی، برق، صافکاری، …).</summary>
     public static string Station(string? name)
     {
         var text = Normalize(name);
         if (text.Length == 0) return StationFallback;
 
-        if (Contains(text, "مکانیک")) return "🔧";
-        if (Contains(text, "برق", "الکترون", "الکتریک", "باتری")) return "⚡";
-        if (Contains(text, "جلوبند", "تعلیق", "فرمان", "تنظیم موتور")) return "⚙️";
-        if (Contains(text, "صافکار", "نقاش", "رنگ", "بدنه")) return "🎨";
-        if (Contains(text, "سرویس", "روغن", "دوره")) return "🛠️";
-        if (Contains(text, "گیربکس", "دنده", "کلاچ")) return "🔩";
-        if (Contains(text, "کارواش", "شست", "واتر")) return "💧";
-        if (Contains(text, "کنترل کیفیت", "کنترل", "بازرسی", "تست")) return Search;
-        if (Contains(text, "پذیرش", "دفتر", "اداری")) return Clipboard;
-        if (Contains(text, "موتور")) return "🚗";
+        if (Contains(text, "مکانیک")) return "wrench";
+        if (Contains(text, "برق", "الکترون", "الکتریک", "باتری")) return "bolt";
+        if (Contains(text, "جلوبند", "تعلیق", "فرمان", "تنظیم موتور")) return "gear";
+        if (Contains(text, "صافکار", "نقاش", "رنگ", "بدنه")) return "palette";
+        if (Contains(text, "سرویس", "روغن", "دوره")) return "wrench";
+        if (Contains(text, "گیربکس", "دنده", "کلاچ")) return "gear";
+        if (Contains(text, "کارواش", "شست", "واتر")) return "drop";
+        if (Contains(text, "کنترل کیفیت", "کنترل", "بازرسی", "تست")) return "check-circle";
+        if (Contains(text, "پذیرش", "دفتر", "اداری")) return "clipboard";
+        if (Contains(text, "موتور")) return "car";
         return StationFallback;
+    }
+
+    /// <summary>رنگ چیپ آیکن ایستگاه، از پالت تم (teal/blue/amber/violet/red/green/slate).</summary>
+    public static string StationTone(string? name)
+    {
+        var text = Normalize(name);
+        if (text.Length == 0) return "slate";
+
+        if (Contains(text, "مکانیک")) return "violet";
+        if (Contains(text, "برق", "الکترون", "الکتریک", "باتری")) return "amber";
+        if (Contains(text, "جلوبند", "تعلیق", "فرمان", "تنظیم موتور")) return "teal";
+        if (Contains(text, "صافکار", "نقاش", "رنگ", "بدنه")) return "red";
+        if (Contains(text, "سرویس", "روغن", "دوره")) return "teal";
+        if (Contains(text, "گیربکس", "دنده", "کلاچ")) return "slate";
+        if (Contains(text, "کارواش", "شست", "واتر")) return "blue";
+        if (Contains(text, "کنترل کیفیت", "کنترل", "بازرسی", "تست")) return "green";
+        if (Contains(text, "پذیرش", "دفتر", "اداری")) return "blue";
+        if (Contains(text, "موتور")) return "violet";
+        return "slate";
     }
 
     /// <summary>برچسب متنی آیکن برای screen reader (آیکن‌ها تزئینی هستند).</summary>

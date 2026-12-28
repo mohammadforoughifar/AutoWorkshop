@@ -11,7 +11,7 @@
     <div><h1>ویژگی‌های کالا</h1><p>تعریف ویژگی‌های نوع‌دار، گزینه‌های مجاز و گروه مرتبط؛ مقادیر کالا در فرم کالا ثبت می‌شوند.</p></div>
     <button class="btn-ghost" @onclick="New">＋ ویژگی تازه</button>
 </div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
     <section class="card">
@@ -24,13 +24,13 @@
             <div style="overflow:auto"><table class="table-w"><thead><tr><th>نام</th><th>نوع</th><th>گروه</th><th>استفاده</th><th>وضعیت</th><th></th></tr></thead><tbody>
             @foreach (var a in Visible)
             {
-                <tr @key="a.Id"><td><b>@a.Name</b><small style="display:block;color:var(--muted)">@a.Code</small></td><td>@TypeName(a.ValueType) @a.Unit</td><td>@(a.CategoryName ?? "عمومی")</td><td>@a.UsageCount</td><td>@(a.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(a)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(a)">حذف</button></td></tr>
+                <tr @key="a.Id"><td><b>@a.Name</b><small style="display:block;color:var(--muted)">@a.Code</small></td><td>@TypeName(a.ValueType) @a.Unit</td><td>@(a.CategoryName ?? "عمومی")</td><td>@a.UsageCount</td><td>@(a.IsActive ? "فعال" : "غیرفعال")</td><td><RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => Edit(a))" /> <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => DeleteAsync(a))" /></td></tr>
             }
             </tbody></table></div>
         }
     </section>
 <TotallModal Open="@_modalOpen" Title="تعریف ویژگی کالا" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
     <div class="grid grid-2">
             <label>نام *<input class="form-control" maxlength="120" data-required data-label="نام ویژگی" @bind="_form.Name" /></label>
             <label>کد<input class="form-control" maxlength="50" @bind="_form.Code" /></label>
@@ -44,7 +44,7 @@
         @if (_form.ValueType == AttributeValueType.List)
         {
             <div style="margin-top:14px"><div style="display:flex;justify-content:space-between"><b>گزینه‌های مجاز *</b><button class="btn-ghost" data-shortcut="add" @onclick="AddOption">＋ گزینه <kbd>F2</kbd></button></div>
-            @foreach (var o in _form.Options) { <div @key="o" style="display:flex;gap:8px;margin-top:7px"><input class="form-control" maxlength="150" @bind="o.Title" placeholder="عنوان گزینه" /><button class="btn-ghost" @onclick="() => _form.Options.Remove(o)">حذف</button></div> }
+            @foreach (var o in _form.Options) { <div @key="o" style="display:flex;gap:8px;margin-top:7px"><input class="form-control" maxlength="150" @bind="o.Title" placeholder="عنوان گزینه" /><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _form.Options.Remove(o))" /></div> }
             </div>
         }
         <div style="display:flex;gap:8px;margin-top:16px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره ویژگی") <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button></div>

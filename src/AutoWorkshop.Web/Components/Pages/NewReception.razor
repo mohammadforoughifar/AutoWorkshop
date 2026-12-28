@@ -8,22 +8,22 @@
 <PageTitle>پذیرش جدید | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>📝 پذیرش خودرو</h1><p>ثبت کامل هنگام ورود: خودرو، مالک، وضعیت بدنه سه‌بعدی، ایرادها و اقلام همراه</p></div>
+    <div><h1><Icon Name="file" /> پذیرش خودرو</h1><p>ثبت کامل هنگام ورود: خودرو، مالک، وضعیت بدنه سه‌بعدی، ایرادها و اقلام همراه</p></div>
 </div>
 
 <div class="steps-strip">
-    <span class="step on">۱ 🚗 خودرو و مالک</span><span class="step-arrow">←</span>
-    <span class="step">۲ 🧊 آسیب بدنه سه‌بعدی و عکس</span><span class="step-arrow">←</span>
-    <span class="step">۳ 🐞 ایرادهای مشتری و کارشناس</span><span class="step-arrow">←</span>
-    <span class="step">۴ ✅ ثبت و ساخت پرونده</span>
+    <span class="step on">۱ <Icon Name="car" /> خودرو و مالک</span><span class="step-arrow"><Icon Name="arrow-left" /> </span>
+    <span class="step">۲ <Icon Name="snowflake" /> آسیب بدنه سه‌بعدی و عکس</span><span class="step-arrow"><Icon Name="arrow-left" /> </span>
+    <span class="step">۳ <Icon Name="bug" /> ایرادهای مشتری و کارشناس</span><span class="step-arrow"><Icon Name="arrow-left" /> </span>
+    <span class="step">۴ <Icon Name="check-circle" /> ثبت و ساخت پرونده</span>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_foundVehicle is not null)
 {
-    <div class="alert-ok">🔎 این پلاک قبلا سابقه دارد: <b>@_foundVehicle.Brand @_foundVehicle.Model</b> —
+    <div class="alert-ok"><Icon Name="search" /> این پلاک قبلا سابقه دارد: <b>@_foundVehicle.Brand @_foundVehicle.Model</b> —
         مالک جاری: @_foundVehicle.CurrentOwnerName (@_foundVehicle.CurrentOwnerMobile) — @_foundVehicle.ReceptionCount پذیرش قبلی.
-        <a href="/vehicles/@_foundVehicle.Id">مشاهده پرونده خودرو ←</a>
+        <a href="/vehicles/@_foundVehicle.Id">مشاهده پرونده خودرو <Icon Name="arrow-left" /> </a>
         <div style="font-size:12.5px">اگر مراجعه‌کننده با مالک جاری متفاوت باشد، هنگام ثبت، انتقال مالکیت به‌صورت خودکار ثبت می‌شود.</div>
     </div>
 }
@@ -153,14 +153,14 @@
                     <div class="field"><label class="lbl">میزان سوخت: <b>@Labels.FaDigits(_model.FuelLevelPercent.ToString())٪</b></label>
                         <input type="range" min="0" max="100" step="5" @bind="_model.FuelLevelPercent" @bind:event="oninput" />
                         <div class="fuel-bar"><div style="width:@_model.FuelLevelPercent%"></div></div>
-                        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)"><span>خالی ⛽</span><span>پر</span></div></div>
+                        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)"><span>خالی <Icon Name="fuel" /> </span><span>پر</span></div></div>
                 </div>
-                <div class="field" style="margin:0"><label class="lbl">🎒 اقلام همراه خودرو <span style="color:var(--muted);font-weight:400">(از تنظیمات مدیر قابل ویرایش است)</span></label>
+                <div class="field" style="margin:0"><label class="lbl"><Icon Name="bag" /> اقلام همراه خودرو <span style="color:var(--muted);font-weight:400">(از تنظیمات مدیر قابل ویرایش است)</span></label>
                     <div class="checks">
                         @foreach (var item in _itemOptions)
                         {
                             <span class="check-chip @(_model.AccompanyingItems.Contains(item) ? "on" : "")"
-                                  @onclick="() => ToggleItem(item)">@(_model.AccompanyingItems.Contains(item) ? "✓ " : "")@item</span>
+                                  @onclick="() => ToggleItem(item)">@if (_model.AccompanyingItems.Contains(item)) { <Icon Name="check" Size="sm" /> <text> </text> }@item</span>
                         }
                     </div></div>
             </section>
@@ -182,21 +182,21 @@
                 <div class="intake-card-head"><span class="intake-num">۴</span><div><h3>ایرادها — جدا از هم ثبت می‌شوند</h3><p>گفته مشتری با تشخیص شما قاطی نمی‌شود و در پرونده می‌ماند.</p></div></div>
                 <div class="grid grid-2">
                     <div>
-                        <label class="lbl">🗣️ ایرادهای اعلامی مشتری</label>
+                        <label class="lbl"><Icon Name="chat" /> ایرادهای اعلامی مشتری</label>
                         <div style="display:flex;gap:8px;margin-bottom:10px">
                             <input class="form-control" @bind="_customerIssue" placeholder="مثلا: لرزش فرمان در سرعت بالا" />
                             <button type="button" class="btn-ghost" @onclick="AddCustomerIssue">＋</button>
                         </div>
-                        @foreach (var i in _customerIssues) { <div class="marker-row"><div style="flex:1">@i</div><button type="button" class="btn-danger-soft" @onclick="() => _customerIssues.Remove(i)">حذف</button></div> }
+                        @foreach (var i in _customerIssues) { <div class="marker-row"><div style="flex:1">@i</div><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _customerIssues.Remove(i))" /></div> }
                         @if (_customerIssues.Count == 0) { <div class="empty" style="padding:10px">موردی نیست.</div> }
                     </div>
                     <div>
-                        <label class="lbl">🔍 ایرادهای تشخیص کارشناس پذیرش</label>
+                        <label class="lbl"><Icon Name="search" /> ایرادهای تشخیص کارشناس پذیرش</label>
                         <div style="display:flex;gap:8px;margin-bottom:10px">
                             <input class="form-control" @bind="_diagnosedIssue" placeholder="مثلا: لنت جلو تمام شده" />
                             <button type="button" class="btn-ghost" @onclick="AddDiagnosedIssue">＋</button>
                         </div>
-                        @foreach (var i in _diagnosedIssues) { <div class="marker-row"><div style="flex:1">@i</div><button type="button" class="btn-danger-soft" @onclick="() => _diagnosedIssues.Remove(i)">حذف</button></div> }
+                        @foreach (var i in _diagnosedIssues) { <div class="marker-row"><div style="flex:1">@i</div><RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _diagnosedIssues.Remove(i))" /></div> }
                         @if (_diagnosedIssues.Count == 0) { <div class="empty" style="padding:10px">موردی نیست.</div> }
                     </div>
                 </div>
@@ -211,7 +211,7 @@
                                 PaintColor="@Labels.ColorHex(_model.Color)" />
             </section>
             <section class="card intake-summary">
-                <h3>🧾 خلاصه پذیرش</h3>
+                <h3><Icon Name="receipt" /> خلاصه پذیرش</h3>
                 <div><span>خودرو</span><b>@(string.IsNullOrWhiteSpace(_model.Brand + _model.Model) ? "—" : $"{_model.Brand} {_model.Model}")</b></div>
                 <div><span>رنگ / سال</span><b>@_model.Color · @_model.ProductionYear</b></div>
                 <div><span>مالک</span><b>@(string.IsNullOrWhiteSpace(_model.OwnerFullName) ? "—" : _model.OwnerFullName)</b></div>
@@ -226,7 +226,7 @@
         <div>با ثبت، پرونده خودرو ساخته و شماره پذیرش صادر می‌شود.</div>
         <div style="display:flex;gap:9px">
             <a class="btn-ghost" href="/receptions">انصراف</a>
-            <button type="submit" class="btn-main" disabled="@_busy">@(_busy ? "در حال ثبت…" : "✅ ثبت پذیرش و ساخت پرونده")</button>
+            <button type="submit" class="btn-main" disabled="@_busy">@if (_busy) { <text>در حال ثبت…</text> } else { <Icon Name="check-circle" /> <text>ثبت پذیرش و ساخت پرونده</text> }</button>
         </div>
     </div>
 </EditForm>

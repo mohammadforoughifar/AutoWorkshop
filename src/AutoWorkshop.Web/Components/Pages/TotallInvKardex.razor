@@ -11,7 +11,7 @@
 <TotallInventoryShell>
 <div class="page-head"><div><h1>کاردکس مقداری و ریالی</h1><p>گردش کالا و ماندهٔ تجمعی از دفتر مستقل انبار توتال.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">انتخاب کالا و بازه</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="ExportCsvAsync">دانلود CSV</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="PrintAsync">چاپ</button></div></div>
 @if(_error is not null){
- <div class="alert-err">⚠️ @_error</div>
+ <div class="alert-err"><Icon Name="warning" /> @_error</div>
  <section class="card totall-diag-card">
   <div class="totall-diag-head"><div><b>بررسی سریع علت خطا</b><small>اگر دیتابیس روی SQL Server است، معمولاً یکی از جدول‌های ماژول انبار در نسخهٔ فعلی دیتابیس ساخته نشده است. با «بررسی ساختار دیتابیس» فهرست غایب‌ها را ببینید.</small></div>
    <div class="totall-diag-actions"><button class="btn-ghost" @onclick="() => LoadAsync()">تلاش دوباره</button><button class="btn-main" disabled="@_diagnosing" @onclick="() => DiagnoseAsync()">@(_diagnosing ? "در حال بررسی…" : "بررسی ساختار دیتابیس")</button></div>
@@ -26,7 +26,7 @@
     {
      <div class="totall-diag-missing"><b>ستون‌های غایب:</b>
       @foreach (var table in _diagnostics.Tables.Where(x => x.MissingColumns.Count > 0))
-      { <span class="mono" style="display:block" data-fa-digits="off">@table.Table → @string.Join("، ", table.MissingColumns)</span> }
+      { <span class="mono" style="display:block" data-fa-digits="off">@table.Table <Icon Name="arrow-right" /> @string.Join("، ", table.MissingColumns)</span> }
      </div>
     }
     @if (!_diagnostics.IsHealthy) { <div class="totall-diag-fix">راه‌حل: در `appsettings.json` مقدار <code>Database:AutoMigrate=true</code> را روشن کنید و API را یک‌بار ری‌استارت کنید (یا در پوشهٔ پروژه <code>dotnet ef database update</code> را اجرا کنید) تا جدول‌های انبار ساخته شوند.</div> }
@@ -44,15 +44,15 @@
 else if(_result is not null){
  <section class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px"><div><h3>@_result.ProductName</h3><small>@_result.ProductCode · @_result.Unit · @(_result.WarehouseName??"همهٔ انبارها") · روش: @_result.MethodTitle</small></div><a class="btn-ghost" href="/inv/documents">اسناد انبار</a></div></section>
  <div class="grid grid-4" style="margin-bottom:14px">
-  <section class="card"><small>ماندهٔ ابتدای بازه</small><div><b>@_result.OpeningQty.ToString("N3") @_result.Unit</b></div><small>ارزش @_result.OpeningValue.ToString("N2")</small></section>
-  <section class="card"><small>وارده</small><div><b>@_result.TotalInQty.ToString("N3") @_result.Unit</b></div><small>ارزش @_result.TotalInValue.ToString("N2")</small></section>
-  <section class="card"><small>صادره</small><div><b>@_result.TotalOutQty.ToString("N3") @_result.Unit</b></div><small>ارزش @_result.TotalOutValue.ToString("N2")</small></section>
-  <section class="card"><small>ماندهٔ پایان بازه</small><div><b>@_result.ClosingQty.ToString("N3") @_result.Unit</b></div><small>ارزش @_result.ClosingValue.ToString("N2") · میانگین @(_result.ClosingQty==0?0:_result.ClosingValue/_result.ClosingQty).ToString("N2")</small></section>
+  <section class="card"><small>ماندهٔ ابتدای بازه</small><div><b>@_result.OpeningQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.OpeningValue.ToString("N0")</small></section>
+  <section class="card"><small>وارده</small><div><b>@_result.TotalInQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.TotalInValue.ToString("N0")</small></section>
+  <section class="card"><small>صادره</small><div><b>@_result.TotalOutQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.TotalOutValue.ToString("N0")</small></section>
+  <section class="card"><small>ماندهٔ پایان بازه</small><div><b>@_result.ClosingQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.ClosingValue.ToString("N0") · میانگین @((_result.ClosingQty==0?0:_result.ClosingValue/_result.ClosingQty).ToString("N0"))</small></section>
  </div>
  <section class="card"><h3>گردش‌ها (@_result.Rows.Count)</h3>
  @if(_result.Rows.Count==0){<div class="empty">در این بازه گردش ثبت نشده است.</div>}
  else{<div style="overflow:auto"><table class="table-w"><thead><tr><th>تاریخ</th><th>شماره / نوع سند</th><th>انبار</th><th>وارده مقدار</th><th>فی وارده</th><th>صادره مقدار</th><th>فی صادره</th><th>مانده مقدار</th><th>ارزش مانده</th><th></th></tr></thead><tbody>
- @foreach(var r in _result.Rows){<tr @key="(r.DocId,r.WarehouseId,r.Date)"><td>@r.Date.ToString("yyyy/MM/dd")</td><td><a href="/inv/documents"><b>@r.Number</b></a><small style="display:block;color:var(--muted)">@r.DocTypeName @(r.PartyName is null?"":$" · {r.PartyName}") · @r.Description</small></td><td>@r.WarehouseName</td><td>@(r.InQty==0?"—":r.InQty.ToString("N3"))</td><td>@(r.InQty==0?"—":r.InPrice.ToString("N2"))</td><td>@(r.OutQty==0?"—":r.OutQty.ToString("N3"))</td><td>@(r.OutQty==0?"—":r.OutPrice.ToString("N2"))</td><td>@r.BalanceQty.ToString("N3")</td><td>@r.BalanceValue.ToString("N2")</td><td><button class="btn-ghost" @onclick="()=>ShowEntryDetails(r)">جزئیات</button></td></tr>}
+ @foreach(var r in _result.Rows){<tr @key="(r.DocId,r.WarehouseId,r.Date)"><td>@r.Date.ToString("yyyy/MM/dd")</td><td><a href="/inv/documents"><b>@r.Number</b></a><small style="display:block;color:var(--muted)">@r.DocTypeName @(r.PartyName is null?"":$" · {r.PartyName}") · @r.Description</small></td><td>@r.WarehouseName</td><td>@(r.InQty==0?"—":r.InQty.ToString("N0"))</td><td>@(r.InQty==0?"—":r.InPrice.ToString("N0"))</td><td>@(r.OutQty==0?"—":r.OutQty.ToString("N0"))</td><td>@(r.OutQty==0?"—":r.OutPrice.ToString("N0"))</td><td>@r.BalanceQty.ToString("N0")</td><td>@r.BalanceValue.ToString("N0")</td><td><button class="btn-ghost" @onclick="()=>ShowEntryDetails(r)">جزئیات</button></td></tr>}
  </tbody></table></div>}
  </section>
 }
@@ -65,7 +65,7 @@ else if(_result is not null){
    <div><small>انبار</small><div><b>@_selectedEntry.WarehouseName</b></div></div>
    <div><small>طرف‌حساب</small><div><b>@(_selectedEntry.PartyName ?? "—")</b></div></div>
    <div><small>شرح</small><div><b>@(_selectedEntry.Description ?? "—")</b></div></div>
-   <div><small>مانده پس از گردش</small><div><b>@_selectedEntry.BalanceQty.ToString("N3") · @_selectedEntry.BalanceValue.ToString("N2")</b></div></div>
+   <div><small>مانده پس از گردش</small><div><b>@_selectedEntry.BalanceQty.ToString("N0") · @_selectedEntry.BalanceValue.ToString("N0")</b></div></div>
   </div>
   <a class="btn-main" style="display:inline-block;margin-top:16px" href="/inv/documents">رفتن به اسناد انبار</a>
  }

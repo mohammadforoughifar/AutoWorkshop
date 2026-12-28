@@ -1,0 +1,31 @@
+@* آیکن خطی داخل «چیپ نرم» — رنگ‌ها از توکن‌های تم (--aw-tone/--aw-soft) می‌آیند. *@
+<span class="@CssClass" @attributes="Extra">
+    <svg class="aw-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">@((MarkupString)AutoWorkshop.Web.Services.IconPaths.Get(Name))</svg>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "dot";
+
+    /// <summary>teal | blue | amber | violet | red | green | slate</summary>
+    [Parameter] public string Tone { get; set; } = "slate";
+
+    /// <summary>sm | md (پیش‌فرض) | lg</summary>
+    [Parameter] public string? Size { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Extra { get; set; }
+
+    private string CssClass => string.Join(" ", new[]
+    {
+        "aw-chip",
+        "aw-chip-" + (Tone ?? "slate").ToLowerInvariant(),
+        (Size ?? "").ToLowerInvariant() switch
+        {
+            "sm" => "aw-chip-sm",
+            "lg" => "aw-chip-lg",
+            _ => ""
+        },
+        Class ?? ""
+    }.Where(part => !string.IsNullOrWhiteSpace(part)));
+}

@@ -5,15 +5,15 @@
 
 <PageTitle>تعاریف و تنظیمات | اتوپرو</PageTitle>
 <div class="page-head">
-    <div><h1>⚙️ تعاریف و تنظیمات پایه</h1><p>اقلام همراه خودرو، ایستگاه‌های کاری و تکنسین‌ها از اینجا تعریف و مدیریت می‌شوند و بلافاصله در فرم‌ها دیده می‌شوند.</p></div>
+    <div><h1><Icon Name="gear" /> تعاریف و تنظیمات پایه</h1><p>اقلام همراه خودرو، ایستگاه‌های کاری و تکنسین‌ها از اینجا تعریف و مدیریت می‌شوند و بلافاصله در فرم‌ها دیده می‌شوند.</p></div>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_msg is not null) { <div class="alert-ok">@_msg</div> }
 
 <div class="grid grid-3" style="align-items:start">
     <div class="card">
-        <h3>🎒 اقلام همراه خودرو (فرم پذیرش)</h3>
+        <h3><Icon Name="bag" /> اقلام همراه خودرو (فرم پذیرش)</h3>
         <div style="display:flex;gap:8px;margin-bottom:12px">
             <input class="form-control" @bind="_newItem" placeholder="نام قلم جدید، مثلا: شارژر" />
             <button class="btn-main" @onclick="AddItemAsync">＋</button>
@@ -26,7 +26,7 @@
     </div>
 
     <div class="card">
-        <h3>🔧 ایستگاه‌های کاری</h3>
+        <h3><Icon Name="wrench" /> ایستگاه‌های کاری</h3>
         <div class="field"><label class="lbl">نام ایستگاه جدید</label><input class="form-control" @bind="_stationForm.Name" placeholder="مثلا: دیاگ و عیب‌یابی" /></div>
         <div class="field"><label class="lbl">توضیح</label><input class="form-control" @bind="_stationForm.Description" /></div>
         <button class="btn-main" @onclick="SaveStationAsync">@(_editingStation is null ? "ساخت ایستگاه" : "ذخیره ویرایش")</button>
@@ -34,20 +34,20 @@
         <div style="margin-top:14px">
         @foreach (var s in _stations)
         {
-            <div class="marker-row"><div style="flex:1"><b>@s.Name</b> @if (!s.IsActive) { <span class="badge badge-slate">غیرفعال</span> }<div style="font-size:12px;color:var(--muted)">⏳ @s.WaitingCount · ⚙️ @s.InProgressCount · ✅ @s.DoneCount</div></div>
-                <button class="btn-ghost" style="padding:5px 11px" @onclick="() => EditStation(s)">ویرایش</button>
+            <div class="marker-row"><div style="flex:1"><b>@s.Name</b> @if (!s.IsActive) { <span class="badge badge-slate">غیرفعال</span> }<div style="font-size:12px;color:var(--muted)"><Icon Name="clock" /> @s.WaitingCount · <Icon Name="gear" /> @s.InProgressCount · <Icon Name="check-circle" /> @s.DoneCount</div></div>
+                <RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => EditStation(s))" />
                 <button class="btn-ghost" style="padding:5px 11px" @onclick="() => ToggleStationAsync(s)">@(s.IsActive ? "غیرفعال" : "فعال")</button></div>
         }
         </div>
     </div>
 
     <div class="card">
-        <h3>🧑‍🔧 تکنسین‌ها</h3>
+        <h3><Icon Name="user" /> ‍<Icon Name="wrench" /> تکنسین‌ها</h3>
         <div style="text-align:center;margin-bottom:10px">
             @if (!string.IsNullOrWhiteSpace(_techForm.PhotoFileName))
             { <img class="tech-avatar-lg" src="@WorkshopApiClient.TechPhotoSrc(_techForm.PhotoFileName)" alt="عکس تکنسین" /> }
-            else { <div class="tech-avatar-lg tech-avatar-empty">👤</div> }
-            <div><label class="btn-ghost file-btn" for="tech-photo">📷 انتخاب عکس تکنسین</label>
+            else { <div class="tech-avatar-lg tech-avatar-empty"><Icon Name="user" /> </div> }
+            <div><label class="btn-ghost file-btn" for="tech-photo"><Icon Name="camera" /> انتخاب عکس تکنسین</label>
                 <InputFile id="tech-photo" class="file-hidden" accept="image/*" OnChange="UploadTechPhotoAsync" /></div>
         </div>
         <div class="field"><label class="lbl">نام و نام خانوادگی *</label><input class="form-control" @bind="_techForm.FullName" /></div>
@@ -67,7 +67,7 @@
 </div>
 
 <div class="card" style="margin-top:16px">
-    <h3>✅ الگوی چک‌لیست پایان کار هر ایستگاه</h3>
+    <h3><Icon Name="check-circle" /> الگوی چک‌لیست پایان کار هر ایستگاه</h3>
     <p style="font-size:12.5px;color:var(--muted)">تکنسین بعد از انجام تعمیر و پیش از اتمام کار ایستگاه، این موارد را بررسی می‌کند. الگو هنگام ارجاع کار روی همان سفارش کپی می‌شود؛ ویرایش بعدی فقط روی سفارش‌های جدید اثر دارد.</p>
     <div class="grid grid-2" style="align-items:end">
         <div class="field"><label class="lbl">ایستگاه</label>
@@ -76,7 +76,7 @@
                 @foreach (var station in _stations) { <option value="@station.Id">@station.Name</option> }
             </select>
         </div>
-        <button class="btn-main" disabled="@(_savingChecklist || _checklistStationId == 0)" @onclick="SaveChecklistTemplateAsync">💾 ذخیره الگوی ایستگاه</button>
+        <button class="btn-main" disabled="@(_savingChecklist || _checklistStationId == 0)" @onclick="SaveChecklistTemplateAsync"><Icon Name="save" /> ذخیره الگوی ایستگاه</button>
     </div>
     @if (_checklistStationId > 0)
     {
@@ -88,7 +88,7 @@
                 <input class="form-control" @bind="row.Section" placeholder="بخش؛ مثلاً ترمز" />
                 <input class="form-control" @bind="row.Title" placeholder="موردی که تکنسین بعد از تعمیر بررسی می‌کند" />
                 <label style="display:flex;align-items:center;gap:5px;white-space:nowrap"><input type="checkbox" @bind="row.IsRequired" /> اجباری</label>
-                <button class="btn-danger-soft" @onclick="() => _stationChecklistTemplate.Remove(row)">حذف</button>
+                <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => _stationChecklistTemplate.Remove(row))" />
             </div>
         }
         <div class="grid grid-2" style="margin-top:10px">
@@ -100,22 +100,22 @@
 </div>
 
 <div class="card" style="margin-top:16px">
-    <h3>👥 فهرست تکنسین‌ها بر اساس ایستگاه</h3>
+    <h3><Icon Name="users" /> فهرست تکنسین‌ها بر اساس ایستگاه</h3>
     @foreach (var group in _technicians.GroupBy(x => x.WorkStationName))
     {
-        <h4 style="font-size:14px;margin:14px 0 8px">🔧 @group.Key</h4>
+        <h4 style="font-size:14px;margin:14px 0 8px"><Icon Name="wrench" /> @group.Key</h4>
         <div class="tech-grid">
             @foreach (var tech in group)
             {
                 <div class="tech-card">
                     @if (!string.IsNullOrWhiteSpace(tech.PhotoFileName))
                     { <img class="tech-avatar-lg" src="@WorkshopApiClient.TechPhotoSrc(tech.PhotoFileName)" alt="@tech.FullName" /> }
-                    else { <div class="tech-avatar-lg tech-avatar-empty">👤</div> }
+                    else { <div class="tech-avatar-lg tech-avatar-empty"><Icon Name="user" /> </div> }
                     <b>@tech.FullName</b>
                     <div style="font-size:12px;color:var(--muted)">@tech.Mobile · <span class="mono">@tech.Username</span></div>
                     @if (!tech.IsActive) { <span class="badge badge-slate">غیرفعال</span> }
                     <div style="display:flex;gap:6px">
-                        <button class="btn-ghost" style="padding:5px 11px" @onclick="() => EditTech(tech)">ویرایش</button>
+                        <RowActionButton IconName="edit" Label="ویرایش" OnClick="@(() => EditTech(tech))" />
                         <button class="btn-ghost" style="padding:5px 11px" @onclick="() => ToggleTechAsync(tech)">@(tech.IsActive ? "غیرفعال" : "فعال")</button>
                     </div>
                 </div>

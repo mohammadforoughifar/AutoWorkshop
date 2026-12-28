@@ -9,11 +9,11 @@
 <PageTitle>موجودی انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>موجودی انبار توتال</h1><p>ماندهٔ مقداری و ریالی بر اساس اسناد قطعی؛ کاملاً جدا از قطعات تعمیرگاه AutoPro.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">فیلترها</button><button class="btn-ghost" disabled="@(_page.Items.Count==0)" @onclick="ExportCsvAsync">CSV صفحه</button><a class="btn-main" href="/inv/documents">＋ سند انبار</a></div></div>
-@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
+@if(_error is not null){<div class="alert-err"><Icon Name="warning" /> @_error</div>}
 <div class="grid grid-4" style="margin-bottom:14px">
  <section class="card"><small>کل ردیف‌های فیلتر</small><div style="font-size:1.35rem;font-weight:800">@_page.TotalCount</div></section>
- <section class="card"><small>جمع تعداد صفحه</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Sum(x=>x.Quantity).ToString("N3")</div></section>
- <section class="card"><small>ارزش صفحه</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Sum(x=>x.Value).ToString("N2")</div></section>
+ <section class="card"><small>جمع تعداد صفحه</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Sum(x=>x.Quantity).ToString("N0")</div></section>
+ <section class="card"><small>ارزش صفحه</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Sum(x=>x.Value).ToString("N0")</div></section>
  <section class="card"><small>زیر نقطه سفارش</small><div style="font-size:1.35rem;font-weight:800">@_page.Items.Count(x=>x.BelowReorder)</div></section>
 </div>
 <TotallModal Open="@_filterModalOpen" Title="فیلتر موجودی" Subtitle="شرایط گزارش موجودی را انتخاب و اعمال کنید." ConfirmOnClose="false" OnClose="CloseFilterModal">
@@ -29,7 +29,7 @@
  @if(_loading){<div class="empty">در حال بارگذاری…</div>}
  else if(_page.Items.Count==0){<div class="empty">برای این فیلتر موجودی ثبت‌شده‌ای نیست.</div>}
  else{<div style="overflow:auto"><table class="table-w"><thead><tr><th>کد / کالا</th><th>گروه</th><th>انبار</th><th>مقدار</th><th>نقطه سفارش</th><th>بهای میانگین</th><th>ارزش</th><th></th></tr></thead><tbody>
- @foreach(var r in _page.Items){<tr @key="(r.ProductId,r.WarehouseId)"><td><b>@r.ProductName</b><small style="display:block;color:var(--muted)">@r.ProductCode · @r.Unit</small></td><td>@(r.CategoryName??"—")</td><td>@r.WarehouseName</td><td style="color:@(r.Quantity<=0?"#b91c1c":r.BelowReorder?"#b45309":"inherit")">@r.Quantity.ToString("N3")</td><td>@r.ReorderPoint.ToString("N3")</td><td>@r.AvgCost.ToString("N2")</td><td>@r.Value.ToString("N2")</td><td style="white-space:nowrap"><button class="btn-ghost" @onclick="()=>ShowStockDetails(r)">جزئیات</button> <a class="btn-ghost" href="/inv/kardex?productId=@r.ProductId&warehouseId=@r.WarehouseId">کاردکس</a></td></tr>}
+ @foreach(var r in _page.Items){<tr @key="(r.ProductId,r.WarehouseId)"><td><b>@r.ProductName</b><small style="display:block;color:var(--muted)">@r.ProductCode · @r.Unit</small></td><td>@(r.CategoryName??"—")</td><td>@r.WarehouseName</td><td style="color:@(r.Quantity<=0?"#b91c1c":r.BelowReorder?"#b45309":"inherit")">@r.Quantity.ToString("N0")</td><td>@r.ReorderPoint.ToString("N0")</td><td>@r.AvgCost.ToString("N0")</td><td>@r.Value.ToString("N0")</td><td style="white-space:nowrap"><button class="btn-ghost" @onclick="()=>ShowStockDetails(r)">جزئیات</button> <a class="btn-ghost" href="/inv/kardex?productId=@r.ProductId&warehouseId=@r.WarehouseId">کاردکس</a></td></tr>}
  </tbody></table></div>}
  <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><span>صفحه @_page.Page از @Math.Max(1,(int)Math.Ceiling((double)_page.TotalCount/_page.PageSize))</span><div style="display:flex;gap:8px"><button class="btn-ghost" disabled="@(_page.Page<=1)" @onclick="()=>GoPage(_page.Page-1)">قبلی</button><button class="btn-ghost" disabled="@(_page.Page*_page.PageSize>=_page.TotalCount)" @onclick="()=>GoPage(_page.Page+1)">بعدی</button></div></div>
 </section>
@@ -40,10 +40,10 @@
    <div><small>کد کالا</small><div><b>@_selectedStock.ProductCode</b></div></div>
    <div><small>گروه</small><div><b>@(_selectedStock.CategoryName ?? "—")</b></div></div>
    <div><small>انبار</small><div><b>@_selectedStock.WarehouseName</b></div></div>
-   <div><small>موجودی</small><div><b>@_selectedStock.Quantity.ToString("N3") @_selectedStock.Unit</b></div></div>
-   <div><small>بهای میانگین</small><div><b>@_selectedStock.AvgCost.ToString("N2")</b></div></div>
-   <div><small>ارزش مانده</small><div><b>@_selectedStock.Value.ToString("N2")</b></div></div>
-   <div><small>نقطهٔ سفارش</small><div><b>@_selectedStock.ReorderPoint.ToString("N3")</b></div></div>
+   <div><small>موجودی</small><div><b>@_selectedStock.Quantity.ToString("N0") @_selectedStock.Unit</b></div></div>
+   <div><small>بهای میانگین</small><div><b>@_selectedStock.AvgCost.ToString("N0")</b></div></div>
+   <div><small>ارزش مانده</small><div><b>@_selectedStock.Value.ToString("N0")</b></div></div>
+   <div><small>نقطهٔ سفارش</small><div><b>@_selectedStock.ReorderPoint.ToString("N0")</b></div></div>
   </div>
   <a class="btn-main" style="display:inline-block;margin-top:16px" href="/inv/kardex?productId=@_selectedStock.ProductId&warehouseId=@_selectedStock.WarehouseId">مشاهدهٔ کاردکس</a>
  }
