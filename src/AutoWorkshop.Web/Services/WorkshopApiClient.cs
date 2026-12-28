@@ -567,11 +567,15 @@ public class WorkshopApiClient(HttpClient http)
         return await GetJsonAsync<Totall.ProductPageResult>("api/totall-inventory/products/paged?" + string.Join("&", qs));
     }
 
+    /// <summary>بررسی ساختار جدول‌های انبار توتال روی دیتابیس فعلی (جدول/ستون غایب = علت خطای ۵۰۰).</summary>
+    public async Task<InventoryDiagnosticsDto> GetTotallDiagnosticsAsync()
+        => await GetJsonAsync<InventoryDiagnosticsDto>("api/totall-inventory/diagnostics");
+
     public async Task<Totall.TotallProductUnificationDryRunDto> GetTotallProductUnificationDryRunAsync()
-        => await http.GetFromJsonAsync<Totall.TotallProductUnificationDryRunDto>("api/totall-inventory/unification/dry-run") ?? new();
+        => await GetJsonAsync<Totall.TotallProductUnificationDryRunDto>("api/totall-inventory/unification/dry-run");
 
     public async Task<Totall.ProductDto?> GetTotallProductAsync(int id)
-        => await http.GetFromJsonAsync<Totall.ProductDto>($"api/totall-inventory/products/{id}");
+        => await GetJsonOrNullAsync<Totall.ProductDto>($"api/totall-inventory/products/{id}");
 
     public async Task<(bool Ok, string? Error, Totall.ProductDto? Product)> SaveTotallProductAsync(Totall.ProductInput input)
     {
@@ -650,7 +654,7 @@ public class WorkshopApiClient(HttpClient http)
         if (warehouseId is > 0) qs.Add($"warehouseId={warehouseId}");
         if (from.HasValue) qs.Add($"from={from.Value:yyyy-MM-dd}");
         if (to.HasValue) qs.Add($"to={to.Value:yyyy-MM-dd}");
-        return await http.GetFromJsonAsync<Totall.TotallInvKardexResult>("api/totall-inventory/kardex?" + string.Join("&", qs));
+        return await GetJsonOrNullAsync<Totall.TotallInvKardexResult>("api/totall-inventory/kardex?" + string.Join("&", qs));
     }
 
     public async Task<List<Totall.InvDocTypeDto>> GetTotallDocTypesAsync(bool activeOnly = false)
@@ -682,7 +686,7 @@ public class WorkshopApiClient(HttpClient http)
     }
 
     public async Task<Totall.InvDocDto?> GetTotallDocumentAsync(int id)
-        => await http.GetFromJsonAsync<Totall.InvDocDto>($"api/totall-inventory/documents/{id}");
+        => await GetJsonOrNullAsync<Totall.InvDocDto>($"api/totall-inventory/documents/{id}");
 
     public async Task<(bool Ok, string? Error, Totall.InvDocDto? Document)> SaveTotallDocumentAsync(Totall.InvDocInput input)
     {
@@ -780,7 +784,7 @@ public class WorkshopApiClient(HttpClient http)
         if (warehouseId.HasValue) parts.Add($"warehouseId={warehouseId.Value}");
         if (categoryId.HasValue) parts.Add($"categoryId={categoryId.Value}");
         if (!string.IsNullOrWhiteSpace(query)) parts.Add($"q={Uri.EscapeDataString(query.Trim())}");
-        return await http.GetFromJsonAsync<InventoryStockReportDto>($"api/inventory/stock-report?{string.Join("&", parts)}");
+        return await GetJsonOrNullAsync<InventoryStockReportDto>($"api/inventory/stock-report?{string.Join("&", parts)}");
     }
 
     public async Task<InventoryKardexReportDto?> GetInventoryKardexAsync(int partId, int warehouseId, DateOnly? fromDate, DateOnly? toDate)
@@ -788,7 +792,7 @@ public class WorkshopApiClient(HttpClient http)
         var query = $"partId={partId}&warehouseId={warehouseId}";
         if (fromDate.HasValue) query += $"&fromDate={fromDate.Value:yyyy-MM-dd}";
         if (toDate.HasValue) query += $"&toDate={toDate.Value:yyyy-MM-dd}";
-        return await http.GetFromJsonAsync<InventoryKardexReportDto>($"api/inventory/kardex?{query}");
+        return await GetJsonOrNullAsync<InventoryKardexReportDto>($"api/inventory/kardex?{query}");
     }
 
     public async Task<(InventoryValuationRebuildResultDto? Result, string? Error)> RebuildInventoryValuationAsync(bool apply)
@@ -800,10 +804,10 @@ public class WorkshopApiClient(HttpClient http)
     }
 
     public async Task<InventoryReconciliationReportDto?> GetInventoryReconciliationAsync()
-        => await http.GetFromJsonAsync<InventoryReconciliationReportDto>("api/inventory/reconciliation");
+        => await GetJsonOrNullAsync<InventoryReconciliationReportDto>("api/inventory/reconciliation");
 
     public async Task<InventoryCutoverReadinessDto?> GetInventoryCutoverReadinessAsync()
-        => await http.GetFromJsonAsync<InventoryCutoverReadinessDto>("api/inventory/cutover-readiness");
+        => await GetJsonOrNullAsync<InventoryCutoverReadinessDto>("api/inventory/cutover-readiness");
 
     public async Task<(bool Ok, string? Error)> ReviewOpeningValuationAsync(int partId, int warehouseId, decimal unitCost)
     {
@@ -1052,8 +1056,13 @@ public class WorkshopApiClient(HttpClient http)
                     using var doc = JsonDocument.Parse(body);
                     if (doc.RootElement.ValueKind == JsonValueKind.Object)
                     {
-                        var message = FirstText(doc.RootElement, "message") ?? FirstText(doc.RootElement, "detail");
-                        if (message is not null) return message;
+                        var message = FirstText(doc.RootElement, "message");
+                        var detail = FirstText(doc.RootElement, "detail");
+                        if (message is not null)
+                            return detail is not null && !string.Equals(detail, message, StringComparison.Ordinal)
+                                ? message + " — جزئیات: " + detail
+                                : message;
+                        if (detail is not null) return detail;
 
                         if (doc.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
                         {
@@ -1102,11 +1111,25 @@ public class WorkshopApiClient(HttpClient http)
     /// همراه با آدرس درخواست پرتاب می‌شود تا صفحه علت واقعی را نشان دهد.
     /// </summary>
     private async Task<T> GetJsonAsync<T>(string url) where T : class, new()
+        => await GetJsonOrNullAsync<T>(url) ?? new T();
+
+    /// <summary>مثل GetJsonAsync ولی 404 را null برمی‌گرداند؛ خطای شبکه هم پیام فارسی می‌گیرد.</summary>
+    private async Task<T?> GetJsonOrNullAsync<T>(string url) where T : class
     {
-        var response = await http.GetAsync(url);
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.GetAsync(url);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Net.Sockets.SocketException)
+        {
+            throw new InvalidOperationException(
+                $"ارتباط با سرور برای «{url}» برقرار نشد. مطمئن شوید API در حال اجراست (‏/api/health). جزئیات: {ex.Message}", ex);
+        }
+        if ((int)response.StatusCode == 404) return null;
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"دریافت «{url}» ناموفق بود: {await ReadErrorAsync(response)}");
-        return await response.Content.ReadFromJsonAsync<T>() ?? new T();
+        return await response.Content.ReadFromJsonAsync<T>();
     }
 }
 
@@ -1326,3 +1349,20 @@ public static class Labels
         return FaDigits($"{Pc.GetYear(d):0000}/{Pc.GetMonth(d):00}/{Pc.GetDayOfMonth(d):00} - {d.Hour:00}:{d.Minute:00}");
     }
 }
+
+/// <summary>نتیجهٔ بررسی ساختار جدول‌های انبار توتال.</summary>
+public sealed class InventoryDiagnosticsDto
+{
+    public string Provider { get; set; } = "";
+    public bool IsHealthy => MissingTables.Count == 0 && Tables.All(t => t.MissingColumns.Count == 0);
+    public List<string> MissingTables { get; set; } = new();
+    public List<InventoryDiagnosticsTableDto> Tables { get; set; } = new();
+}
+
+public sealed class InventoryDiagnosticsTableDto
+{
+    public string Table { get; set; } = "";
+    public bool Exists { get; set; }
+    public List<string> MissingColumns { get; set; } = new();
+}
+
