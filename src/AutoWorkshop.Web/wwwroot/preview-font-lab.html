@@ -124,8 +124,9 @@
     <h1>فونت‌لب — کدام فونت را برای کل پروژه بگذارم؟</h1>
     <p>هر کارت، همان چیدمان مرجع (تیتر، تب، چیپ وضعیت، نامه، جدول، مبالغ و تاریخ) را با یک فونت رندر می‌کند تا مقایسه منصفانه باشد.</p>
     <div class="hint">
-        ارقام همه‌جا فارسی شده‌اند (بر اساس انتخاب تو). اگر فونت تجاری مثل <code>IRANSansX</code> یا <code>Dana</code> را داری، پایین صفحه فایلش را بارگذاری کن تا همان را هم کنار بقیه ببینی.
-        بعد فقط اسم فونت را به من بگو؛ اعمالش یک تغییر کوچک در <code>App.razor</code> و <code>app.css</code> است.
+        ارقام همه‌جا فارسی شده‌اند (بر اساس انتخاب تو). <b>Vazirmatn</b> حالا داخل خود پروژه ذخیره شده (<code>wwwroot/fonts/vazirmatn</code>) و بدون اینترنت هم لود می‌شود؛
+        کارت‌های دیگر از CDN می‌آیند و اگر اینترنت/پروکسی اجازه ندهد، برچسب «بارگذاری نشد» می‌گیرند.
+        اگر فونت تجاری مثل <code>IRANSansX</code> یا <code>Dana</code> را داری، پایین صفحه فایلش را بارگذاری کن تا همان را هم کنار بقیه ببینی.
     </div>
 </div>
 
@@ -153,10 +154,18 @@
         {
             id: 'vazirmatn',
             label: 'Vazirmatn',
-            css: ['https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css'],
+            faces: [
+                { weight: 400, file: 'Vazirmatn-Regular.woff2' },
+                { weight: 500, file: 'Vazirmatn-Medium.woff2' },
+                { weight: 600, file: 'Vazirmatn-SemiBold.woff2' },
+                { weight: 700, file: 'Vazirmatn-Bold.woff2' },
+                { weight: 800, file: 'Vazirmatn-ExtraBold.woff2' }
+            ],
+            base: 'fonts/vazirmatn/',
             family: 'Vazirmatn',
-            note: 'فونت فعلی پروژه (خط پایه)',
-            license: 'OFL — آزاد'
+            note: 'فونت فعلی پروژه — از این پس داخل پروژه ذخیره شده (بدون CDN)',
+            license: 'OFL — آزاد',
+            bundled: true
         },
         {
             id: 'shabnam',
@@ -325,6 +334,7 @@
         head.innerHTML = `
             <span class="font-name" style="font-family:'${font.family}', Tahoma, sans-serif">${font.label}</span>
             <span class="pill soft">${font.license}</span>
+            ${font.bundled ? '<span class="pill ok">ذخیرهٔ محلی در پروژه</span>' : ''}
             <span class="pill soft" id="status-${font.id}">در حال بارگذاری…</span>
             <span class="font-meta">${font.note}</span>
             <span class="font-actions">

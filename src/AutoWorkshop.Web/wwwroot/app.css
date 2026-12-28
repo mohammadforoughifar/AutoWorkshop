@@ -1,3 +1,10 @@
+/* ---------- فونت پروژه: Vazirmatn v33.003 — میزبانی محلی (بدون CDN، آفلاین هم کار می‌کند) ---------- */
+@font-face { font-family: 'Vazirmatn'; src: url('fonts/vazirmatn/Vazirmatn-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Vazirmatn'; src: url('fonts/vazirmatn/Vazirmatn-Medium.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Vazirmatn'; src: url('fonts/vazirmatn/Vazirmatn-SemiBold.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Vazirmatn'; src: url('fonts/vazirmatn/Vazirmatn-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Vazirmatn'; src: url('fonts/vazirmatn/Vazirmatn-ExtraBold.woff2') format('woff2'); font-weight: 800; font-style: normal; font-display: swap; }
+
 :root {
     --bg: #eef2f7; --card: #fff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0;
     --teal: #0d9488; --teal-dark: #0f766e; --blue: #2563eb; --amber: #f59e0b;
@@ -5,7 +12,8 @@
     --shadow: 0 8px 30px rgba(15, 23, 42, .07);
 }
 * { font-family: 'Vazirmatn', Tahoma, sans-serif; }
-body { background: var(--bg); color: var(--ink); margin: 0; }
+/* body هم صریح تنظیم می‌شود تا استک فونت بوت‌استرپ روی عنصر body اثر نگذارد */
+body { font-family: 'Vazirmatn', Tahoma, sans-serif; background: var(--bg); color: var(--ink); margin: 0; }
 a { text-decoration: none; }
 
 .shell { display: flex; min-height: 100vh; }
