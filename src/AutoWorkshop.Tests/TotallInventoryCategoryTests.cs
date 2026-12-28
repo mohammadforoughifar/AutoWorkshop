@@ -24,8 +24,8 @@ public sealed class TotallInventoryCategoryTests(TestFactory factory) : IClassFi
         var grandChild = await CreateAsync("زیرگروه سطح سه تست", child);
 
         var list = await _api.GetFromJsonAsync<ProductCategoryDto[]>(CategoriesUrl);
-        Assert.Equal(root, Assert.Single(list!, c => c.Id == child).ParentId);
-        Assert.Equal(child, Assert.Single(list!, c => c.Id == grandChild).ParentId);
+        Assert.Equal<int?>(root, Assert.Single(list!, c => c.Id == child).ParentId);
+        Assert.Equal<int?>(child, Assert.Single(list!, c => c.Id == grandChild).ParentId);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public sealed class TotallInventoryCategoryTests(TestFactory factory) : IClassFi
             new ProductCategoryInput { Id = root, Name = "والد غیرمجاز ریشه", ParentId = child, IsActive = true });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("زیرگروه", await response.Content.ReadAsStringAsync());
+        Assert.Contains("زیرگروه", await ReadMessageAsync(response));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class TotallInventoryCategoryTests(TestFactory factory) : IClassFi
             new ProductCategoryInput { Name = "چرخه ج", ParentId = b, IsActive = true });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Contains("چرخه", await response.Content.ReadAsStringAsync());
+        Assert.Contains("چرخه", await ReadMessageAsync(response));
     }
 
     private async Task<int> CreateAsync(string name, int? parentId = null)
@@ -72,6 +72,13 @@ public sealed class TotallInventoryCategoryTests(TestFactory factory) : IClassFi
             new ProductCategoryInput { Name = name, ParentId = parentId, IsActive = true });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<int>();
+    }
+
+    // پیام خطا را از بدنهٔ JSON می‌خوانیم تا به encoding/escape وابسته نباشیم.
+    private static async Task<string> ReadMessageAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>();
+        return body is not null && body.TryGetValue("message", out var message) ? message : "";
     }
 
     private async Task ForceParentAsync(int categoryId, int? parentId)

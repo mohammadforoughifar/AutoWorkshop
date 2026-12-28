@@ -1016,6 +1016,68 @@ public class WorkshopApiClient(HttpClient http)
         }
         return (false, await ReadErrorAsync(res), null);
     }
+
+    /// <summary>
+    /// متن خطای API را خوانا برمی‌گرداند. بدنهٔ خطا معمولاً JSON است ({"message":"…"}) و نباید
+    /// خام در UI دیده شود؛ در صورت وجود، پیام خوانا استخراج و در غیر این صورت متن خام برگردانده می‌شود.
+    /// </summary>
+    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            var trimmed = body.TrimStart();
+            if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    {
+                        var message = FirstText(doc.RootElement, "message") ?? FirstText(doc.RootElement, "detail");
+                        if (message is not null) return message;
+
+                        if (doc.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
+                        {
+                            var parts = new List<string>();
+                            foreach (var field in errors.EnumerateObject())
+                            {
+                                if (field.Value.ValueKind == JsonValueKind.Array)
+                                {
+                                    foreach (var item in field.Value.EnumerateArray())
+                                    {
+                                        var text = item.ValueKind == JsonValueKind.String ? item.GetString() : item.ToString();
+                                        if (!string.IsNullOrWhiteSpace(text)) parts.Add(text!);
+                                    }
+                                }
+                                else if (field.Value.ValueKind == JsonValueKind.String)
+                                {
+                                    var text = field.Value.GetString();
+                                    if (!string.IsNullOrWhiteSpace(text)) parts.Add(text!);
+                                }
+                            }
+                            if (parts.Count > 0) return string.Join(" · ", parts);
+                        }
+
+                        var title = FirstText(doc.RootElement, "title");
+                        if (title is not null) return title;
+                    }
+                }
+                catch (JsonException) { /* بدنهٔ JSON معتبر نیست؛ متن خام نمایش داده می‌شود */ }
+            }
+            if (trimmed.StartsWith('<'))
+                return $"خطای سرور (کد {(int)response.StatusCode}). جزئیات فنی در لاگ سرور ثبت شد.";
+            return body.Length > 500 ? body[..500] + "…" : body;
+        }
+        return $"خطای سرور (کد {(int)response.StatusCode})؛ لطفاً دوباره تلاش کنید.";
+    }
+
+    private static string? FirstText(JsonElement element, string propertyName)
+        => element.TryGetProperty(propertyName, out var value)
+           && value.ValueKind == JsonValueKind.String
+           && !string.IsNullOrWhiteSpace(value.GetString())
+            ? value.GetString()
+            : null;
 }
 
 public static class Labels
@@ -1226,66 +1288,4 @@ public static class Labels
         var d = dt.ToLocalTime();
         return FaDigits($"{Pc.GetYear(d):0000}/{Pc.GetMonth(d):00}/{Pc.GetDayOfMonth(d):00} - {d.Hour:00}:{d.Minute:00}");
     }
-
-    /// <summary>
-    /// متن خطای API را خوانا برمی‌گرداند. بدنهٔ خطا معمولاً JSON است ({"message":"…"}) و نباید
-    /// خام در UI دیده شود؛ در صورت وجود، پیام خوانا استخراج و در غیر این صورت متن خام برگردانده می‌شود.
-    /// </summary>
-    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
-    {
-        var body = await response.Content.ReadAsStringAsync();
-        if (!string.IsNullOrWhiteSpace(body))
-        {
-            var trimmed = body.TrimStart();
-            if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
-            {
-                try
-                {
-                    using var doc = JsonDocument.Parse(body);
-                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
-                    {
-                        var message = FirstText(doc.RootElement, "message") ?? FirstText(doc.RootElement, "detail");
-                        if (message is not null) return message;
-
-                        if (doc.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
-                        {
-                            var parts = new List<string>();
-                            foreach (var field in errors.EnumerateObject())
-                            {
-                                if (field.Value.ValueKind == JsonValueKind.Array)
-                                {
-                                    foreach (var item in field.Value.EnumerateArray())
-                                    {
-                                        var text = item.ValueKind == JsonValueKind.String ? item.GetString() : item.ToString();
-                                        if (!string.IsNullOrWhiteSpace(text)) parts.Add(text!);
-                                    }
-                                }
-                                else if (field.Value.ValueKind == JsonValueKind.String)
-                                {
-                                    var text = field.Value.GetString();
-                                    if (!string.IsNullOrWhiteSpace(text)) parts.Add(text!);
-                                }
-                            }
-                            if (parts.Count > 0) return string.Join(" · ", parts);
-                        }
-
-                        var title = FirstText(doc.RootElement, "title");
-                        if (title is not null) return title;
-                    }
-                }
-                catch (JsonException) { /* بدنهٔ JSON معتبر نیست؛ متن خام نمایش داده می‌شود */ }
-            }
-            if (trimmed.StartsWith('<'))
-                return $"خطای سرور (کد {(int)response.StatusCode}). جزئیات فنی در لاگ سرور ثبت شد.";
-            return body.Length > 500 ? body[..500] + "…" : body;
-        }
-        return $"خطای سرور (کد {(int)response.StatusCode})؛ لطفاً دوباره تلاش کنید.";
-    }
-
-    private static string? FirstText(JsonElement element, string propertyName)
-        => element.TryGetProperty(propertyName, out var value)
-           && value.ValueKind == JsonValueKind.String
-           && !string.IsNullOrWhiteSpace(value.GetString())
-            ? value.GetString()
-            : null;
 }
