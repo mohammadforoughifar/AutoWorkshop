@@ -33,19 +33,19 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> CreateUserAsync(CreateUserRequest req)
     {
         var res = await http.PostAsJsonAsync("api/users", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error)> SetUserActiveAsync(int userId, bool active)
     {
         var res = await http.PutAsJsonAsync($"api/users/{userId}/set-active", new SetActiveRequest { IsActive = active });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error)> ResetUserPasswordAsync(int userId, string newPassword)
     {
         var res = await http.PostAsJsonAsync($"api/users/{userId}/reset-password", new ResetPasswordRequest { NewPassword = newPassword });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     // ---------- رویدادها (فاز ۲ - گام ۳) ----------
@@ -64,19 +64,19 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> AddAccompanyingItemAsync(string name)
     {
         var res = await http.PostAsJsonAsync("api/settings/accompanying-items", new NamedDefInput { Name = name });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task ToggleAccompanyingItemAsync(int id) => await http.PutAsync($"api/settings/accompanying-items/{id}/toggle", null);
 
     public async Task<(bool Ok, string? Error)> CreateWorkStationAsync(WorkStationInput req)
     {
         var res = await http.PostAsJsonAsync("api/workstations", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task<(bool Ok, string? Error)> UpdateWorkStationAsync(int id, WorkStationInput req)
     {
         var res = await http.PutAsJsonAsync($"api/workstations/{id}", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task ToggleWorkStationAsync(int id) => await http.PutAsync($"api/workstations/{id}/toggle", null);
 
@@ -86,12 +86,12 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> CreateTechnicianAsync(TechnicianInput req)
     {
         var res = await http.PostAsJsonAsync("api/technicians", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task<(bool Ok, string? Error)> UpdateTechnicianAsync(int id, TechnicianInput req)
     {
         var res = await http.PutAsJsonAsync($"api/technicians/{id}", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task ToggleTechnicianAsync(int id) => await http.PutAsync($"api/technicians/{id}/toggle", null);
 
@@ -106,7 +106,7 @@ public class WorkshopApiClient(HttpClient http)
                 string.IsNullOrWhiteSpace(file.ContentType) ? "image/jpeg" : file.ContentType);
             content.Add(fc, "file", file.Name);
             var res = await http.PostAsync("api/uploads/image", content);
-            if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+            if (!res.IsSuccessStatusCode) return (false, await ReadErrorAsync(res), null);
             var body = await res.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
             return (true, null, body is not null && body.TryGetValue("fileName", out var f) ? f.GetString() : null);
         }
@@ -122,22 +122,22 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> CreateShortageAsync(int partRequestId, int? missingQty = null)
     {
         var res = await http.PostAsJsonAsync($"api/partrequests/{partRequestId}/shortage", new CreateShortageInput { MissingQuantity = missingQty });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task<(bool Ok, string? Error)> ShortageDecisionAsync(int id, ShortageDecision decision, string? note)
     {
         var res = await http.PutAsJsonAsync($"api/shortages/{id}/decision", new ShortageDecisionInput { Decision = decision, Note = note });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task<(bool Ok, string? Error)> ShortageOrderAsync(int id, ShortageOrderInput req)
     {
         var res = await http.PutAsJsonAsync($"api/shortages/{id}/order", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task<(bool Ok, string? Error)> ShortageReceiveAsync(int id, int qty)
     {
         var res = await http.PostAsJsonAsync($"api/shortages/{id}/receive", new ShortageReceiveInput { Quantity = qty });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task ShortageNotifyAsync(int id) => await http.PutAsync($"api/shortages/{id}/notify-customer", null);
     public async Task ShortageResolveAsync(int id) => await http.PutAsync($"api/shortages/{id}/resolve", null);
@@ -169,7 +169,7 @@ public class WorkshopApiClient(HttpClient http)
                 ? $"api/receptions/{receptionId}/markers/{markerId}/photos"
                 : "api/uploads/damage-photo";
             var res = await http.PostAsync(url, content);
-            if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+            if (!res.IsSuccessStatusCode) return (false, await ReadErrorAsync(res), null);
             var body = await res.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
             return (true, null, body is not null && body.TryGetValue("url", out var u) ? u.GetString() : null);
         }
@@ -181,7 +181,7 @@ public class WorkshopApiClient(HttpClient http)
         try
         {
             var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/markers", input);
-            if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+            if (!res.IsSuccessStatusCode) return (false, await ReadErrorAsync(res), null);
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
             return doc.RootElement.TryGetProperty("id", out var id) && id.TryGetInt32(out var value)
                 ? (true, null, value) : (false, "شناسهٔ مارکر در پاسخ API نبود.", null);
@@ -212,13 +212,13 @@ public class WorkshopApiClient(HttpClient http)
     {
         var res = await http.PutAsJsonAsync("api/admin/sms-settings", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<SmsGatewaySettingsDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error)> TestSmsAsync(string mobile)
     {
         var res = await http.PostAsJsonAsync("api/admin/sms-settings/test", new SmsTestRequest { Mobile = mobile });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<List<SmsDeliveryLogDto>> GetSmsDeliveryLogsAsync()
@@ -238,21 +238,21 @@ public class WorkshopApiClient(HttpClient http)
     {
         var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/estimate", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<RepairEstimateDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, RepairEstimateDto? Estimate)> AttachEstimateInPersonSignatureAsync(int receptionId, EstimateInPersonSignatureRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/estimate/in-person-signature", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<RepairEstimateDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, SendEstimateResult? Result)> SendEstimateAsync(int estimateId)
     {
         var res = await http.PostAsync($"api/estimates/{estimateId}/send", null);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<SendEstimateResult>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<PublicEstimateGateDto?> GetPublicEstimateGateAsync(string token)
@@ -265,21 +265,21 @@ public class WorkshopApiClient(HttpClient http)
     {
         var res = await http.PostAsync($"api/public/estimates/{Uri.EscapeDataString(token)}/otp/send", null);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<SendEstimateOtpResult>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, VerifyEstimateOtpResult? Result)> VerifyEstimateOtpAsync(string token, string code)
     {
         var res = await http.PostAsJsonAsync($"api/public/estimates/{Uri.EscapeDataString(token)}/otp/verify", new VerifyEstimateOtpRequest { Code = code });
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<VerifyEstimateOtpResult>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, PublicEstimateDto? Estimate)> RespondToEstimateAsync(string token, EstimateCustomerResponse req)
     {
         var res = await http.PostAsJsonAsync($"api/public/estimates/{Uri.EscapeDataString(token)}/response", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<PublicEstimateDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     // ---------- DVI: بازرسی، برآورد و خدمات ردشده/موکول‌شده ----------
@@ -295,42 +295,42 @@ public class WorkshopApiClient(HttpClient http)
     {
         var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/dvi", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> UpdateDviAsync(int inspectionId, UpdateDviInspectionRequest req)
     {
         var res = await http.PutAsJsonAsync($"api/dvi/inspections/{inspectionId}", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> UpdateDviItemAsync(int itemId, UpdateDviItemRequest req)
     {
         var res = await http.PutAsJsonAsync($"api/dvi/items/{itemId}", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> SetDviDispositionAsync(int itemId, DviDispositionRequest req)
     {
         var res = await http.PutAsJsonAsync($"api/dvi/items/{itemId}/disposition", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> AddDviEstimateLineAsync(int itemId, DviEstimateLineRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/dvi/items/{itemId}/estimate-line", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, DviInspectionDto? Inspection)> CompleteDviAsync(int inspectionId)
     {
         var res = await http.PostAsync($"api/dvi/inspections/{inspectionId}/complete", null);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<DviInspectionDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<List<DviServiceDto>> GetDviServicesAsync(int? receptionId = null, int? vehicleId = null, DviServiceStatus? status = null)
@@ -351,7 +351,7 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error, int? JobId)> CreateDviServiceJobAsync(int serviceId, DviServiceJobRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/dvi/services/{serviceId}/job", req);
-        if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+        if (!res.IsSuccessStatusCode) return (false, await ReadErrorAsync(res), null);
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
         return doc.RootElement.TryGetProperty("jobId", out var id) && id.TryGetInt32(out var value)
             ? (true, null, value) : (false, "شناسهٔ کار در پاسخ API نبود.", null);
@@ -364,7 +364,7 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> SubmitQcAsync(int receptionId, SubmitQcRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/qc", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<InvoiceDto?> GetReceptionInvoiceAsync(int receptionId)
@@ -386,19 +386,19 @@ public class WorkshopApiClient(HttpClient http)
     {
         var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/invoice", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<InvoiceDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error)> MarkInvoicePaidAsync(int invoiceId)
     {
         var res = await http.PutAsync($"api/invoices/{invoiceId}/payment", null);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error)> DeliverAsync(int receptionId)
     {
         var res = await http.PostAsync($"api/receptions/{receptionId}/deliver", null);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<ReceptionDetailDto?> GetReceptionAsync(int id)
@@ -421,7 +421,7 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> SaveWorkStationChecklistTemplateAsync(int stationId, WorkStationChecklistTemplateRequest request)
     {
         var response = await http.PutAsJsonAsync($"api/workstations/{stationId}/checklist-template", request);
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<List<WorkOrderDto>> GetWorkOrdersAsync(int? stationId = null, int? receptionId = null)
@@ -436,7 +436,7 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> AssignWorkOrderAsync(int receptionId, AssignWorkOrderRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/workorders", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> ChangeWorkOrderStatusAsync(int workOrderId, ChangeWorkOrderStatusRequest req)
@@ -444,7 +444,7 @@ public class WorkshopApiClient(HttpClient http)
         var res = await http.PutAsJsonAsync($"api/workorders/{workOrderId}/status", req);
         if (res.IsSuccessStatusCode)
             return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> SaveWorkOrderChecklistAsync(int workOrderId, UpdateWorkOrderChecklistRequest req)
@@ -452,14 +452,14 @@ public class WorkshopApiClient(HttpClient http)
         var res = await http.PutAsJsonAsync($"api/workorders/{workOrderId}/checklist", req);
         if (res.IsSuccessStatusCode)
             return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, WorkOrderDto? Order)> ReviewWorkOrderChecklistAsync(int workOrderId, ReviewWorkOrderChecklistRequest request)
     {
         var res = await http.PostAsJsonAsync($"api/workorders/{workOrderId}/checklist/qc-review", request);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<List<AuditLogDto>> GetWorkOrderChecklistHistoryAsync(int workOrderId)
@@ -476,7 +476,7 @@ public class WorkshopApiClient(HttpClient http)
                 string.IsNullOrWhiteSpace(file.ContentType) ? "image/jpeg" : file.ContentType);
             content.Add(fileContent, "file", file.Name);
             var res = await http.PostAsync($"api/workorders/{workOrderId}/checklist/{itemId}/photos", content);
-            if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+            if (!res.IsSuccessStatusCode) return (false, await ReadErrorAsync(res), null);
             return (true, null, await res.Content.ReadFromJsonAsync<WorkOrderDto>());
         }
         catch (Exception ex) { return (false, ex.Message, null); }
@@ -485,7 +485,7 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> AddServiceAsync(int workOrderId, AddServiceRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/workorders/{workOrderId}/services", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     // ---------- کاتالوگ ماژول انبار توتالِ موازی ----------
@@ -498,13 +498,13 @@ public class WorkshopApiClient(HttpClient http)
         var response = await http.PostAsJsonAsync("api/totall-inventory/categories", input);
         return response.IsSuccessStatusCode
             ? (true, null, await response.Content.ReadFromJsonAsync<int>())
-            : (false, await response.Content.ReadAsStringAsync(), 0);
+            : (false, await ReadErrorAsync(response), 0);
     }
 
     public async Task<(bool Ok, string? Error)> DeleteTotallCategoryAsync(int id)
     {
         var response = await http.DeleteAsync($"api/totall-inventory/categories/{id}");
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<List<Totall.ProductAttributeDto>> GetTotallAttributesAsync(bool activeOnly = false, int? categoryId = null)
@@ -521,13 +521,13 @@ public class WorkshopApiClient(HttpClient http)
         var response = await http.PostAsJsonAsync("api/totall-inventory/attributes", input);
         return response.IsSuccessStatusCode
             ? (true, null, await response.Content.ReadFromJsonAsync<Totall.ProductAttributeDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<(bool Ok, string? Error)> DeleteTotallAttributeAsync(int id)
     {
         var response = await http.DeleteAsync($"api/totall-inventory/attributes/{id}");
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<List<Totall.WarehouseDto>> GetTotallWarehousesAsync(bool activeOnly = false)
@@ -537,13 +537,13 @@ public class WorkshopApiClient(HttpClient http)
     {
         var response = await http.PostAsJsonAsync("api/totall-inventory/warehouses", input);
         return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<int>())
-            : (false, await response.Content.ReadAsStringAsync(), 0);
+            : (false, await ReadErrorAsync(response), 0);
     }
 
     public async Task<(bool Ok, string? Error)> DeleteTotallWarehouseAsync(int id)
     {
         var response = await http.DeleteAsync($"api/totall-inventory/warehouses/{id}");
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<List<Totall.ProductDto>> GetTotallProductsAsync(string? search = null, int? categoryId = null, int? warehouseId = null, bool below = false, bool activeOnly = false)
@@ -577,13 +577,13 @@ public class WorkshopApiClient(HttpClient http)
     {
         var response = await http.PostAsJsonAsync("api/totall-inventory/products", input);
         return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.ProductDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<(bool Ok, string? Error)> DeleteTotallProductAsync(int id)
     {
         var response = await http.DeleteAsync($"api/totall-inventory/products/{id}");
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     // ---------- اسناد ماژول انبار توتال ----------
@@ -597,13 +597,13 @@ public class WorkshopApiClient(HttpClient http)
     {
         var response = await http.PostAsJsonAsync("api/totall-inventory/parties", input);
         return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.TotallPartyDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<(bool Ok, string? Error)> DeleteTotallPartyAsync(int id)
     {
         var response=await http.DeleteAsync($"api/totall-inventory/parties/{id}");
-        return response.IsSuccessStatusCode ? (true,null) : (false,await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true,null) : (false,await ReadErrorAsync(response));
     }
 
     public async Task<Totall.WarehousingSettingsDto> GetTotallSettingsAsync()
@@ -613,7 +613,7 @@ public class WorkshopApiClient(HttpClient http)
     {
         var response = await http.PutAsJsonAsync("api/totall-inventory/settings", input);
         return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.WarehousingSettingsDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<Totall.TotallInvStockPage> GetTotallStocksAsync(int? warehouseId = null, int? categoryId = null,
@@ -642,13 +642,13 @@ public class WorkshopApiClient(HttpClient http)
     {
         var response = await http.PostAsJsonAsync("api/totall-inventory/document-types", input);
         return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.InvDocTypeDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<(bool Ok, string? Error)> DeleteTotallDocTypeAsync(int id)
     {
         var response = await http.DeleteAsync($"api/totall-inventory/document-types/{id}");
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<Totall.InvDocPageResult> GetTotallDocumentsAsync(Totall.StockNature? nature = null, int? docTypeId = null,
@@ -670,20 +670,20 @@ public class WorkshopApiClient(HttpClient http)
     {
         var response = await http.PostAsJsonAsync("api/totall-inventory/documents", input);
         return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.InvDocDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<(bool Ok, string? Error)> DeleteTotallDocumentAsync(int id)
     {
         var response = await http.DeleteAsync($"api/totall-inventory/documents/{id}");
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<(bool Ok, string? Error, Totall.InvDocDto? Document)> RunTotallDocumentActionAsync(int id, string action)
     {
         var response = await http.PostAsync($"api/totall-inventory/documents/{id}/{action}", null);
         return response.IsSuccessStatusCode ? (true, null, await response.Content.ReadFromJsonAsync<Totall.InvDocDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     // ---------- تعاریف و عملیات انبار ----------
@@ -707,13 +707,13 @@ public class WorkshopApiClient(HttpClient http)
         var response = await http.PostAsJsonAsync("api/inventory/product-attributes", input);
         return response.IsSuccessStatusCode
             ? (true, null, await response.Content.ReadFromJsonAsync<InventoryProductAttributeDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<(bool Ok, string? Error)> DeleteInventoryProductAttributeAsync(int id)
     {
         var response = await http.DeleteAsync($"api/inventory/product-attributes/{id}");
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<List<InventoryWarehouseDto>> GetInventoryWarehousesAsync()
@@ -728,25 +728,25 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> UpdateInventoryCategoryAsync(int id, PartCategoryInput input)
     {
         var response = await http.PutAsJsonAsync($"api/inventory/categories/{id}", input);
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<(bool Ok, string? Error)> DeleteInventoryCategoryAsync(int id)
     {
         var response = await http.DeleteAsync($"api/inventory/categories/{id}");
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<(bool Ok, string? Error)> MoveInventoryCategoryAsync(int id, InventoryCategoryMoveInput input)
     {
         var response = await http.PostAsJsonAsync($"api/inventory/categories/{id}/move", input);
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<(bool Ok, string? Error)> SetInventoryCategoryActiveAsync(int id, bool isActive)
     {
         var response = await http.PutAsync($"api/inventory/categories/{id}/active?isActive={isActive.ToString().ToLowerInvariant()}", null);
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<List<InventoryDocumentTypeDto>> GetInventoryDocumentTypesAsync()
@@ -778,7 +778,7 @@ public class WorkshopApiClient(HttpClient http)
         var response = await http.PostAsJsonAsync("api/inventory/valuation/rebuild", new InventoryValuationRebuildInput { Apply = apply });
         if (response.IsSuccessStatusCode)
             return (await response.Content.ReadFromJsonAsync<InventoryValuationRebuildResultDto>(), null);
-        return (null, await response.Content.ReadAsStringAsync());
+        return (null, await ReadErrorAsync(response));
     }
 
     public async Task<InventoryReconciliationReportDto?> GetInventoryReconciliationAsync()
@@ -790,7 +790,7 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> ReviewOpeningValuationAsync(int partId, int warehouseId, decimal unitCost)
     {
         var response = await http.PutAsJsonAsync($"api/inventory/stocks/{partId}/{warehouseId}/opening-valuation", new InventoryOpeningValuationInput { UnitCost = unitCost });
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<List<InventoryDocumentDto>> GetInventoryDocumentsAsync(InventoryDocumentStatus? status = null)
@@ -804,19 +804,19 @@ public class WorkshopApiClient(HttpClient http)
         var response = await http.PostAsJsonAsync("api/inventory/documents", input);
         return response.IsSuccessStatusCode
             ? (true, null, await response.Content.ReadFromJsonAsync<InventoryDocumentDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<(bool Ok, string? Error)> PostInventoryDocumentAsync(int id)
     {
         var response = await http.PostAsync($"api/inventory/documents/{id}/post", null);
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<(bool Ok, string? Error)> VoidInventoryDocumentAsync(int id)
     {
         var response = await http.PutAsync($"api/inventory/documents/{id}/void", null);
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<(bool Ok, string? Error, InventoryDocumentDto? Document)> ReverseInventoryDocumentAsync(int id, string reason)
@@ -824,19 +824,19 @@ public class WorkshopApiClient(HttpClient http)
         var response = await http.PostAsJsonAsync($"api/inventory/documents/{id}/reverse", new InventoryDocumentReversalInput { Reason = reason });
         return response.IsSuccessStatusCode
             ? (true, null, await response.Content.ReadFromJsonAsync<InventoryDocumentDto>())
-            : (false, await response.Content.ReadAsStringAsync(), null);
+            : (false, await ReadErrorAsync(response), null);
     }
 
     public async Task<(bool Ok, string? Error)> CreateInventoryWarehouseAsync(WarehouseInput input)
     {
         var response = await http.PostAsJsonAsync("api/inventory/warehouses", input);
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     public async Task<(bool Ok, string? Error)> CreateInventoryCategoryAsync(PartCategoryInput input)
     {
         var response = await http.PostAsJsonAsync("api/inventory/categories", input);
-        return response.IsSuccessStatusCode ? (true, null) : (false, await response.Content.ReadAsStringAsync());
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
     // ---------- انبار (گام ۳) ----------
@@ -851,7 +851,7 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> UpdatePartAsync(int partId, PartInput req)
     {
         var res = await http.PutAsJsonAsync($"api/parts/{partId}", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<PartRequestDetailDto?> GetPartRequestDetailAsync(int id)
@@ -860,13 +860,13 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> CreatePartAsync(PartInput req)
     {
         var res = await http.PostAsJsonAsync("api/parts", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error)> AdjustStockAsync(int partId, StockAdjustmentRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/parts/{partId}/stock-adjustment", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<List<InventoryTransactionDto>> GetTransactionsAsync(int partId)
@@ -890,44 +890,44 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<(bool Ok, string? Error)> CreatePartRequestAsync(int workOrderId, CreatePartRequestInput req)
     {
         var res = await http.PostAsJsonAsync($"api/workorders/{workOrderId}/partrequests", req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error)> CancelPartRequestAsync(int id)
     {
         var res = await http.PutAsync($"api/partrequests/{id}/cancel", null);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error)> DecidePartRequestAsync(int id, bool approve, string? note)
     {
         var res = await http.PutAsJsonAsync($"api/partrequests/{id}/decision", new WarehouseDecisionRequest { Approve = approve, Note = note });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error)> DeliverPartRequestAsync(int id, PartRequestDeliveryInput input)
     {
         var res = await http.PutAsJsonAsync($"api/partrequests/{id}/deliver", input);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error, PartRequestTotallIssueResultDto? Result)> DeliverPartRequestToTotallAsync(int id, PartRequestDeliveryInput input)
     {
         var res = await http.PutAsJsonAsync($"api/partrequests/{id}/totall-delivery", input);
-        if (!res.IsSuccessStatusCode) return (false, await res.Content.ReadAsStringAsync(), null);
+        if (!res.IsSuccessStatusCode) return (false, await ReadErrorAsync(res), null);
         return (true, null, await res.Content.ReadFromJsonAsync<PartRequestTotallIssueResultDto>());
     }
 
     public async Task<(bool Ok, string? Error)> ConsumePartRequestAsync(int id, int qty)
     {
         var res = await http.PostAsJsonAsync($"api/partrequests/{id}/consume", new QuantityRequest { Quantity = qty });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     public async Task<(bool Ok, string? Error)> ReturnPartRequestAsync(int id, int qty)
     {
         var res = await http.PostAsJsonAsync($"api/partrequests/{id}/return", new QuantityRequest { Quantity = qty });
-        return res.IsSuccessStatusCode ? (true, null) : (false, await res.Content.ReadAsStringAsync());
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
     // ---------- Job View، سود هر کار و کارهای موکول‌شده ----------
@@ -951,35 +951,35 @@ public class WorkshopApiClient(HttpClient http)
     {
         var res = await http.PostAsJsonAsync("api/jobs", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkshopJobDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, WorkshopJobDto? Job)> UpdateJobAsync(int id, UpdateWorkshopJobRequest req)
     {
         var res = await http.PutAsJsonAsync($"api/jobs/{id}", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkshopJobDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, WorkshopJobDto? Job)> DeferJobAsync(int id, string? reason)
     {
         var res = await http.PutAsJsonAsync($"api/jobs/{id}/defer", new DeferWorkshopJobRequest { Reason = reason });
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkshopJobDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, TransferWorkshopJobResult? Result)> TransferJobAsync(int id, TransferWorkshopJobRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/jobs/{id}/transfer", req);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<TransferWorkshopJobResult>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     public async Task<(bool Ok, string? Error, WorkshopJobDto? Job)> SyncJobActualsAsync(int id)
     {
         var res = await http.PostAsync($"api/jobs/{id}/sync-actuals", null);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<WorkshopJobDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     // ---------- مدیریت نوبت‌های Portal برای Admin / Receptionist ----------
@@ -992,7 +992,7 @@ public class WorkshopApiClient(HttpClient http)
         var res = await http.PutAsJsonAsync($"api/appointments/{id}/status", new SetAppointmentStatusRequest { Status = status });
         if (res.IsSuccessStatusCode)
             return (true, null, await res.Content.ReadFromJsonAsync<PortalAppointmentDto>());
-        return (false, await res.Content.ReadAsStringAsync(), null);
+        return (false, await ReadErrorAsync(res), null);
     }
 
     /// <summary>درخواست Portal فقط از وب سرور و با توکن کوکی HttpOnly به API فرستاده می‌شود.</summary>
@@ -1014,8 +1014,7 @@ public class WorkshopApiClient(HttpClient http)
             var body = await res.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
             return (true, null, body is not null && body.TryGetValue("id", out var v) ? v.GetInt32() : null);
         }
-        var err = await res.Content.ReadAsStringAsync();
-        return (false, err, null);
+        return (false, await ReadErrorAsync(res), null);
     }
 }
 
@@ -1227,4 +1226,66 @@ public static class Labels
         var d = dt.ToLocalTime();
         return FaDigits($"{Pc.GetYear(d):0000}/{Pc.GetMonth(d):00}/{Pc.GetDayOfMonth(d):00} - {d.Hour:00}:{d.Minute:00}");
     }
+
+    /// <summary>
+    /// متن خطای API را خوانا برمی‌گرداند. بدنهٔ خطا معمولاً JSON است ({"message":"…"}) و نباید
+    /// خام در UI دیده شود؛ در صورت وجود، پیام خوانا استخراج و در غیر این صورت متن خام برگردانده می‌شود.
+    /// </summary>
+    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            var trimmed = body.TrimStart();
+            if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    {
+                        var message = FirstText(doc.RootElement, "message") ?? FirstText(doc.RootElement, "detail");
+                        if (message is not null) return message;
+
+                        if (doc.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
+                        {
+                            var parts = new List<string>();
+                            foreach (var field in errors.EnumerateObject())
+                            {
+                                if (field.Value.ValueKind == JsonValueKind.Array)
+                                {
+                                    foreach (var item in field.Value.EnumerateArray())
+                                    {
+                                        var text = item.ValueKind == JsonValueKind.String ? item.GetString() : item.ToString();
+                                        if (!string.IsNullOrWhiteSpace(text)) parts.Add(text!);
+                                    }
+                                }
+                                else if (field.Value.ValueKind == JsonValueKind.String)
+                                {
+                                    var text = field.Value.GetString();
+                                    if (!string.IsNullOrWhiteSpace(text)) parts.Add(text!);
+                                }
+                            }
+                            if (parts.Count > 0) return string.Join(" · ", parts);
+                        }
+
+                        var title = FirstText(doc.RootElement, "title");
+                        if (title is not null) return title;
+                    }
+                }
+                catch (JsonException) { /* بدنهٔ JSON معتبر نیست؛ متن خام نمایش داده می‌شود */ }
+            }
+            if (trimmed.StartsWith('<'))
+                return $"خطای سرور (کد {(int)response.StatusCode}). جزئیات فنی در لاگ سرور ثبت شد.";
+            return body.Length > 500 ? body[..500] + "…" : body;
+        }
+        return $"خطای سرور (کد {(int)response.StatusCode})؛ لطفاً دوباره تلاش کنید.";
+    }
+
+    private static string? FirstText(JsonElement element, string propertyName)
+        => element.TryGetProperty(propertyName, out var value)
+           && value.ValueKind == JsonValueKind.String
+           && !string.IsNullOrWhiteSpace(value.GetString())
+            ? value.GetString()
+            : null;
 }

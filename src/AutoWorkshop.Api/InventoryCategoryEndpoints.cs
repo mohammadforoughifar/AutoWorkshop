@@ -44,15 +44,16 @@ public static class InventoryCategoryEndpoints
                 if (parent is null || !parent.IsActive) return Results.BadRequest(new { message = "گروه والد معتبر یا فعال نیست." });
                 var current = parent.Id;
                 var visited = new HashSet<int>();
-                while (visited.Add(current))
+                // چرخه فقط وقتی است که در زنجیرهٔ والدها به گرهٔ تکراری برسیم؛ رسیدن به ریشه چرخه نیست.
+                while (true)
                 {
+                    if (!visited.Add(current))
+                        return Results.Conflict(new { message = "ساختار فعلی گروه‌ها چرخه دارد؛ ابتدا آن را اصلاح کنید." });
                     if (current == id) return Results.BadRequest(new { message = "گروه والد نمی‌تواند خود گروه یا یکی از زیرگروه‌های آن باشد." });
                     var parentId = await db.PartCategories.Where(c => c.Id == current).Select(c => c.ParentId).FirstOrDefaultAsync();
                     if (!parentId.HasValue) break;
                     current = parentId.Value;
                 }
-                if (!visited.Add(current) && await db.PartCategories.AnyAsync(c => c.Id == current && c.ParentId.HasValue))
-                    return Results.Conflict(new { message = "ساختار فعلی گروه‌ها چرخه دارد؛ ابتدا آن را اصلاح کنید." });
             }
             category.ParentId = input.NewParentId is > 0 ? input.NewParentId : null;
             category.SortOrder = input.SortOrder;
