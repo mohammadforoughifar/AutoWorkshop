@@ -375,6 +375,13 @@ public class CreatePartRequestInput
     public string? RequestNote { get; set; }
 }
 
+/// <summary>انتخاب کالای جانشین برای یک درخواست قطعه (وقتی قطعهٔ اصلی موجود نیست).</summary>
+public class SubstitutePartRequestInput
+{
+    /// <summary>شناسهٔ کالای ERP توتال که به‌جای قطعهٔ درخواستی تحویل می‌شود.</summary>
+    public int ProductId { get; set; }
+}
+
 public class WarehouseDecisionRequest
 {
     public bool Approve { get; set; }

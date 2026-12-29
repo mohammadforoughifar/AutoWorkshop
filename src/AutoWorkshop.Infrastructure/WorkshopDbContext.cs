@@ -36,6 +36,8 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
     public DbSet<Totall.ProductAttributeDef> TotallProductAttributes => Set<Totall.ProductAttributeDef>();
     public DbSet<Totall.ProductAttributeOption> TotallProductAttributeOptions => Set<Totall.ProductAttributeOption>();
     public DbSet<Totall.ProductAttributeValue> TotallProductAttributeValues => Set<Totall.ProductAttributeValue>();
+    public DbSet<Totall.ProductVehicleFit> TotallProductVehicleFits => Set<Totall.ProductVehicleFit>();
+    public DbSet<Totall.ProductSubstituteLink> TotallProductSubstitutes => Set<Totall.ProductSubstituteLink>();
     public DbSet<Totall.InvDocType> TotallInvDocTypes => Set<Totall.InvDocType>();
     public DbSet<Totall.InvDoc> TotallInvDocs => Set<Totall.InvDoc>();
     public DbSet<Totall.InvDocLine> TotallInvDocLines => Set<Totall.InvDocLine>();
@@ -242,6 +244,16 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
             .HasForeignKey(v => v.AttributeId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Totall.ProductAttributeValue>().HasOne(v => v.Option).WithMany()
             .HasForeignKey(v => v.OptionId).OnDelete(DeleteBehavior.NoAction);
+
+        // سازگاری کالا با مدل خودرو و پیوند جانشینی بین دو کالا (برای جایگزینی هنگام کسری موجودی).
+        b.Entity<Totall.ProductVehicleFit>().ToTable("TotallProductVehicleFits");
+        b.Entity<Totall.ProductVehicleFit>().HasIndex(f => new { f.ProductId, f.CarKey }).IsUnique();
+        b.Entity<Totall.ProductVehicleFit>().HasOne<Totall.Product>().WithMany()
+            .HasForeignKey(f => f.ProductId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<Totall.ProductSubstituteLink>().ToTable("TotallProductSubstitutes");
+        b.Entity<Totall.ProductSubstituteLink>().HasIndex(l => new { l.ProductId, l.SubstituteProductId }).IsUnique();
+        b.Entity<Totall.ProductSubstituteLink>().HasOne<Totall.Product>().WithMany()
+            .HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Cascade);
 
         b.Entity<Totall.InvDocType>().ToTable("TotallInvDocTypes");
         b.Entity<Totall.InvDocType>().HasIndex(t => t.Code).IsUnique();

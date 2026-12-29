@@ -408,6 +408,10 @@ public class ProductInput
     public string? Note { get; set; }
     public string? ImageUrl { get; set; }
     public List<ProductAttributeValueInput> Attributes { get; set; } = new();
+    /// <summary>کلید مدل‌های خودروی سازگار (از کاتالوگ <see cref="CarModels"/>) — کالای مشترک بین چند خودرو. null یعنی دست‌نخورده بماند.</summary>
+    public List<string>? VehicleKeys { get; set; }
+    /// <summary>کالاهای جانشین/معادل که در زمان کسری موجودی قابل پیشنهاد هستند. null یعنی دست‌نخورده بماند.</summary>
+    public List<ProductSubstituteInput>? Substitutes { get; set; }
 }
 
 public sealed class ProductDto : ProductInput
@@ -418,6 +422,7 @@ public sealed class ProductDto : ProductInput
     public decimal StockValue { get; set; }
     public decimal AvgCost { get; set; }
     public List<ProductAttributeValueDto> AttributeDetails { get; set; } = new();
+    public List<ProductSubstituteDto> SubstituteDetails { get; set; } = new();
 }
 
 public sealed class ProductPageResult

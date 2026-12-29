@@ -608,6 +608,18 @@ public class WorkshopApiClient(HttpClient http)
             : (false, await ReadErrorAsync(response), null);
     }
 
+    /// <summary>جانشین‌ها/کالاهای سازگار برای کالایی که موجودی کافی ندارد.</summary>
+    public async Task<Totall.ProductAlternativesResult?> GetTotallProductAlternativesAsync(int productId, int? warehouseId = null)
+        => await GetJsonOrNullAsync<Totall.ProductAlternativesResult>(
+            $"api/totall-inventory/products/{productId}/alternatives" + (warehouseId is > 0 ? $"?warehouseId={warehouseId}" : ""));
+
+    /// <summary>تغییر قطعهٔ درخواست به کالای جانشین انتخاب‌شده توسط انباردار.</summary>
+    public async Task<(bool Ok, string? Error)> SubstitutePartRequestAsync(int requestId, int productId)
+    {
+        var response = await http.PutAsJsonAsync($"api/partrequests/{requestId}/substitute", new { ProductId = productId });
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
+    }
+
     public async Task<(bool Ok, string? Error)> DeleteTotallProductAsync(int id)
     {
         var response = await http.DeleteAsync($"api/totall-inventory/products/{id}");

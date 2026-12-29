@@ -6,82 +6,423 @@
 
 <PageTitle>تنظیمات انبار توتال</PageTitle>
 <TotallInventoryShell>
-<div class="page-head"><div><h1>تنظیمات انبار توتال</h1><p>قواعد ارزش‌گذاری و کنترل مانده، مستقل از تنظیمات موجودی تعمیرگاه AutoPro.</p></div><button class="btn-main" disabled="@_loading" @onclick="OpenSettingsModal">ویرایش تنظیمات</button></div>
-@if(_error is not null){<div class="alert-err"><Icon Name="warning" /> @_error</div>}
-@if(_message is not null){<div class="alert-ok">@_message</div>}
-@if(_loading){<section class="card"><div class="empty">در حال بارگذاری…</div></section>}
+<style>
+    /* ===================== تنظیمات با تب ===================== */
+    .set-shell { display: flex; flex-direction: column; gap: 14px; }
+    .set-tabs {
+        display: flex; align-items: center; gap: 4px; overflow-x: auto; padding: 6px;
+        background: #fff; border: 1px solid var(--line); border-radius: 15px; scrollbar-width: thin;
+    }
+    .set-tab {
+        display: inline-flex; align-items: center; gap: 8px; padding: 10px 15px; border: 0; border-radius: 11px;
+        background: transparent; color: #64748b; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+        white-space: nowrap; transition: background .15s, color .15s;
+    }
+    .set-tab:hover { background: #f4f9f7; color: #0f766e; }
+    .set-tab.is-on { background: linear-gradient(135deg, var(--teal), var(--teal-dark)); color: #fff; box-shadow: 0 6px 16px rgba(13, 148, 136, .26); }
+    .set-tab .aw-icon { opacity: .9; }
+
+    .set-panel { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+    .set-panel-head { padding: 16px 18px 13px; border-bottom: 1px solid #f0f5f2; display: flex; align-items: flex-start; gap: 12px; }
+    .set-panel-icon { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; display: grid; place-items: center; background: #eff7f5; color: var(--teal-dark); }
+    .set-panel-head h2 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+    .set-panel-head p { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.8; }
+    .set-body { padding: 6px 18px 18px; }
+
+    .set-row {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px; align-items: center;
+        padding: 14px 0; border-bottom: 1px dashed #eef3f1;
+    }
+    .set-row:last-child { border-bottom: 0; }
+    .set-row-text b { display: block; font-size: 12.5px; font-weight: 750; color: var(--ink); }
+    .set-row-text small { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted); line-height: 1.9; }
+    .set-row-field { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+    .set-row-field .form-control, .set-row-field .form-select { height: 40px; border-radius: 11px; font-size: 12.5px; }
+    .set-suffix {
+        min-width: 42px; height: 40px; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; color: #64748b;
+        background: #f4f8f6; border: 1px solid var(--line); border-radius: 11px;
+    }
+    .set-inline-note { font-size: 11px; color: var(--muted); }
+
+    .set-switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; font-size: 12px; font-weight: 600; color: #334155; }
+    .set-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .set-switch-track { position: relative; width: 42px; height: 23px; border-radius: 999px; background: #cbd5e1; transition: .18s; flex: 0 0 auto; }
+    .set-switch-track::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .28); transition: .18s; }
+    .set-switch input:checked + .set-switch-track { background: var(--teal); }
+    .set-switch input:checked + .set-switch-track::after { inset-inline-start: 22px; }
+
+    .set-callout { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 12px; font-size: 11.5px; line-height: 1.95; }
+    .set-callout.is-warn { background: #fffbeb; border: 1px solid #fde68a; color: #854d0e; }
+    .set-callout.is-info { background: #f2faf8; border: 1px solid #dcefe9; color: #12695f; }
+
+    .set-savebar {
+        position: sticky; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+        padding: 11px 15px; border: 1px solid var(--line); border-radius: 14px;
+        background: rgba(255, 255, 255, .96); backdrop-filter: blur(6px); box-shadow: 0 12px 32px rgba(15, 23, 42, .10);
+    }
+    .set-savebar-note { font-size: 11.5px; color: var(--muted); }
+    .set-savebar .btn-main { margin-inline-start: auto; }
+    .set-dirty { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #b45309; }
+
+    .set-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 16px; }
+    .set-metric { padding: 12px 14px; border-radius: 13px; border: 1px solid #e8f0ec; background: #fafdfb; }
+    .set-metric small { display: block; font-size: 11px; color: var(--muted); font-weight: 700; }
+    .set-metric b { display: block; margin-top: 4px; font-size: 15px; color: var(--ink); }
+    .set-metric b span { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+
+    @@media (max-width: 900px) {
+        .set-row { grid-template-columns: 1fr; gap: 8px; }
+        .set-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+</style>
+
+<div class="page-head">
+    <div>
+        <h1>تنظیمات انبار توتال</h1>
+        <p>قواعد ارزش‌گذاری، کدینگ و یکپارچگی — مستقل از تنظیمات موجودی تعمیرگاه AutoPro.</p>
+    </div>
+    <span class="badge @(_form.AllowNegativeStock ? "badge-amber" : "badge-green")">موجودی منفی: @(_form.AllowNegativeStock ? "مجاز" : "قفل")</span>
+</div>
+
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
+@if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+@if (_loading)
+{
+    <section class="card"><div class="empty">در حال بارگذاری تنظیمات…</div></section>
+}
 else
 {
- <section class="card">
-  <div class="totall-grid-toolbar"><h3>پیکربندی فعلی</h3><span class="badge badge-green">فعال</span></div>
-  <div style="overflow:auto"><table class="table-w"><thead><tr><th>تنظیم</th><th>مقدار فعلی</th></tr></thead><tbody>
-   <tr><td>روش قیمت‌گذاری</td><td>@CostingLabel(_form.CostingMethod)</td></tr>
-   <tr><td>موجودی منفی</td><td>@(_form.AllowNegativeStock ? "مجاز" : "غیرمجاز")</td></tr>
-   <tr><td>مالیات پیش‌فرض</td><td>@_form.DefaultVatRate.ToString("N0")٪</td></tr>
-   <tr><td>عوارض پیش‌فرض</td><td>@_form.DefaultDutyRate.ToString("N0")٪</td></tr>
-   <tr><td>تولید کد خودکار از گروه</td><td>@(_form.AutoCodeFromCategory ? "فعال" : "غیرفعال")</td></tr>
-   <tr><td>طول کد گروه / کالا</td><td>@_form.CategoryCodeLength / @_form.ProductCodeLength</td></tr>
-   <tr><td>جداکنندهٔ کد</td><td>@(string.IsNullOrEmpty(_form.CodeDelimiter) ? "بدون جداکننده" : _form.CodeDelimiter)</td></tr>
-  </tbody></table></div>
-  <div class="alert-info" style="margin-top:16px;padding:12px;border-radius:8px">تغییر روش قیمت‌گذاری، دفتر و ماندهٔ همهٔ اسناد قطعی Totall را در تراکنش بازسازی می‌کند. این کار روی قطعات یا انبارهای تعمیرگاه اثری ندارد. نرخ‌های مالیات در این نسخه ذخیره می‌شوند، اما به‌دلیل باقی‌ماندن parity فیلدهای VAT سند، هنوز در جمع مبلغ اسناد اعمال نمی‌شوند.</div>
- </section>
+    <div class="set-shell">
+        <nav class="set-tabs" aria-label="بخش‌های تنظیمات">
+            @foreach (var tab in Tabs)
+            {
+                var key = tab.Key;
+                <button type="button" class="set-tab @(_tab == key ? "is-on" : null)" aria-current="@(_tab == key ? "page" : null)" @onclick="() => _tab = key">
+                    <Icon Name="@tab.Icon" Size="sm" />
+                    <span>@tab.Title</span>
+                </button>
+            }
+        </nav>
+
+        @switch (_tab)
+        {
+            case SettingsTab.Warehouse:
+                <section class="set-panel">
+                    <header class="set-panel-head">
+                        <span class="set-panel-icon"><Icon Name="box" /></span>
+                        <div>
+                            <h2>قواعد گردش و ارزش‌گذاری</h2>
+                            <p>پایهٔ محاسبهٔ بهای تمام‌شده و کنترل مانده در همهٔ اسناد قطعی توتال.</p>
+                        </div>
+                    </header>
+                    <div class="set-body">
+                        <div class="set-row">
+                            <div class="set-row-text">
+                                <b>روش قیمت‌گذاری پیش‌فرض</b>
+                                <small>مبنای ارزش‌گذاری خروج کالا؛ تغییر آن دفتر و ماندهٔ همهٔ اسناد قطعی را با هم بازسازی می‌کند.</small>
+                            </div>
+                            <div class="set-row-field">
+                                <select class="form-select" @bind="_form.CostingMethod">
+                                    <option value="Average">میانگین موزون</option>
+                                    <option value="FIFO">FIFO · اولین وارده، اولین صادره</option>
+                                    <option value="LIFO">LIFO · آخرین وارده، اولین صادره</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="set-row">
+                            <div class="set-row-text">
+                                <b>اجازهٔ موجودی منفی</b>
+                                <small>اگر قفل باشد، قطعی‌سازی خروج بیشتر از مانده رد می‌شود؛ برای انبارهای امانی می‌توانید آزاد کنید.</small>
+                            </div>
+                            <div class="set-row-field">
+                                <label class="set-switch">
+                                    <input type="checkbox" @bind="_form.AllowNegativeStock" />
+                                    <span class="set-switch-track" aria-hidden="true"></span>
+                                    <span>@(_form.AllowNegativeStock ? "مجاز است" : "قفل است")</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="set-callout is-warn">
+                            <Icon Name="warning" Size="sm" />
+                            <span>تغییر «روش قیمت‌گذاری» در یک تراکنش، دفتر و ماندهٔ اسناد قطعی توتال را بازسازی می‌کند و ممکن است زمان‌بر باشد. پیش از تغییر در محیط عملیاتی، نسخهٔ پشتیبان بگیرید.</span>
+                        </div>
+                    </div>
+                </section>
+                break;
+
+            case SettingsTab.Tax:
+                <section class="set-panel">
+                    <header class="set-panel-head">
+                        <span class="set-panel-icon"><Icon Name="receipt" /></span>
+                        <div>
+                            <h2>مالیات و عوارض</h2>
+                            <p>مقادیر پیش‌فرضی که هنگام تعریف کالا و ثبت سند به‌صورت خودکار پیشنهاد می‌شوند.</p>
+                        </div>
+                    </header>
+                    <div class="set-body">
+                        <div class="set-row">
+                            <div class="set-row-text">
+                                <b>مالیات بر ارزش افزوده</b>
+                                <small>نرخ پیش‌فرض مالیات؛ روی کالای تازه اعمال می‌شود و در هر کالا قابل بازنویسی است.</small>
+                            </div>
+                            <div class="set-row-field">
+                                <input class="form-control" type="number" min="0" max="100" step="0.01" @bind="_form.DefaultVatRate" />
+                                <span class="set-suffix">٪</span>
+                            </div>
+                        </div>
+                        <div class="set-row">
+                            <div class="set-row-text">
+                                <b>عوارض گمرکی</b>
+                                <small>نرخ پیش‌فرض عوارض برای کالاهای وارداتی.</small>
+                            </div>
+                            <div class="set-row-field">
+                                <input class="form-control" type="number" min="0" max="100" step="0.01" @bind="_form.DefaultDutyRate" />
+                                <span class="set-suffix">٪</span>
+                            </div>
+                        </div>
+                        <div class="set-callout is-info">
+                            <Icon Name="help" Size="sm" />
+                            <span>این نرخ‌ها ذخیره می‌شوند؛ به‌دلیل یکسان‌سازی فیلدهای مالیات سند، فعلاً در جمع مبلغ اسناد اعمال نمی‌شوند و فقط در تعریف کالا و فاکتور استفاده می‌شوند.</span>
+                        </div>
+                    </div>
+                </section>
+                break;
+
+            case SettingsTab.Coding:
+                <section class="set-panel">
+                    <header class="set-panel-head">
+                        <span class="set-panel-icon"><Icon Name="tag" /></span>
+                        <div>
+                            <h2>ساختار کدینگ کالا</h2>
+                            <p>قالب تولید خودکار کد کالا بر پایهٔ کد گروه.</p>
+                        </div>
+                    </header>
+                    <div class="set-body">
+                        <div class="set-row">
+                            <div class="set-row-text">
+                                <b>تولید خودکار کد از گروه</b>
+                                <small>اگر فعال باشد، هنگام تعریف کالا کد از پیشوند گروه ساخته می‌شود و می‌توانید دستی ویرایش کنید.</small>
+                            </div>
+                            <div class="set-row-field">
+                                <label class="set-switch">
+                                    <input type="checkbox" @bind="_form.AutoCodeFromCategory" />
+                                    <span class="set-switch-track" aria-hidden="true"></span>
+                                    <span>@(_form.AutoCodeFromCategory ? "فعال" : "غیرفعال")</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="set-row">
+                            <div class="set-row-text"><b>طول کد گروه</b><small>تعداد رقم‌های بخش گروه در کد نهایی (۱ تا ۶).</small></div>
+                            <div class="set-row-field">
+                                <input class="form-control" type="number" min="1" max="6" @bind="_form.CategoryCodeLength" />
+                                <span class="set-suffix">رقم</span>
+                            </div>
+                        </div>
+                        <div class="set-row">
+                            <div class="set-row-text"><b>طول بخش کد کالا</b><small>تعداد رقم‌های شمارهٔ سریال کالا در کد نهایی (۱ تا ۱۰).</small></div>
+                            <div class="set-row-field">
+                                <input class="form-control" type="number" min="1" max="10" @bind="_form.ProductCodeLength" />
+                                <span class="set-suffix">رقم</span>
+                            </div>
+                        </div>
+                        <div class="set-row">
+                            <div class="set-row-text"><b>جداکنندهٔ بخش‌ها</b><small>مثلاً «-» یا «/»؛ خالی یعنی بدون جداکننده.</small></div>
+                            <div class="set-row-field">
+                                <input class="form-control" maxlength="10" placeholder="خالی، -، / ..." @bind="_form.CodeDelimiter" />
+                            </div>
+                        </div>
+                        <div class="set-callout is-info">
+                            <Icon Name="help" Size="sm" />
+                            <span>نمونهٔ کد با تنظیمات فعلی: <b class="mono" data-fa-digits="off">@CodeSample</b></span>
+                        </div>
+                    </div>
+                </section>
+                break;
+
+            case SettingsTab.Unification:
+                <section class="set-panel">
+                    <header class="set-panel-head">
+                        <span class="set-panel-icon"><Icon Name="link" /></span>
+                        <div>
+                            <h2>یکپارچگی AutoPro و توتال</h2>
+                            <p>پیش‌بررسی فقط‌خواندنی؛ کد/بارکد و مانده‌ها را مقایسه می‌کند و هیچ تغییری اعمال نمی‌کند.</p>
+                        </div>
+                        <button class="btn-ghost" style="margin-inline-start:auto" disabled="@_unificationLoading" @onclick="LoadUnificationDryRunAsync">
+                            <Icon Name="refresh" Size="sm" /> <span>@(_unificationLoading ? "در حال بررسی…" : "اجرای پیش‌بررسی")</span>
+                        </button>
+                    </header>
+                    <div class="set-body">
+                        @if (_unificationError is not null) { <div class="alert-err"><Icon Name="warning" /> @_unificationError</div> }
+                        @if (_unification is null)
+                        {
+                            <div class="empty" style="padding:26px 0">برای دیدن گزارش تطبیق، «اجرای پیش‌بررسی» را بزنید.</div>
+                        }
+                        else
+                        {
+                            <div class="set-metrics">
+                                <div class="set-metric"><small>کالای قدیمی / توتال</small><b>@Labels.Qty(_unification.LegacyPartCount) <span>/ @Labels.Qty(_unification.TotallProductCount)</span></b></div>
+                                <div class="set-metric"><small>تطبیق با کد</small><b>@Labels.Qty(_unification.ExactCodeMatchCount)</b></div>
+                                <div class="set-metric"><small>تطبیق با بارکد</small><b>@Labels.Qty(_unification.ExactBarcodeMatchCount)</b></div>
+                                <div class="set-metric"><small>بدون تطبیق / مبهم</small><b>@Labels.Qty(_unification.UnmatchedLegacyPartCount) <span>/ @Labels.Qty(_unification.AmbiguousLegacyPartCount)</span></b></div>
+                                <div class="set-metric"><small>جمع موجودی قدیمی</small><b>@Labels.Qty(_unification.LegacyPartQuantityTotal)</b></div>
+                                <div class="set-metric"><small>جمع دفتر انبار قدیمی</small><b>@Labels.Qty(_unification.LegacyWarehouseQuantityTotal)</b></div>
+                                <div class="set-metric"><small>موجودی توتال</small><b>@Labels.Qty(_unification.TotallQuantityTotal)</b></div>
+                                <div class="set-metric"><small>تطبیق با اختلاف تعداد</small><b>@Labels.Qty(_unification.MatchedQuantityDiscrepancyCount)</b></div>
+                            </div>
+                            <div class="badge @(_unification.HasBlockingCatalogIssues || _unification.HasStockDifferences ? "badge-amber" : "badge-green")">
+                                @(_unification.HasBlockingCatalogIssues ? "پیش از نگاشت، موارد کاتالوگ نیازمند بازبینی‌اند"
+                                    : _unification.HasStockDifferences ? "کاتالوگ قابل تطبیق است؛ اختلاف موجودی باید بررسی شود"
+                                    : "کاتالوگ و مقدار تجمیعی تطبیق دارند؛ این گزارش مجوز cutover نیست")
+                            </div>
+                            @if (_unification.ReviewRows.Count > 0)
+                            {
+                                <div style="overflow:auto;margin-top:12px">
+                                    <table class="table-w">
+                                        <thead><tr><th>کالای قدیمی</th><th>کالای توتال</th><th>نتیجه</th><th>کلید</th><th>تعداد قدیم / توتال</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var row in _unification.ReviewRows)
+                                            {
+                                                <tr>
+                                                    <td>@row.LegacyCode · @row.LegacyName</td>
+                                                    <td>@(row.TotallCode is null ? "—" : $"{row.TotallCode} · {row.TotallName}")</td>
+                                                    <td>@row.MatchStatus</td>
+                                                    <td>@(row.MatchKey ?? "—")</td>
+                                                    <td>@Labels.Qty(row.LegacyQuantity) / @Labels.Qty(row.TotallQuantity)</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        }
+                    </div>
+                </section>
+                break;
+        }
+
+        <div class="set-savebar">
+            @if (IsDirty)
+            {
+                <span class="set-dirty"><Icon Name="warning" Size="sm" /> تغییرهای ذخیره‌نشده دارید</span>
+            }
+            else
+            {
+                <span class="set-savebar-note">همهٔ تغییرات ذخیره شده است.</span>
+            }
+            <button type="button" class="btn-ghost" disabled="@(_saving || !IsDirty)" @onclick="Reset">بازگرداندن</button>
+            <button type="button" class="btn-main" data-shortcut="save" disabled="@(_saving || !IsDirty)" @onclick="SaveAsync">
+                <Icon Name="save" Size="sm" /> <span>@(_saving ? "در حال ذخیره…" : "ذخیرهٔ تنظیمات")</span>
+            </button>
+        </div>
+    </div>
 }
-<section class="card" style="margin-top:14px">
- <div class="totall-grid-toolbar"><div><h3>پیش‌بررسی اتصال AutoPro و Totall</h3><p style="margin:4px 0 0;color:var(--muted);font-size:12px">فقط‌خواندنی؛ کد/بارکد و مانده‌ها را مقایسه می‌کند و هیچ تغییری اعمال نمی‌کند.</p></div><button class="btn-ghost" disabled="@_unificationLoading" @onclick="LoadUnificationDryRunAsync">@(_unificationLoading ? "در حال بررسی…" : "اجرای پیش‌بررسی")</button></div>
- @if (_unificationError is not null) { <div class="alert-err"><Icon Name="warning" /> @_unificationError</div> }
- @if (_unification is not null)
- {
-  <div class="grid grid-4" style="margin-top:12px">
-   <div><b>@_unification.LegacyPartCount / @_unification.TotallProductCount</b><br /><small>کالاهای قدیمی / Totall</small></div>
-   <div><b>@_unification.ExactCodeMatchCount</b><br /><small>تطبیق کد</small></div>
-   <div><b>@_unification.ExactBarcodeMatchCount</b><br /><small>تطبیق بارکد</small></div>
-   <div><b>@_unification.UnmatchedLegacyPartCount / @_unification.AmbiguousLegacyPartCount / @_unification.DuplicateTargetCount</b><br /><small>بدون تطبیق / مبهم / مقصد تکراری</small></div>
-   <div><b>@_unification.LegacyPartQuantityTotal.ToString("N0")</b><br /><small>جمع موجودی legacy Parts</small></div>
-   <div><b>@_unification.LegacyWarehouseQuantityTotal.ToString("N0")</b><br /><small>دفتر انبار قدیمی</small></div>
-   <div><b>@_unification.TotallQuantityTotal.ToString("N0")</b><br /><small>موجودی Totall</small></div>
-   <div><b>@_unification.MatchedQuantityDiscrepancyCount</b><br /><small>تطبیق‌یافته با اختلاف تعداد</small></div>
-   <div><b>@_unification.PendingPartRequestCount / @_unification.ApprovedPartRequestCount</b><br /><small>درخواست باز: در انتظار / تأییدشده</small></div>
-  </div>
-  <div class="badge @(_unification.HasBlockingCatalogIssues || _unification.HasStockDifferences ? "badge-amber" : "badge-green")" style="margin-top:12px">
-   @(_unification.HasBlockingCatalogIssues ? "پیش از نگاشت، موارد کاتالوگ نیازمند بازبینی‌اند" : _unification.HasStockDifferences ? "کاتالوگ قابل تطبیق است؛ اختلاف موجودی باید بررسی شود" : "کاتالوگ و مقدار تجمیعی تطبیق دارند؛ این گزارش مجوز cutover نیست")
-  </div>
-  @if (_unification.ReviewRows.Count > 0)
-  {
-   <div style="overflow:auto;margin-top:12px"><table class="table-w"><thead><tr><th>کالای قدیمی</th><th>کالای Totall</th><th>نتیجه</th><th>کلید</th><th>تعداد قدیم / Totall</th></tr></thead><tbody>
-   @foreach (var row in _unification.ReviewRows)
-   { <tr><td>@row.LegacyCode · @row.LegacyName</td><td>@(row.TotallCode is null ? "—" : $"{row.TotallCode} · {row.TotallName}")</td><td>@row.MatchStatus</td><td>@(row.MatchKey ?? "—")</td><td>@row.LegacyQuantity.ToString("N0") / @row.TotallQuantity.ToString("N0")</td></tr> }
-   </tbody></table></div>
-  }
- }
-</section>
-<TotallModal Open="@_modalOpen" Title="ویرایش تنظیمات انبار" Subtitle="تغییرات قیمت‌گذاری ممکن است باعث بازسازی دفتر و ماندهٔ اسناد قطعی شود." OnClose="CloseModal">
- @if(_error is not null){<div class="alert-err"><Icon Name="warning" /> @_error</div>}
- <h3>قواعد گردش و ارزش‌گذاری</h3>
- <div class="grid grid-2">
-  <label>روش قیمت‌گذاری پیش‌فرض<select class="form-select" @bind="_form.CostingMethod"><option value="Average">میانگین موزون</option><option value="FIFO">FIFO · اولین وارده</option><option value="LIFO">LIFO · آخرین وارده</option></select></label>
-  <label>اجازهٔ موجودی منفی<select class="form-select" @bind="_form.AllowNegativeStock"><option value="false">خیر · جلوگیری از قطعی‌سازی خروج مازاد</option><option value="true">بله · طبق سیاست انبار</option></select></label>
-  <label>مالیات پیش‌فرض (%)<input class="form-control" type="number" min="0" max="100" step="0.01" @bind="_form.DefaultVatRate" /></label>
-  <label>عوارض پیش‌فرض (%)<input class="form-control" type="number" min="0" max="100" step="0.01" @bind="_form.DefaultDutyRate" /></label>
- </div>
- <hr />
- <h3>ساختار کدینگ</h3>
- <div class="grid grid-2">
-  <label>طول کد گروه (۱ تا ۶)<input class="form-control" type="number" min="1" max="6" @bind="_form.CategoryCodeLength" /></label>
-  <label>طول بخش کد کالا (۱ تا ۱۰)<input class="form-control" type="number" min="1" max="10" @bind="_form.ProductCodeLength" /></label>
-  <label>جداکنندهٔ بخش‌های کد<input class="form-control" maxlength="10" @bind="_form.CodeDelimiter" placeholder="خالی، -، / ..." /></label>
-  <label class="form-check" style="padding-top:30px"><input class="form-check-input" type="checkbox" @bind="_form.AutoCodeFromCategory" /> تولید خودکار کد از گروه</label>
- </div>
- <button class="btn-main" style="margin-top:14px" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving?"در حال ذخیره…":"ذخیرهٔ تنظیمات") <span class="btn-key">(F1)</span></button>
-</TotallModal>
 
 </TotallInventoryShell>
-@code{
- private Totall.WarehousingSettingsDto _form=new(), _savedForm=new(); private Totall.TotallProductUnificationDryRunDto? _unification; private bool _loading=true,_saving,_modalOpen,_unificationLoading; private string? _error,_message,_unificationError;
- protected override async Task OnInitializedAsync(){try{_form=await Api.GetTotallSettingsAsync();_savedForm=CopySettings(_form);}catch(Exception ex){_error=ex.Message;}finally{_loading=false;}}
- private async Task LoadUnificationDryRunAsync(){_unificationLoading=true;_unificationError=null;try{_unification=await Api.GetTotallProductUnificationDryRunAsync();}catch(Exception ex){_unificationError=ex.Message;}finally{_unificationLoading=false;}}
- private void OpenSettingsModal(){_form=CopySettings(_savedForm);_modalOpen=true;}
- private void CloseModal(){_form=CopySettings(_savedForm);_modalOpen=false;}
- private static Totall.WarehousingSettingsDto CopySettings(Totall.WarehousingSettingsDto x)=>new(){Id=x.Id,CostingMethod=x.CostingMethod,AllowNegativeStock=x.AllowNegativeStock,DefaultVatRate=x.DefaultVatRate,DefaultDutyRate=x.DefaultDutyRate,CategoryCodeLength=x.CategoryCodeLength,ProductCodeLength=x.ProductCodeLength,AutoCodeFromCategory=x.AutoCodeFromCategory,CodeDelimiter=x.CodeDelimiter};
- private static string CostingLabel(string? value)=>value?.ToUpperInvariant() switch {"FIFO"=>"FIFO · اولین وارده","LIFO"=>"LIFO · آخرین وارده",_=>"میانگین موزون"};
- private async Task SaveAsync(){_saving=true;_error=_message=null;try{var input=new Totall.WarehousingSettingsInput{CostingMethod=_form.CostingMethod,AllowNegativeStock=_form.AllowNegativeStock,DefaultVatRate=_form.DefaultVatRate,DefaultDutyRate=_form.DefaultDutyRate,CategoryCodeLength=_form.CategoryCodeLength,ProductCodeLength=_form.ProductCodeLength,AutoCodeFromCategory=_form.AutoCodeFromCategory,CodeDelimiter=_form.CodeDelimiter};var(ok,err,saved)=await Api.SaveTotallSettingsAsync(input);if(!ok){_error=err;return;}if(saved is not null)_form=saved;_savedForm=CopySettings(_form);_message="تنظیمات ذخیره شد و مانده‌های لازم بازسازی شدند.";_modalOpen=false;}catch(Exception ex){_error=ex.Message;}finally{_saving=false;}}
+
+@code {
+    // هر تب یک ورودی در این فهرست دارد؛ افزودن تب تازه = یک DebugKey/عنوان/آیکون + یک case در switch.
+    private enum SettingsTab { Warehouse, Tax, Coding, Unification }
+
+    private sealed record SettingsTabInfo(SettingsTab Key, string Title, string Icon);
+
+    private static readonly SettingsTabInfo[] Tabs =
+    [
+        new(SettingsTab.Warehouse, "قواعد انبار", "box"),
+        new(SettingsTab.Tax, "مالیات و عوارض", "receipt"),
+        new(SettingsTab.Coding, "ساختار کدینگ", "tag"),
+        new(SettingsTab.Unification, "یکپارچگی AutoPro", "link")
+    ];
+
+    private SettingsTab _tab = SettingsTab.Warehouse;
+    private Totall.WarehousingSettingsDto _form = new(), _savedForm = new();
+    private Totall.TotallProductUnificationDryRunDto? _unification;
+    private bool _loading = true, _saving, _unificationLoading;
+    private string? _error, _message, _unificationError;
+
+    private bool IsDirty => _form.CostingMethod != _savedForm.CostingMethod
+        || _form.AllowNegativeStock != _savedForm.AllowNegativeStock
+        || _form.DefaultVatRate != _savedForm.DefaultVatRate
+        || _form.DefaultDutyRate != _savedForm.DefaultDutyRate
+        || _form.CategoryCodeLength != _savedForm.CategoryCodeLength
+        || _form.ProductCodeLength != _savedForm.ProductCodeLength
+        || _form.AutoCodeFromCategory != _savedForm.AutoCodeFromCategory
+        || (_form.CodeDelimiter ?? "") != (_savedForm.CodeDelimiter ?? "");
+
+    private string CodeSample
+    {
+        get
+        {
+            var group = new string('0', Math.Clamp(_form.CategoryCodeLength, 1, 6));
+            var code = new string('0', Math.Clamp(_form.ProductCodeLength, 1, 10));
+            var sep = string.IsNullOrWhiteSpace(_form.CodeDelimiter) ? "" : _form.CodeDelimiter;
+            return $"{group}{sep}{code}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _form = await Api.GetTotallSettingsAsync();
+            _savedForm = CopySettings(_form);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadUnificationDryRunAsync()
+    {
+        _unificationLoading = true;
+        _unificationError = null;
+        try { _unification = await Api.GetTotallProductUnificationDryRunAsync(); }
+        catch (Exception ex) { _unificationError = ex.Message; }
+        finally { _unificationLoading = false; }
+    }
+
+    private void Reset()
+    {
+        _form = CopySettings(_savedForm);
+        _error = _message = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = _message = null;
+        try
+        {
+            var input = new Totall.WarehousingSettingsInput
+            {
+                CostingMethod = _form.CostingMethod,
+                AllowNegativeStock = _form.AllowNegativeStock,
+                DefaultVatRate = _form.DefaultVatRate,
+                DefaultDutyRate = _form.DefaultDutyRate,
+                CategoryCodeLength = _form.CategoryCodeLength,
+                ProductCodeLength = _form.ProductCodeLength,
+                AutoCodeFromCategory = _form.AutoCodeFromCategory,
+                CodeDelimiter = _form.CodeDelimiter
+            };
+            var (ok, err, saved) = await Api.SaveTotallSettingsAsync(input);
+            if (!ok) { _error = err; return; }
+            if (saved is not null) _form = saved;
+            _savedForm = CopySettings(_form);
+            _message = "تنظیمات ذخیره شد و مانده‌های لازم بازسازی شدند.";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private static Totall.WarehousingSettingsDto CopySettings(Totall.WarehousingSettingsDto x) => new()
+    {
+        Id = x.Id,
+        CostingMethod = x.CostingMethod,
+        AllowNegativeStock = x.AllowNegativeStock,
+        DefaultVatRate = x.DefaultVatRate,
+        DefaultDutyRate = x.DefaultDutyRate,
+        CategoryCodeLength = x.CategoryCodeLength,
+        ProductCodeLength = x.ProductCodeLength,
+        AutoCodeFromCategory = x.AutoCodeFromCategory,
+        CodeDelimiter = x.CodeDelimiter
+    };
 }

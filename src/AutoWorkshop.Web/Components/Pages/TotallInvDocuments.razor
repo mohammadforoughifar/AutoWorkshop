@@ -227,7 +227,7 @@
                @if(a.ValueType==Totall.AttributeValueType.List){<select class="form-select" value="@v.OptionId" @onchange="e=>SetAttributeOption(l,a.AttributeId,e.Value?.ToString())"><option value="">انتخاب</option>@foreach(var option in a.Options){<option value="@option.Id">@option.Title</option>}</select>}
                else if(a.ValueType==Totall.AttributeValueType.Boolean){<select class="form-select" value="@BoolText(v.BoolValue)" @onchange="e=>SetAttributeBool(l,a.AttributeId,e.Value?.ToString())"><option value="">انتخاب</option><option value="true">بله</option><option value="false">خیر</option></select>}
                else if(a.ValueType==Totall.AttributeValueType.Number){<input class="form-control" type="number" step="1" value="@NumberInput(v.NumberValue)" @onchange="e=>SetAttributeNumber(l,a.AttributeId,e.Value?.ToString())" />}
-               else if(a.ValueType==Totall.AttributeValueType.Date){<input class="form-control" type="date" value="@DateInput(v.DateValue)" @onchange="e=>SetAttributeDate(l,a.AttributeId,e.Value?.ToString())" />}
+               else if(a.ValueType==Totall.AttributeValueType.Date){<JalaliDateInput Value="v.DateValue" ValueChanged="@(d => SetAttributeDate(l,a.AttributeId,d))" />}
                else {<input class="form-control" value="@v.TextValue" @onchange="e=>SetAttributeText(l,a.AttributeId,e.Value?.ToString())" />}
               </label>
              }
@@ -445,10 +445,9 @@
  private static void SetAttributeOption(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.OptionId=int.TryParse(raw,out var n)?n:null;}
  private static void SetAttributeBool(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.BoolValue=bool.TryParse(raw,out var b)?b:null;}
  private static void SetAttributeNumber(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.NumberValue=decimal.TryParse(raw,System.Globalization.NumberStyles.Any,System.Globalization.CultureInfo.InvariantCulture,out var n)?Labels.Whole(n):null;}
- private static void SetAttributeDate(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.DateValue=DateTime.TryParse(raw,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var d)?d:null;}
+ private static void SetAttributeDate(Totall.InvDocLineInput line,int id,DateTime? value){FindAttribute(line,id).DateValue=value;}
  private static void SetAttributeText(Totall.InvDocLineInput line,int id,string? raw){FindAttribute(line,id).TextValue=raw;}
  private static string BoolText(bool? value)=>value?.ToString().ToLowerInvariant()??"";
- private static string DateInput(DateTime? value)=>value?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)??"";
  private static string NumberInput(decimal? value)=>value.HasValue?Labels.WholeText(value.Value):"";
  private static string UtcDisplay(DateTime value)=>DateTime.SpecifyKind(value,DateTimeKind.Utc).ToString("yyyy/MM/dd HH:mm 'UTC'",CultureInfo.InvariantCulture);
  private static readonly PersianCalendar JalaliCalendar=new();

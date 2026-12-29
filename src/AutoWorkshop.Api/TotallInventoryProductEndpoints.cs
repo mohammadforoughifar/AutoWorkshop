@@ -1,3 +1,4 @@
+using AutoWorkshop.Domain;
 using AutoWorkshop.Domain.TotallInventory;
 using AutoWorkshop.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -211,6 +212,7 @@ public static class TotallInventoryProductEndpoints
                 value.DateValue = incoming.DateValue;
             }
             await db.SaveChangesAsync();
+            await SaveCompatibilityAsync(db, entity.Id, input);
             await tx.CommitAsync();
             // کالای ERP همین لحظه به کاتالوگ قطعات تعمیرگاه بازتاب می‌شود تا در ایستگاه/انبار قابل انتخاب باشد.
             await ErpCatalogSync.SyncProductAsync(db, entity.Id);
@@ -226,6 +228,16 @@ public static class TotallInventoryProductEndpoints
         })
         .WithSummary("Mirror every active ERP product into the workshop part catalog (Parts)")
         .WithDescription("کالاهایی که در «تعریف کالا» ثبت می‌شوند منبع حقیقت‌اند؛ این عملیات آن‌ها را در جدول قطعات تعمیرگاه بازتاب می‌دهد تا در درخواست ایستگاه و بقیهٔ بخش‌ها دیده شوند.");
+
+        // پیشنهاد جانشین/کالای سازگار برای کالایی که موجودی کافی ندارد
+        // (مثلاً درخواست «بوش پراید» و موجود نبودن آن؛ «بوش چرخ شاهین» به‌عنوان گزینه پیشنهاد می‌شود).
+        group.MapGet("/{id:int}/alternatives", async (int id, int? warehouseId, WorkshopDbContext db) =>
+        {
+            var product = await db.TotallProducts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            if (product is null) return Results.NotFound();
+            return Results.Ok(await BuildAlternativesAsync(db, product, warehouseId is > 0 ? warehouseId : null));
+        })
+        .WithSummary("Substitute / compatible products for an out-of-stock item");
 
         group.MapDelete("/{id:int}", async (int id, WorkshopDbContext db) =>
         {
@@ -255,6 +267,7 @@ public static class TotallInventoryProductEndpoints
         var chain = p.CategoryId is int categoryId ? await CategoryChainAsync(db, categoryId) : new List<int>();
         var savedValues = await db.TotallProductAttributeValues.AsNoTracking().Where(v => v.ProductId == p.Id).ToListAsync();
         var savedAttributeIds = savedValues.Select(v => v.AttributeId).ToArray();
+        var (vehicleKeys, substituteDetails) = await ReadCompatibilityAsync(db, p.Id);
         var definitions = await db.TotallProductAttributes.AsNoTracking()
             .Where(a => (a.IsActive && (a.CategoryId == null || chain.Contains(a.CategoryId.Value))) || savedAttributeIds.Contains(a.Id))
             .OrderBy(a => a.SortOrder).ThenBy(a => a.Name).ToListAsync();
@@ -288,8 +301,175 @@ public static class TotallInventoryProductEndpoints
             AvgCost = stock.Sum(s => s.Quantity) != 0 ? stock.Sum(s => s.Value) / stock.Sum(s => s.Quantity) : 0,
             Attributes = attributes.Select(a => new ProductAttributeValueInput { AttributeId = a.AttributeId, OptionId = a.OptionId,
                 TextValue = a.TextValue, NumberValue = a.NumberValue, BoolValue = a.BoolValue, DateValue = a.DateValue }).ToList(),
-            AttributeDetails = attributes
+            AttributeDetails = attributes,
+            VehicleKeys = vehicleKeys,
+            Substitutes = substituteDetails.Select(x => new ProductSubstituteInput
+            {
+                SubstituteProductId = x.ProductId, IsEquivalent = x.IsEquivalent, Note = x.Note
+            }).ToList(),
+            SubstituteDetails = substituteDetails
         };
+    }
+
+    /// <summary>کلیدهای خودروی سازگار و جانشین‌های کالا (از هر دو جهت پیوند).</summary>
+    private static async Task<(List<string> VehicleKeys, List<ProductSubstituteDto> Substitutes)> ReadCompatibilityAsync(WorkshopDbContext db, int productId)
+    {
+        var vehicleKeys = await db.TotallProductVehicleFits.AsNoTracking()
+            .Where(f => f.ProductId == productId).OrderBy(f => f.CarKey).Select(f => f.CarKey).ToListAsync();
+        var links = await db.TotallProductSubstitutes.AsNoTracking()
+            .Where(l => l.ProductId == productId || l.SubstituteProductId == productId).ToListAsync();
+        if (links.Count == 0) return (vehicleKeys, new List<ProductSubstituteDto>());
+        var otherIds = links.Select(l => l.ProductId == productId ? l.SubstituteProductId : l.ProductId).Distinct().ToArray();
+        var others = await db.TotallProducts.AsNoTracking().Where(p => otherIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Code, p.Name, p.Brand, p.Unit }).ToListAsync();
+        var stockRows = await db.TotallInvStocks.AsNoTracking().Where(s => otherIds.Contains(s.ProductId))
+            .Select(s => new { s.ProductId, s.Quantity }).ToListAsync();
+        var result = new List<ProductSubstituteDto>();
+        foreach (var link in links)
+        {
+            var otherId = link.ProductId == productId ? link.SubstituteProductId : link.ProductId;
+            var other = others.FirstOrDefault(o => o.Id == otherId);
+            if (other is null) continue;
+            result.Add(new ProductSubstituteDto
+            {
+                ProductId = other.Id, Code = other.Code, Name = other.Name, Brand = other.Brand,
+                Unit = string.IsNullOrWhiteSpace(other.Unit) ? "عدد" : other.Unit,
+                Stock = stockRows.Where(x => x.ProductId == otherId).Sum(x => x.Quantity),
+                IsEquivalent = link.IsEquivalent, Note = link.Note
+            });
+        }
+        return (vehicleKeys, result.OrderByDescending(s => s.IsEquivalent).ThenByDescending(s => s.Stock).ThenBy(s => s.Name).ToList());
+    }
+
+    /// <summary>ذخیرهٔ سازگاری خودروها و پیوندهای جانشینی (جفت‌ها نرمال‌سازی می‌شوند).</summary>
+    private static async Task SaveCompatibilityAsync(WorkshopDbContext db, int productId, ProductInput input)
+    {
+        if (input.VehicleKeys is null && input.Substitutes is null) return;
+
+        var keys = (input.VehicleKeys ?? new()).Where(k => !string.IsNullOrWhiteSpace(k))
+            .Select(k => k.Trim()).Distinct()
+            .Where(k => CarModels.All.Any(c => c.Key == k)).ToList();
+        if (input.VehicleKeys is not null)
+        {
+            var currentFits = await db.TotallProductVehicleFits.Where(f => f.ProductId == productId).ToListAsync();
+            db.TotallProductVehicleFits.RemoveRange(currentFits.Where(f => !keys.Contains(f.CarKey)));
+            foreach (var key in keys.Where(k => currentFits.All(f => f.CarKey != k)))
+                db.TotallProductVehicleFits.Add(new ProductVehicleFit { ProductId = productId, CarKey = key });
+        }
+        if (input.Substitutes is null)
+        {
+            await db.SaveChangesAsync();
+            return;
+        }
+
+        var requested = (input.Substitutes ?? new())
+            .Where(s => s.SubstituteProductId > 0 && s.SubstituteProductId != productId)
+            .GroupBy(s => s.SubstituteProductId).Select(g => g.First()).ToList();
+        var validIds = await db.TotallProducts.Where(p => requested.Select(r => r.SubstituteProductId).Contains(p.Id))
+            .Select(p => p.Id).ToListAsync();
+        var desired = requested.Where(r => validIds.Contains(r.SubstituteProductId))
+            .Select(r => new
+            {
+                PairA = Math.Min(productId, r.SubstituteProductId),
+                PairB = Math.Max(productId, r.SubstituteProductId),
+                r.IsEquivalent,
+                Note = string.IsNullOrWhiteSpace(r.Note) ? null : r.Note!.Trim()
+            })
+            .GroupBy(r => new { r.PairA, r.PairB }).Select(g => g.First()).ToList();
+
+        var existing = await db.TotallProductSubstitutes
+            .Where(l => l.ProductId == productId || l.SubstituteProductId == productId).ToListAsync();
+        db.TotallProductSubstitutes.RemoveRange(existing.Where(l =>
+            !desired.Any(d => d.PairA == l.ProductId && d.PairB == l.SubstituteProductId)));
+        foreach (var d in desired)
+        {
+            var link = existing.FirstOrDefault(l => l.ProductId == d.PairA && l.SubstituteProductId == d.PairB);
+            if (link is null)
+            {
+                link = new ProductSubstituteLink { ProductId = d.PairA, SubstituteProductId = d.PairB };
+                db.TotallProductSubstitutes.Add(link);
+            }
+            link.IsEquivalent = d.IsEquivalent;
+            link.Note = d.Note;
+        }
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>کالاهای قابل پیشنهاد به‌جای یک کالا: جانشین‌های تعریف‌شده + کالاهای سازگار با همان خودرو + هم‌بارکد.</summary>
+    private static async Task<ProductAlternativesResult> BuildAlternativesAsync(WorkshopDbContext db, Product product, int? warehouseId)
+    {
+        var result = new ProductAlternativesResult { ProductId = product.Id, ProductName = product.Name };
+        var rows = await db.TotallInvStocks.AsNoTracking()
+            .Where(s => warehouseId == null || s.WarehouseId == warehouseId)
+            .Select(s => new { s.ProductId, s.Quantity }).ToListAsync();
+        var stockOf = (int pid) => rows.Where(r => r.ProductId == pid).Sum(r => r.Quantity);
+        result.ProductStock = stockOf(product.Id);
+
+        var candidates = new Dictionary<int, ProductAlternativeDto>();
+        void Add(int productId, string reason, string? note, bool equivalent, List<string>? shared = null)
+        {
+            if (productId == product.Id || candidates.ContainsKey(productId)) return;
+            candidates[productId] = new ProductAlternativeDto
+            {
+                ProductId = productId, Reason = reason, Note = note, IsEquivalent = equivalent,
+                SharedVehicles = shared ?? new List<string>()
+            };
+        }
+
+        var myKeys = await db.TotallProductVehicleFits.AsNoTracking().Where(f => f.ProductId == product.Id)
+            .Select(f => f.CarKey).ToListAsync();
+        var links = await db.TotallProductSubstitutes.AsNoTracking()
+            .Where(l => l.ProductId == product.Id || l.SubstituteProductId == product.Id).ToListAsync();
+        foreach (var link in links)
+            Add(link.ProductId == product.Id ? link.SubstituteProductId : link.ProductId,
+                "جانشین تعریف‌شده", link.Note, link.IsEquivalent, myKeys);
+
+        if (myKeys.Count > 0)
+        {
+            var sameVehicle = await db.TotallProductVehicleFits.AsNoTracking()
+                .Where(f => myKeys.Contains(f.CarKey) && f.ProductId != product.Id)
+                .Select(f => new { f.ProductId, f.CarKey }).ToListAsync();
+            foreach (var group in sameVehicle.GroupBy(x => x.ProductId))
+                Add(group.Key, "سازگار با همان خودرو", null, false, group.Select(g => g.CarKey).Distinct().ToList());
+        }
+
+        var barcode = product.Barcode?.Trim();
+        var partNumber = product.PartNumber?.Trim();
+        if (!string.IsNullOrWhiteSpace(barcode) || !string.IsNullOrWhiteSpace(partNumber))
+        {
+            var sameKey = await db.TotallProducts.AsNoTracking()
+                .Where(p => p.Id != product.Id && p.IsActive
+                    && ((!string.IsNullOrEmpty(barcode) && p.Barcode == barcode)
+                        || (!string.IsNullOrEmpty(partNumber) && p.PartNumber == partNumber)))
+                .Select(p => p.Id).ToListAsync();
+            foreach (var pid in sameKey) Add(pid, "همان بارکد/پارت‌نامبر", null, true, myKeys);
+        }
+
+        if (candidates.Count == 0) return result;
+        var ids = candidates.Keys.ToArray();
+        // اشتراک واقعی خودروها: کلیدهایی که هم کالای مبنا و هم کالای پیشنهادی با آن‌ها سازگارند.
+        var candidateFits = await db.TotallProductVehicleFits.AsNoTracking()
+            .Where(f => ids.Contains(f.ProductId)).Select(f => new { f.ProductId, f.CarKey }).ToListAsync();
+        foreach (var candidate in candidates.Values)
+            candidate.SharedVehicles = candidateFits.Where(f => f.ProductId == candidate.ProductId)
+                .Select(f => f.CarKey).Where(myKeys.Contains).Distinct().ToList();
+        var infos = await db.TotallProducts.AsNoTracking().Where(p => ids.Contains(p.Id) && p.IsActive)
+            .Select(p => new { p.Id, p.Code, p.Name, p.Brand, p.Unit }).ToListAsync();
+        result.Items = candidates.Values
+            .Join(infos, c => c.ProductId, i => i.Id, (c, i) =>
+            {
+                c.Code = i.Code; c.Name = i.Name; c.Brand = i.Brand;
+                c.Unit = string.IsNullOrWhiteSpace(i.Unit) ? "عدد" : i.Unit;
+                c.Stock = stockOf(i.Id);
+                return c;
+            })
+            .OrderByDescending(c => c.Stock > 0)
+            .ThenByDescending(c => c.IsEquivalent)
+            .ThenByDescending(c => c.Stock)
+            .ThenBy(c => c.Name)
+            .Take(20)
+            .ToList();
+        return result;
     }
 
     private static async Task<string?> ValidateAttributesAsync(WorkshopDbContext db, int productId, int? categoryId, List<ProductAttributeValueInput> incoming)

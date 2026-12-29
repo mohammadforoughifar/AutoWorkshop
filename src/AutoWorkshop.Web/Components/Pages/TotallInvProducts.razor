@@ -1,6 +1,7 @@
 @page "/inv/products"
 @attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
 @rendermode InteractiveServer
+@using AutoWorkshop.Domain
 @using AutoWorkshop.Domain.TotallInventory
 @inject WorkshopApiClient Api
 @inject IJSRuntime JS
@@ -348,6 +349,47 @@
     .pv-track { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; background: #f6f8f7; border: 1px solid #e9eeec; color: #94a3b8; font-size: 11.5px; font-weight: 700; }
     .pv-track.is-on { background: #eff7f5; border-color: #d9ece6; color: #0f766e; }
     .pv-attrs h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 800; color: var(--ink); }
+    .pv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pv-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; background: #f0f8f6; border: 1px solid #dcefe9; color: #12695f; font-size: 11px; font-weight: 700; }
+    .pv-chip.is-eq { background: #eef7ff; border-color: #d6e9fb; color: #1d4ed8; }
+    .pv-subs { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .pv-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 11px; border-radius: 10px; background: #fbfdfc; border: 1px solid #eef2f0; font-size: 12px; }
+    .pv-sub b { color: var(--ink); }
+    .pv-sub small { color: var(--muted); font-size: 11px; }
+    .pv-sub-stock { margin-inline-start: auto; font-size: 11px; color: #0f766e; font-weight: 700; }
+
+    /* ---- مرحلهٔ سازگاری و جانشین ---- */
+    .pw-veh-groups { display: flex; flex-direction: column; gap: 9px; }
+    .pw-veh-group { display: flex; gap: 8px; align-items: flex-start; }
+    .pw-veh-brand { flex: 0 0 88px; font-size: 11px; font-weight: 800; color: var(--muted); padding-top: 6px; }
+    .pw-veh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pw-veh-chip {
+        display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 999px; cursor: pointer;
+        border: 1px solid #e4ebe8; background: #fff; color: #475569; font: inherit; font-size: 11.5px; font-weight: 650;
+        transition: all .14s;
+    }
+    .pw-veh-chip:hover { border-color: #b7e0d7; color: #0f766e; }
+    .pw-veh-chip.is-on { background: #e9f7f3; border-color: #8fd5c6; color: #0b6b60; }
+    .pw-sub-list { display: flex; flex-direction: column; gap: 7px; margin-top: 6px; }
+    .pw-sub-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 9px 11px; border-radius: 11px; border: 1px solid #eef2f0; background: #fbfdfc; }
+    .pw-sub-text { min-width: 170px; }
+    .pw-sub-text b { display: block; font-size: 12.5px; color: var(--ink); }
+    .pw-sub-text small { font-size: 11px; color: var(--muted); }
+    .pw-sub-equiv { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #475569; font-weight: 650; }
+    .pw-sub-equiv input { width: 15px; height: 15px; accent-color: var(--teal); }
+    .pw-sub-note { flex: 1 1 160px; min-width: 130px; height: 36px; }
+    .pw-sub-del { border: 0; background: #fef2f2; color: #dc2626; border-radius: 9px; width: 32px; height: 32px; cursor: pointer; display: grid; place-items: center; }
+    .pw-sub-search { margin-top: 9px; }
+    .pw-sub-results { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; max-height: 220px; overflow: auto; }
+    .pw-sub-pick {
+        display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; cursor: pointer;
+        padding: 9px 12px; border-radius: 10px; border: 1px solid #eef2f0; background: #fff; font: inherit; color: var(--ink);
+    }
+    .pw-sub-pick:hover { border-color: #b7e0d7; background: #f7fdfb; }
+    .pw-sub-pick-main { display: flex; flex-direction: column; }
+    .pw-sub-pick-main b { font-size: 12.5px; }
+    .pw-sub-pick-main small { font-size: 11px; color: var(--muted); }
+    .pw-sub-pick-meta { margin-inline-start: auto; font-size: 11px; color: #0f766e; font-weight: 700; }
     .pv-attr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .pv-attr { padding: 8px 11px; border-radius: 10px; background: #fbfdfc; border: 1px solid #eef2f0; display: flex; flex-direction: column; gap: 2px; }
     .pv-attr small { color: var(--muted); font-size: 10.5px; }
@@ -706,6 +748,37 @@
                                 <div class="pv-attr"><small>@a.AttributeName</small><b>@value</b></div>
                             }
                         </div>
+                    </div>
+                }
+
+                @if (pv.VehicleKeys.Count > 0 || pv.SubstituteDetails.Count > 0)
+                {
+                    <div class="pv-attrs">
+                        <h4>سازگاری و جانشین</h4>
+                        @if (pv.VehicleKeys.Count > 0)
+                        {
+                            <div class="pv-chips">
+                                @foreach (var key in pv.VehicleKeys)
+                                {
+                                    var car = CarModels.ByKey(key);
+                                    <span class="pv-chip"><Icon Name="car" Size="sm" /> @car.Brand @car.Model</span>
+                                }
+                            </div>
+                        }
+                        @if (pv.SubstituteDetails.Count > 0)
+                        {
+                            <div class="pv-subs">
+                                @foreach (var sub in pv.SubstituteDetails)
+                                {
+                                    <div class="pv-sub">
+                                        <b>@sub.Name</b>
+                                        <small class="mono" data-fa-digits="off">@sub.Code</small>
+                                        <span class="pv-chip @(sub.IsEquivalent ? "is-eq" : null)">@(sub.IsEquivalent ? "هم‌ارز کامل" : "جانشین")</span>
+                                        <span class="pv-sub-stock">موجودی: @Labels.Qty(sub.Stock) @sub.Unit</span>
+                                    </div>
+                                }
+                            </div>
+                        }
                     </div>
                 }
 
@@ -1108,7 +1181,7 @@
                                                     <label class="pw-switch"><input type="checkbox" @bind="a.BoolValue" /><span class="pw-switch-track" aria-hidden="true"></span><span>بله</span></label>
                                                     break;
                                                 case AttributeValueType.Date:
-                                                    <input class="form-control pw-form-control" type="date" @bind="a.DateValue" />
+                                                    <JalaliDateInput Value="a.DateValue" ValueChanged="@(v => a.DateValue = v)" />
                                                     break;
                                                 case AttributeValueType.List:
                                                     <select class="form-select" @bind="a.OptionId">
@@ -1155,6 +1228,81 @@
                         break;
 
                     case 6:
+                        var selectedKeys = VehicleKeys;
+                        <div class="pw-info"><span aria-hidden="true"><Icon Name="link" /></span><span>کالای مشترک بین چند خودرو: اگر این کالا روی چند مدل خودرو نصب می‌شود، همه را انتخاب کنید و در صورت لزوم کالای جانشین تعریف کنید تا هنگام کسری موجودی، انباردار گزینهٔ قابل‌مصرف ببیند.</span></div>
+
+                        <div class="pw-field">
+                            <span class="pw-label"><Icon Name="car" /> خودروهای سازگار <small class="pw-hint">(@Labels.Qty(selectedKeys.Count) انتخاب‌شده)</small></span>
+                            <div class="pw-veh-groups">
+                                @foreach (var brandGroup in VehicleCatalog)
+                                {
+                                    <div class="pw-veh-group">
+                                        <span class="pw-veh-brand">@brandGroup.Key</span>
+                                        <div class="pw-veh-chips">
+                                            @foreach (var car in brandGroup.Value)
+                                            {
+                                                var on = selectedKeys.Contains(car.Key);
+                                                var carKey = car.Key;
+                                                <button type="button" class="pw-veh-chip @(on ? "is-on" : null)" aria-pressed="@on" @onclick="() => ToggleVehicle(carKey)">
+                                                    @if (on) { <Icon Name="check" Size="sm" /> }
+                                                    <span>@car.Model</span>
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            <span class="pw-hint">اگر هیچ خودرویی انتخاب نشود، کالا «عمومی» در نظر گرفته می‌شود.</span>
+                        </div>
+
+                        <div class="pw-field">
+                            <span class="pw-label"><Icon Name="refresh" /> کالاهای جانشین <small class="pw-hint">(@Labels.Qty(Substitutes.Count) مورد)</small></span>
+                            <span class="pw-hint">کالاهایی که در صورت نبود موجودی می‌توانند به‌جای این کالا تحویل داده شوند (مثلاً «بوش چرخ شاهین» به‌جای «بوش چرخ پراید»).</span>
+
+                            @if (Substitutes.Count > 0)
+                            {
+                                <div class="pw-sub-list">
+                                    @foreach (var sub in Substitutes.ToList())
+                                    {
+                                        var info = _substituteInfo.FirstOrDefault(i => i.ProductId == sub.SubstituteProductId);
+                                        var captured = sub;
+                                        <div class="pw-sub-row">
+                                            <div class="pw-sub-text">
+                                                <b>@(info?.Name ?? $"کالای #{sub.SubstituteProductId}")</b>
+                                                <small><span class="mono" data-fa-digits="off">@(info?.Code ?? "")</span>@(string.IsNullOrWhiteSpace(info?.Brand) ? "" : $" · {info.Brand}")</small>
+                                            </div>
+                                            <label class="pw-sub-equiv">
+                                                <input type="checkbox" checked="@sub.IsEquivalent" @onchange="e => captured.IsEquivalent = e.Value is bool b && b" />
+                                                <span>هم‌ارز کامل</span>
+                                            </label>
+                                            <input class="form-control pw-form-control pw-sub-note" maxlength="300" placeholder="توضیح تفاوت (اختیاری)" @bind="captured.Note" />
+                                            <button type="button" class="pw-sub-del" title="حذف از فهرست" aria-label="حذف جانشین" @onclick="() => RemoveSubstitute(captured.SubstituteProductId)"><Icon Name="trash" Size="sm" /></button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+
+                            <div class="pw-sub-search">
+                                <input class="form-control pw-form-control" type="text" placeholder="جستجوی کالای جانشین با نام، کد، بارکد یا پارت‌نامبر…" value="@_subSearch" @oninput="SubstituteSearchChanged" />
+                                @if (_subSearching) { <span class="pw-hint">در حال جستجو…</span> }
+                            </div>
+                            @if (_subResults.Count > 0)
+                            {
+                                <div class="pw-sub-results">
+                                    @foreach (var candidate in _subResults)
+                                    {
+                                        <button type="button" class="pw-sub-pick" @onclick="() => AddSubstitute(candidate)">
+                                            <span class="pw-sub-pick-main"><b>@candidate.Name</b><small class="mono" data-fa-digits="off">@candidate.Code</small></span>
+                                            <span class="pw-sub-pick-meta">موجودی: @Labels.Qty(candidate.TotalStock) @candidate.Unit</span>
+                                            <Icon Name="plus" Size="sm" />
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                        break;
+
+                    case 7:
                         <label class="pw-field">
                             <span class="pw-label">شرح کالا</span>
                             <textarea class="form-control pw-form-control" rows="3" maxlength="4000" placeholder="توضیحاتی که در فاکتور و گزارش‌ها دیده می‌شود…" @bind="_form.Description"></textarea>
@@ -1282,6 +1430,7 @@
         new("انبار و موجودی", "box"),
         new("ویژگی‌ها", "grid"),
         new("ضریب مصرف", "calculator"),
+        new("سازگاری و جانشین", "link"),
         new("شرح و تصویر", "image")
     ];
 
@@ -1291,6 +1440,18 @@
     private List<ProductAttributeValueDto> _attributeFields = new();
     private List<ProductAttributeDto> _allAttributes = new();
     private ProductInput _form = new();
+    // ---- سازگاری با خودرو و کالاهای جانشین ----
+    private List<ProductSubstituteDto> _substituteInfo = new();
+    private List<ProductDto> _subResults = new();
+    private string _subSearch = "";
+    private bool _subSearching;
+    // دسترسی امن به فهرست‌های سازگاری؛ null یعنی «در این ذخیره دست نزن» و اولین دسترسی آن را می‌سازد.
+    private List<string> VehicleKeys => _form.VehicleKeys ??= new();
+    private List<ProductSubstituteInput> Substitutes => _form.Substitutes ??= new();
+    private static readonly Dictionary<string, List<CarModelProfile>> VehicleCatalog = CarModels.All
+        .Where(c => c.Key != "default")
+        .GroupBy(c => string.IsNullOrWhiteSpace(c.Brand) ? "سایر" : c.Brand)
+        .ToDictionary(g => g.Key, g => g.ToList());
     private string _search = "";
     private int _filterCategory, _filterWarehouse, _tab, _pageSkip, _pageTake = 25, _totalCount;
     private bool _loading = true, _saving, _modalOpen;
@@ -1534,6 +1695,49 @@
         _error = null;
         _attrPickerOpen = false;
     }
+    private void ToggleVehicle(string carKey)
+    {
+        if (VehicleKeys.Contains(carKey)) VehicleKeys.Remove(carKey);
+        else VehicleKeys.Add(carKey);
+    }
+
+    private async Task SubstituteSearchChanged(ChangeEventArgs e)
+    {
+        _subSearch = e.Value?.ToString() ?? "";
+        if (_subSearch.Trim().Length < 2) { _subResults = new(); return; }
+        _subSearching = true;
+        try
+        {
+            var found = await Api.GetTotallProductsAsync(_subSearch.Trim(), activeOnly: true);
+            _subResults = found
+                .Where(p => p.Id != _form.Id && Substitutes.All(x => x.SubstituteProductId != p.Id))
+                .Take(6).ToList();
+        }
+        catch { _subResults = new(); }
+        finally { _subSearching = false; }
+    }
+
+    private void AddSubstitute(ProductDto candidate)
+    {
+        if (Substitutes.Any(x => x.SubstituteProductId == candidate.Id)) return;
+        Substitutes.Add(new ProductSubstituteInput { SubstituteProductId = candidate.Id, IsEquivalent = true });
+        if (_substituteInfo.All(x => x.ProductId != candidate.Id))
+        {
+            _substituteInfo.Add(new ProductSubstituteDto
+            {
+                ProductId = candidate.Id, Code = candidate.Code, Name = candidate.Name, Brand = candidate.Brand,
+                Unit = candidate.Unit, Stock = candidate.TotalStock, IsEquivalent = true
+            });
+        }
+        _subResults = _subResults.Where(p => p.Id != candidate.Id).ToList();
+    }
+
+    private void RemoveSubstitute(int productId)
+    {
+        Substitutes.RemoveAll(x => x.SubstituteProductId == productId);
+        _substituteInfo.RemoveAll(x => x.ProductId == productId);
+    }
+
     private void NextStep() => GoToStep(_tab + 1);
     private void PreviousStep() { _tab = Math.Max(0, _tab - 1); _error = null; }
 
@@ -1542,6 +1746,7 @@
         _form = new ProductInput { IsActive = true, Unit = "عدد", IsVatIncluded = true, VatRate = 10m };
         _currentStock = 0; _initialQty = 0; _tab = 0; _message = _error = null; _uploadError = null;
         _attrPickerOpen = _attrModalOpen = false;
+        _substituteInfo = new(); _subSearch = ""; _subResults = new();
         _modalOpen = true;
         await LoadSettingsAsync();
         await LoadAttributesAsync();
@@ -1565,8 +1770,15 @@
                 WarehouseId = dto.WarehouseId, ReorderPoint = dto.ReorderPoint, MaxStock = dto.MaxStock, MinOrderQty = dto.MinOrderQty,
                 ShelfCode = dto.ShelfCode, TrackBatch = dto.TrackBatch, TrackSerial = dto.TrackSerial, TrackExpiry = dto.TrackExpiry,
                 ShelfLifeDays = dto.ShelfLifeDays, Weight = dto.Weight, Length = dto.Length, Width = dto.Width, Height = dto.Height,
-                Description = dto.Description, Note = dto.Note, ImageUrl = dto.ImageUrl, Attributes = dto.Attributes
+                Description = dto.Description, Note = dto.Note, ImageUrl = dto.ImageUrl, Attributes = dto.Attributes,
+                VehicleKeys = dto.VehicleKeys.ToList(),
+                Substitutes = dto.SubstituteDetails.Select(x => new ProductSubstituteInput
+                {
+                    SubstituteProductId = x.ProductId, IsEquivalent = x.IsEquivalent, Note = x.Note
+                }).ToList()
             };
+            _substituteInfo = dto.SubstituteDetails.ToList();
+            _subSearch = ""; _subResults = new();
             _attributeFields = dto.AttributeDetails;
             _allAttributes = await Api.GetTotallAttributesAsync(true);
             _currentStock = dto.TotalStock; _initialQty = 0; _tab = 0;

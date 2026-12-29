@@ -81,6 +81,14 @@ public static class ErpCatalogSync
             .ToListAsync();
         var stocks = stockRows.GroupBy(s => s.ProductId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+        // سازگاری با خودروها در فیلد FitsFor قطعه بازتاب داده می‌شود تا سمت درخواست/ایستگاه دیده شود.
+        var fitRows = await db.TotallProductVehicleFits.AsNoTracking()
+            .Select(f => new { f.ProductId, f.CarKey }).ToListAsync();
+        var fitNames = fitRows.GroupBy(f => f.ProductId).ToDictionary(
+            g => g.Key,
+            g => string.Join("، ", g.Select(x => AutoWorkshop.Domain.CarModels.ByKey(x.CarKey))
+                .Where(c => !string.IsNullOrWhiteSpace(c.Model) && c.Key != "default")
+                .Select(c => c.Model).Distinct()));
 
         static string Key(string? value) => string.IsNullOrWhiteSpace(value) ? "" : value.Trim().ToUpperInvariant();
 
@@ -156,6 +164,8 @@ public static class ErpCatalogSync
             part.MaxStock = product.MaxStock;
             part.MinOrderQty = product.MinOrderQty;
             part.IsActive = product.IsActive;
+            // اگر برای کالا مدل خودرو تعریف شده باشد، روی قطعه هم نوشته می‌شود؛ خالی‌بودن آن مقدار قبلی را پاک نمی‌کند.
+            if (fitNames.TryGetValue(product.Id, out var fits) && !string.IsNullOrWhiteSpace(fits)) part.FitsFor = fits;
             part.Description = product.Description;
             part.Note = product.Note;
             // موجودی نمایشی کاتالوگ = ماندهٔ دفتر ERP؛ منبع حقیقت موجودی همان اسناد توتال است.

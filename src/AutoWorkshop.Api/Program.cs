@@ -295,6 +295,7 @@ try
     }
     if (!isSqlite) await EnsureWorkOrderChecklistSqlServerAsync(db);
     await EnsureShortageDeclineSchemaAsync(db, isSqlite);
+    await EnsureProductCompatibilitySchemaAsync(db, isSqlite);
     // جای دکمهٔ دستی «همگام‌سازی با قطعات تعمیرگاه»: کالاهای ERP که هنوز در کاتالوگ قطعات
     // بازتاب ندارند یک‌بار در استارت‌آپ همگام می‌شوند. همگام‌سازی تک‌کالا هنگام ذخیره/ورود اکسل
     // از قبل انجام می‌شود؛ این فقط برای داده‌های قدیمی است و اگر چیزی نباشد هیچ کوئری سنگینی نمی‌زند.
@@ -1958,6 +1959,38 @@ app.MapPut("/api/partrequests/{id:int}/cancel", async (int id, WorkshopDbContext
     pr.Status = PartRequestStatus.Cancelled;
     await db.SaveChangesAsync();
     return Results.Ok(ToPartRequest(await LoadPartRequestAsync(db, id)));
+});
+
+// جانشین‌کردن قطعهٔ درخواست: وقتی قطعهٔ درخواستی موجود نیست و کالای سازگار/جانشین موجود است،
+// انباردار می‌تواند همان درخواست را روی کالای جانشین ببرد تا حوالهٔ خروج با کالای واقعی صادر شود.
+app.MapPut("/api/partrequests/{id:int}/substitute", async (int id, SubstitutePartRequestInput req, WorkshopDbContext db) =>
+{
+    var pr = await db.PartRequests.Include(x => x.Part).FirstOrDefaultAsync(x => x.Id == id);
+    if (pr is null) return Results.NotFound();
+    if (pr.Status is not (PartRequestStatus.Pending or PartRequestStatus.Approved))
+        return Results.BadRequest(new { message = "فقط درخواست در انتظار یا تأییدشده قابل تغییر به جانشین است." });
+    if (req.ProductId <= 0) return Results.BadRequest(new { message = "کالای جانشین انتخاب نشده است." });
+    if (!await db.TotallProducts.AnyAsync(p => p.Id == req.ProductId && p.IsActive))
+        return Results.BadRequest(new { message = "کالای جانشین در کاتالوگ ERP فعال نیست." });
+
+    // موجودی و مشخصات آینهٔ کارگاه باید تازه باشد؛ وگرنه حوالهٔ خروج با ماندهٔ قدیمی رد می‌شود.
+    await ErpCatalogSync.SyncProductAsync(db, req.ProductId);
+    var target = await db.Parts.FirstOrDefaultAsync(p => p.TotallProductId == req.ProductId);
+    if (target is null) return Results.BadRequest(new { message = "کالای جانشین در کاتالوگ قطعات کارگاه بازتاب نشد." });
+    if (target.Id == pr.PartId) return Results.BadRequest(new { message = "همین قطعه انتخاب شده است." });
+
+    var previousName = pr.Part?.Name ?? "—";
+    pr.PartId = target.Id;
+    pr.UnitPrice = target.SalePrice;
+    pr.RequestNote = string.IsNullOrWhiteSpace(pr.RequestNote)
+        ? $"جانشین «{previousName}» با «{target.Name}»"
+        : $"{pr.RequestNote} · جانشین «{previousName}» با «{target.Name}»";
+    pr.WarehouseNote = string.IsNullOrWhiteSpace(pr.WarehouseNote)
+        ? $"جانشین انتخاب شد: {target.Name}"
+        : $"{pr.WarehouseNote} | جانشین: {target.Name}";
+    await db.SaveChangesAsync();
+    var dto = ToPartRequest(await LoadPartRequestAsync(db, id));
+    return Results.Ok(new { request = dto, stock = target.StockQuantity, requested = pr.Quantity });
 });
 
 // تصمیم انبار: تأیید یا رد — باز هم موجودی کم نمی‌شود
@@ -3859,6 +3892,50 @@ CREATE INDEX IF NOT EXISTS IX_WorkshopJobs_SourceJobId ON WorkshopJobs(SourceJob
 CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_JobId ON WorkshopJobLines(JobId);
 CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_SourcePartRequestId ON WorkshopJobLines(SourcePartRequestId);
 CREATE INDEX IF NOT EXISTS IX_WorkshopJobLines_SourceServiceId ON WorkshopJobLines(SourceServiceId);");
+}
+
+// سازگاری کالا با مدل خودرو + پیوند جانشین: روی SQLite قدیمی (EnsureCreated) جدول‌ها دستی ساخته می‌شوند.
+// روی SQL Server همین ساختار با migration رسمی اضافه می‌شود و این متد فقط نقش ترمیم idempotent را دارد.
+static async Task EnsureProductCompatibilitySchemaAsync(WorkshopDbContext db, bool sqlite)
+{
+    if (sqlite)
+    {
+        await db.Database.ExecuteSqlRawAsync("""
+CREATE TABLE IF NOT EXISTS TotallProductVehicleFits (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, ProductId INTEGER NOT NULL,
+ CarKey TEXT NOT NULL, Note TEXT NULL,
+ CONSTRAINT FK_TotallProductVehicleFits_TotallProducts_ProductId FOREIGN KEY (ProductId) REFERENCES TotallProducts(Id) ON DELETE CASCADE);
+CREATE UNIQUE INDEX IF NOT EXISTS IX_TotallProductVehicleFits_ProductId_CarKey ON TotallProductVehicleFits(ProductId, CarKey);
+CREATE INDEX IF NOT EXISTS IX_TotallProductVehicleFits_CarKey ON TotallProductVehicleFits(CarKey);
+CREATE TABLE IF NOT EXISTS TotallProductSubstitutes (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, ProductId INTEGER NOT NULL,
+ SubstituteProductId INTEGER NOT NULL, IsEquivalent INTEGER NOT NULL, Note TEXT NULL,
+ CONSTRAINT FK_TotallProductSubstitutes_TotallProducts_ProductId FOREIGN KEY (ProductId) REFERENCES TotallProducts(Id) ON DELETE CASCADE);
+CREATE UNIQUE INDEX IF NOT EXISTS IX_TotallProductSubstitutes_ProductId_SubstituteProductId ON TotallProductSubstitutes(ProductId, SubstituteProductId);
+CREATE INDEX IF NOT EXISTS IX_TotallProductSubstitutes_SubstituteProductId ON TotallProductSubstitutes(SubstituteProductId);
+""");
+        return;
+    }
+    await db.Database.ExecuteSqlRawAsync("""
+IF OBJECT_ID(N'dbo.TotallProductVehicleFits', N'U') IS NULL
+BEGIN
+ CREATE TABLE dbo.TotallProductVehicleFits (
+  Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_TotallProductVehicleFits PRIMARY KEY,
+  ProductId int NOT NULL, CarKey nvarchar(60) NOT NULL, Note nvarchar(200) NULL,
+  CONSTRAINT FK_TotallProductVehicleFits_TotallProducts_ProductId FOREIGN KEY (ProductId) REFERENCES dbo.TotallProducts(Id) ON DELETE CASCADE);
+ CREATE UNIQUE INDEX IX_TotallProductVehicleFits_ProductId_CarKey ON dbo.TotallProductVehicleFits(ProductId, CarKey);
+ CREATE INDEX IX_TotallProductVehicleFits_CarKey ON dbo.TotallProductVehicleFits(CarKey);
+END;
+IF OBJECT_ID(N'dbo.TotallProductSubstitutes', N'U') IS NULL
+BEGIN
+ CREATE TABLE dbo.TotallProductSubstitutes (
+  Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_TotallProductSubstitutes PRIMARY KEY,
+  ProductId int NOT NULL, SubstituteProductId int NOT NULL, IsEquivalent bit NOT NULL, Note nvarchar(300) NULL,
+  CONSTRAINT FK_TotallProductSubstitutes_TotallProducts_ProductId FOREIGN KEY (ProductId) REFERENCES dbo.TotallProducts(Id) ON DELETE CASCADE);
+ CREATE UNIQUE INDEX IX_TotallProductSubstitutes_ProductId_SubstituteProductId ON dbo.TotallProductSubstitutes(ProductId, SubstituteProductId);
+ CREATE INDEX IX_TotallProductSubstitutes_SubstituteProductId ON dbo.TotallProductSubstitutes(SubstituteProductId);
+END;
+""");
 }
 
 static async Task EnsureReceptionFollowUpSchemaAsync(WorkshopDbContext db, bool sqlite)

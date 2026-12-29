@@ -73,7 +73,17 @@
                         {
                             var part = _parts.FirstOrDefault(p => p.Id == request.PartId);
                             <tr class="part-request-data-row" @key="request.Id">
-                                <td><div class="part-request-cell-part"><b>@request.PartName</b><small>@request.PartCode</small></div><small class="part-request-row-meta"><a href="/receptions/@request.ReceptionId">پذیرش @request.ReceptionNumber</a>@if (!string.IsNullOrWhiteSpace(request.RequestNote)){<span> · @request.RequestNote</span>}</small></td>
+                                <td>
+                                    <div class="part-request-cell-part"><b>@request.PartName</b><small>@request.PartCode</small></div>
+                                    <small class="part-request-row-meta"><a href="/receptions/@request.ReceptionId">پذیرش @request.ReceptionNumber</a>@if (!string.IsNullOrWhiteSpace(request.RequestNote)){<span> · @request.RequestNote</span>}</small>
+                                    @if (IsStockShort(part, request) && part?.TotallProductId is int erpId)
+                                    {
+                                        <button type="button" class="part-request-alt-toggle @(_altOpenFor == request.Id ? "is-open" : null)" @onclick="() => ToggleAlternativesAsync(request, erpId)">
+                                            <Icon Name="refresh" Size="sm" />
+                                            <span>@(_altOpenFor == request.Id ? "بستن جانشین‌ها" : "کالای جانشین موجود")</span>
+                                        </button>
+                                    }
+                                </td>
                                 <td><div class="part-request-station-cell"><span class="part-request-station">@request.WorkStationName</span>@if (!string.IsNullOrWhiteSpace(request.RequestedByName)) { <small class="part-request-requester" title="درخواست‌دهنده"><Icon Name="user" Size="sm" /> @request.RequestedByName</small> }</div></td>
                                 <td><b class="part-request-quantity">@Labels.Qty(request.Quantity)</b> <small>@part?.Unit</small></td>
                                 <td><span class="badge @Labels.PriorityCss(request.Priority)">@Labels.Priority(request.Priority)</span></td>
@@ -102,6 +112,44 @@
                                     else { <span class="part-request-no-action">—</span> }
                                 </div></td>
                             </tr>
+                            @if (_altOpenFor == request.Id)
+                            {
+                                <tr class="part-request-alt-row"><td colspan="7">
+                                    @if (_altLoading)
+                                    {
+                                        <div class="part-request-alt-head"><span class="spinner-border spinner-border-sm"></span> در حال جست‌وجوی کالاهای سازگار…</div>
+                                    }
+                                    else if (_alternatives is null || _alternatives.Items.Count == 0)
+                                    {
+                                        <div class="part-request-alt-head"><Icon Name="warning" Size="sm" /> برای «@request.PartName» کالای جانشین یا سازگار تعریف نشده است. در «تعریف کالا» مرحلهٔ «سازگاری و جانشین» می‌توانید برای این کالا مدل خودرو و کالای جانشین تعریف کنید.</div>
+                                    }
+                                    else
+                                    {
+                                        <div class="part-request-alt-head">
+                                            <Icon Name="refresh" Size="sm" />
+                                            <span>کالاهای قابل‌استفاده به‌جای «@request.PartName» — موجودی فعلی و امکان ثبت به‌عنوان جانشین همین درخواست.</span>
+                                        </div>
+                                        <div class="part-request-alt-list">
+                                            @foreach (var alt in _alternatives.Items)
+                                            {
+                                                var captured = alt;
+                                                var fits = string.Join("، ", alt.SharedVehicles.Select(k => AutoWorkshop.Domain.CarModels.ByKey(k)).Where(c => c.Key != "default").Select(c => c.Model).Distinct());
+                                                <div class="part-request-alt-item @(alt.Stock <= 0 ? "is-empty" : null)">
+                                                    <div class="part-request-alt-main">
+                                                        <b>@alt.Name</b>
+                                                        <small><span class="mono" data-fa-digits="off">@alt.Code</span>@(string.IsNullOrWhiteSpace(alt.Brand) ? "" : $" · {alt.Brand}")@(string.IsNullOrWhiteSpace(fits) ? "" : $" · سازگار با: {fits}")</small>
+                                                    </div>
+                                                    <span class="part-request-alt-reason">@alt.Reason</span>
+                                                    <span class="part-request-alt-stock @(alt.Stock > 0 ? "is-ok" : null)">موجودی: @Labels.Qty(alt.Stock) @alt.Unit</span>
+                                                    <button type="button" class="row-action" disabled="@(_busy || alt.Stock <= 0)" @onclick="() => SubstituteAsync(request, captured)">
+                                                        <Icon Name="refresh" Size="sm" /> <span>جانشین کن</span>
+                                                    </button>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                </td></tr>
+                            }
                         }
                     }
                     </tbody>
@@ -162,6 +210,10 @@
 
 @code {
     private List<PartRequestDto> _requests = new();
+    // ---- جانشین‌های پیشنهادی برای درخواست‌هایی که موجودی کافی ندارند ----
+    private int? _altOpenFor;
+    private bool _altLoading;
+    private Totall.ProductAlternativesResult? _alternatives;
     private List<PartDto> _parts = new();
     private List<WorkStationDto> _stations = new();
     private List<Totall.WarehouseDto> _warehouses = new();
@@ -341,6 +393,34 @@
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; _bulkProgressTotal = 0; }
+    }
+
+    /// <summary>آیا موجودی قطعهٔ درخواستی کمتر از تعداد درخواست است؟</summary>
+    private static bool IsStockShort(PartDto? part, PartRequestDto request)
+        => part is not null && (part.StockQuantity < request.Quantity);
+
+    private async Task ToggleAlternativesAsync(PartRequestDto request, int productId)
+    {
+        if (_altOpenFor == request.Id) { _altOpenFor = null; _alternatives = null; return; }
+        _altOpenFor = request.Id; _alternatives = null; _altLoading = true;
+        try { _alternatives = await Api.GetTotallProductAlternativesAsync(productId); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _altLoading = false; }
+    }
+
+    private async Task SubstituteAsync(PartRequestDto request, Totall.ProductAlternativeDto alternative)
+    {
+        _busy = true; _error = _message = null;
+        try
+        {
+            var (ok, err) = await Api.SubstitutePartRequestAsync(request.Id, alternative.ProductId);
+            if (!ok) { _error = PrettyError(err); return; }
+            _message = $"قطعهٔ درخواست #{request.Id} به «{alternative.Name}» تغییر کرد؛ حوالهٔ خروج با همین کالا صادر می‌شود.";
+            _altOpenFor = null; _alternatives = null;
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
     }
 
     private async Task ReloadAsync()
