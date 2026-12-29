@@ -83,6 +83,9 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
         b.Entity<WorkOrder>().Property(o => o.StationChecklistInitialized).HasDefaultValue(false);
         b.Entity<Part>().HasIndex(p => p.Code).IsUnique();
         b.Entity<Part>().HasIndex(p => p.Barcode);
+        // پیوند قطعهٔ تعمیرگاه به کالای ERP؛ یکتایی در سرویس همگام‌سازی کنترل می‌شود
+        // (ایندکس یکتای فیلترشده بین SQLite و SQL Server قابل حمل نیست).
+        b.Entity<Part>().HasIndex(p => p.TotallProductId);
         b.Entity<Part>().Property(p => p.EnName).HasMaxLength(200);
         b.Entity<Part>().Property(p => p.SecondUnit).HasMaxLength(50);
         b.Entity<Part>().Property(p => p.Model).HasMaxLength(100);

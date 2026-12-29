@@ -53,7 +53,7 @@
         </details>
     </AuthorizeView>
 
-    <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician" Context="inventoryAuth">
+    <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician,Purchasing" Context="inventoryAuth">
         <details class="nav-group" open="@IsInventorySection">
             <summary class="nav-group-toggle"><span><span class="nav-group-icon">📦</span> انبار و کالا</span><span class="nav-chevron">⌄</span></summary>
             <div class="nav-group-items">
@@ -77,6 +77,7 @@
                     </details>
                 </AuthorizeView>
                 <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician"><NavLink class="navitem" href="shortages"><span>🧾</span> کسری قطعه و خرید</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,Purchasing"><NavLink class="navitem" href="purchasing"><span>🛒</span> درخواست‌های خرید بازرگانی</NavLink></AuthorizeView>
             </div>
         </details>
     </AuthorizeView>

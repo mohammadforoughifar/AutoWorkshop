@@ -87,7 +87,7 @@
         <input class="form-control" type="number" step="0.001" @bind="_docQuantity" placeholder="مقدار" />
         @if (SelectedDocPart?.TrackBatch == true) { <input class="form-control" @bind="_docBatchNumber" placeholder="شماره بچ" /> }
         @if (SelectedDocPart?.TrackSerial == true) { <textarea class="form-control" @bind="_docSerialNumbersText" placeholder="شماره سریال؛ هر شماره در یک خط (تعداد باید با مقدار برابر باشد)" rows="2"></textarea> }
-        @if (SelectedDocPart?.TrackExpiry == true) { <input class="form-control" type="date" @bind="_docExpiryDate" title="تاریخ انقضا" /> }
+        @if (SelectedDocPart?.TrackExpiry == true) { <div style="min-width:150px"><JalaliDateInput Value="@_docExpiryDate" ValueChanged="v => _docExpiryDate = v" /></div> }
         @if (SelectedDocType?.Kind is InventoryDocumentKind.Receipt or InventoryDocumentKind.Opening or InventoryDocumentKind.Return || SelectedDocType?.Kind == InventoryDocumentKind.Adjustment && _docQuantity > 0)
         { <input class="form-control" style="direction:ltr;text-align:right" type="text" inputmode="numeric" autocomplete="off" data-money-input value="@Labels.MoneyText(_docUnitCost)" @oninput="e => _docUnitCost = ParseMoney(e)" placeholder="بهای واحد (تومان)" title="بهای واحد به تومان؛ جداکنندهٔ هزارگان خودکار است" /> }
         @if (SelectedDocType?.Kind == InventoryDocumentKind.Adjustment)
@@ -204,8 +204,8 @@
         <div class="card" style="margin-top:14px">
             <h4>کاردکس: @_kardex.PartCode · @_kardex.PartName — @_kardex.WarehouseName</h4>
             <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
-                <label>از تاریخ<input class="form-control" type="date" @bind="_kardexFromDate" /></label>
-                <label>تا تاریخ<input class="form-control" type="date" @bind="_kardexToDate" /></label>
+                <label>از تاریخ (شمسی)<JalaliDateInput Value="@_kardexFromDate" ValueChanged="v => _kardexFromDate = v" /></label>
+                <label>تا تاریخ (شمسی)<JalaliDateInput Value="@_kardexToDate" ValueChanged="v => _kardexToDate = v" /></label>
                 <button class="btn-main" @onclick="ReloadSelectedKardexAsync">به‌روزرسانی کاردکس</button>
             </div>
             <div class="grid grid-4" style="margin-top:10px">
@@ -320,7 +320,7 @@
     private const int StockReportPageSize = 50;
     private string _stockReportQuery = "";
     private bool _stockReportLowOnly;
-    private DateOnly? _kardexFromDate, _kardexToDate;
+    private DateTime? _kardexFromDate, _kardexToDate;
     private int StockReportPageCount => _stockReport is null ? 1 : Math.Max(1, (int)Math.Ceiling((double)_stockReport.TotalCount / _stockReport.PageSize));
     private Dictionary<int, decimal> _openingValues = new();
     private InventoryReconciliationReportDto? _reconciliation;
@@ -329,8 +329,6 @@
     private decimal _docQuantity = 1, _docUnitCost;
     private string? _docBatchNumber, _docSerialNumbersText;
     private DateTime? _docExpiryDate;
-    private string? _requestBatchNumber, _requestSerialNumbersText;
-    private DateTime? _requestExpiryDate;
     private int _adjustmentSign = 1;
     private string? _docReference;
     private InventoryDocumentTypeDto? SelectedDocType => _documentTypes.FirstOrDefault(t => t.Id == _docTypeId);
@@ -561,7 +559,7 @@
     private async Task ReloadSelectedKardexAsync()
     {
         if (!_kardexPartId.HasValue || !_kardexWarehouseId.HasValue) return;
-        try { _kardex = await Api.GetInventoryKardexAsync(_kardexPartId.Value, _kardexWarehouseId.Value, _kardexFromDate, _kardexToDate); }
+        try { _kardex = await Api.GetInventoryKardexAsync(_kardexPartId.Value, _kardexWarehouseId.Value, ToDateOnly(_kardexFromDate), ToDateOnly(_kardexToDate)); }
         catch (Exception ex) { _error = ex.Message; }
     }
 
@@ -737,20 +735,6 @@
         await RefreshDetailAsync();
     }
 
-    private async Task DeliverAsync()
-    {
-        if (_detail is null) return;
-        var (ok, err) = await Api.DeliverPartRequestAsync(_detail.Id, new PartRequestDeliveryInput
-        {
-            BatchNumber = _requestBatchNumber,
-            SerialNumbers = (_requestSerialNumbersText ?? "").Split(new[] { '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
-            ExpiryDate = _requestExpiryDate
-        });
-        if (!ok) { _error = PrettyErr(err); return; }
-        _msg = "قطعه تحویل ایستگاه شد و موجودی کسر شد.";
-        await LoadPartsAsync(); await RefreshDetailAsync();
-    }
-
     private async Task RefreshDetailAsync()
     {
         if (_selected is null) return;
@@ -844,4 +828,5 @@
         catch { }
         return err;
     }
+    private static DateOnly? ToDateOnly(DateTime? value) => value is null ? null : DateOnly.FromDateTime(value.Value);
 }

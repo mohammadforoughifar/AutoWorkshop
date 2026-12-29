@@ -294,6 +294,7 @@ try
         }
     }
     if (!isSqlite) await EnsureWorkOrderChecklistSqlServerAsync(db);
+    await EnsureShortageDeclineSchemaAsync(db, isSqlite);
     var postingEnabledAtStartup = builder.Configuration.GetValue("Inventory:EnableDocumentPosting", false);
     var cutoverCompletedAtStartup = builder.Configuration.GetValue("Inventory:CutoverCompleted", false);
     if (postingEnabledAtStartup != cutoverCompletedAtStartup)
@@ -1838,6 +1839,7 @@ app.MapGet("/api/partrequests/{id:int}", async (int id, WorkshopDbContext db) =>
     {
         Id = b.Id, WorkOrderId = b.WorkOrderId, ReceptionId = b.ReceptionId, ReceptionNumber = b.ReceptionNumber,
         PlateNumber = b.PlateNumber, VehicleTitle = b.VehicleTitle, WorkStationName = b.WorkStationName, WorkStationId = b.WorkStationId,
+        RequestedByName = b.RequestedByName,
         PartId = b.PartId, PartCode = b.PartCode, PartName = b.PartName, Quantity = b.Quantity, Priority = b.Priority, RequestNote = b.RequestNote, Status = b.Status,
         WarehouseNote = b.WarehouseNote, RequestedAt = b.RequestedAt, DecidedAt = b.DecidedAt, DeliveredAt = b.DeliveredAt,
         ConsumedQuantity = b.ConsumedQuantity, ReturnedQuantity = b.ReturnedQuantity, UnitPrice = b.UnitPrice,
@@ -1858,7 +1860,7 @@ app.MapGet("/api/partrequests/{id:int}", async (int id, WorkshopDbContext db) =>
 });
 
 // درخواست قطعه از ایستگاه — موجودی در این مرحله دست نمی‌خورد
-app.MapPost("/api/workorders/{id:int}/partrequests", async (int id, CreatePartRequestInput req, WorkshopDbContext db) =>
+app.MapPost("/api/workorders/{id:int}/partrequests", async (int id, CreatePartRequestInput req, HttpRequest request, WorkshopDbContext db) =>
 {
     var wo = await db.WorkOrders.FirstOrDefaultAsync(o => o.Id == id);
     if (wo is null) return Results.NotFound();
@@ -1868,7 +1870,17 @@ app.MapPost("/api/workorders/{id:int}/partrequests", async (int id, CreatePartRe
         return Results.BadRequest(new { message = "درخواست قطعه/هزینه جدید تا تأیید برآورد توسط مشتری مجاز نیست." });
     if (!await db.Parts.AnyAsync(p => p.Id == req.PartId)) return Results.BadRequest(new { message = "قطعه یافت نشد." });
     if (req.Quantity <= 0) return Results.BadRequest(new { message = "تعداد باید بیشتر از صفر باشد." });
-    var pr = new PartRequest { WorkOrderId = id, PartId = req.PartId, Quantity = req.Quantity, Priority = req.Priority, RequestNote = req.RequestNote, Status = PartRequestStatus.Pending };
+    // نام درخواست‌دهنده در لحظهٔ ثبت نگه داشته می‌شود تا در کارتابل انبار و روی فرم تحویل دیده شود.
+    var actingUser = request.Headers["X-Acting-User"].FirstOrDefault();
+    var requestedByName = string.IsNullOrWhiteSpace(actingUser)
+        ? null
+        : await db.AppUsers.AsNoTracking().Where(u => u.Username == actingUser).Select(u => u.FullName).FirstOrDefaultAsync();
+    if (string.IsNullOrWhiteSpace(requestedByName)) requestedByName = string.IsNullOrWhiteSpace(actingUser) ? null : actingUser.Trim();
+    var pr = new PartRequest
+    {
+        WorkOrderId = id, PartId = req.PartId, Quantity = req.Quantity, Priority = req.Priority,
+        RequestNote = req.RequestNote, Status = PartRequestStatus.Pending, RequestedByName = requestedByName
+    };
     db.PartRequests.Add(pr);
     await db.SaveChangesAsync();
     return Results.Created($"/api/partrequests/{pr.Id}", new { pr.Id });
@@ -2804,12 +2816,13 @@ static ShortageDto ToShortage(PartShortageCase c) => new()
     OwnerName = c.Reception?.ReceivedByCustomer?.FullName ?? "",
     OwnerMobile = c.Reception?.ReceivedByCustomer?.Mobile ?? "",
     WorkStationName = c.PartRequest?.WorkOrder?.WorkStation?.Name ?? "",
-    PartName = c.Part?.Name ?? "", PartCode = c.Part?.Code ?? "",
+    PartId = c.PartId, PartName = c.Part?.Name ?? "", PartCode = c.Part?.Code ?? "",
     MissingQuantity = c.MissingQuantity, CurrentStock = c.Part?.StockQuantity ?? 0,
     Decision = c.Decision, DecisionNote = c.DecisionNote, Status = c.Status,
     SupplierName = c.SupplierName, ExpectedArrivalDate = c.ExpectedArrivalDate,
     PurchasedQuantity = c.PurchasedQuantity, ReceivedQuantity = c.ReceivedQuantity,
     CreatedAt = c.CreatedAt, ArrivedAt = c.ArrivedAt, CustomerNotifiedAt = c.CustomerNotifiedAt,
+    PurchaseOrderedAt = c.PurchaseOrderedAt, DeclinedAt = c.DeclinedAt, DeclineNote = c.DeclineNote,
     SmsPhone = c.SmsPhone, SmsText = c.SmsText
 };
 
@@ -2894,8 +2907,79 @@ app.MapPut("/api/shortages/{id:int}/order", async (int id, ShortageOrderInput re
     if (shortage.Status == ShortageStatus.AwaitingCustomerDecision && shortage.Decision != ShortageDecision.PendingCustomer)
         shortage.Status = ShortageStatus.WaitingPurchase;
     else if (shortage.Decision != ShortageDecision.PendingCustomer) shortage.Status = ShortageStatus.WaitingPurchase;
+    // سفارش ثبت شد -> بازرگانی باید آن را در فهرست درخواست‌های خود ببیند
+    var ordered = await LoadShortageAsync(db, id);
+    await NotifyAsync(db, "سفارش خرید جدید برای بازرگانی",
+        $"درخواست #{shortage.PartRequestId} · کالا {ordered?.Part?.Name} ({ordered?.Part?.Code}) · تعداد {shortage.PurchasedQuantity}" +
+        (string.IsNullOrWhiteSpace(shortage.SupplierName) ? " · تأمین‌کننده تعیین نشده" : $" · تأمین‌کننده {shortage.SupplierName}"), "Purchasing", id);
     await db.SaveChangesAsync();
     return Results.Ok(ToShortage((await LoadShortageAsync(db, id))!));
+});
+
+// انصراف مشتری: خرید لغو می‌شود، درخواست قطعه بسته می‌شود و پرونده از فهرست فعال بازرگانی خارج می‌گردد
+app.MapPut("/api/shortages/{id:int}/customer-decline", async (int id, ShortageDeclineInput req, WorkshopDbContext db) =>
+{
+    var shortage = await db.PartShortages.Include(c => c.Part).Include(c => c.PartRequest)
+        .Include(c => c.Reception).FirstOrDefaultAsync(c => c.Id == id);
+    if (shortage is null) return Results.NotFound();
+    if (shortage.Status is ShortageStatus.CustomerDeclined)
+        return Results.BadRequest(new { message = "این پرونده قبلا با انصراف مشتری بسته شده است." });
+    if (shortage.Status is ShortageStatus.PartArrived or ShortageStatus.CustomerNotified)
+        return Results.BadRequest(new { message = "قطعه رسیده است؛ امکان ثبت انصراف نیست. کالا را مرجوع یا پرونده را ببندید." });
+    if (shortage.Status is ShortageStatus.Resolved or ShortageStatus.Cancelled)
+        return Results.BadRequest(new { message = "این پرونده بسته شده است." });
+
+    shortage.Decision = ShortageDecision.CustomerDeclined;
+    shortage.DecisionNote = string.IsNullOrWhiteSpace(req.Note) ? shortage.DecisionNote : req.Note.Trim();
+    shortage.DeclineNote = shortage.DecisionNote;
+    shortage.DeclinedAt = DateTime.UtcNow;
+    shortage.CustomerContactedAt ??= DateTime.UtcNow;
+    shortage.Status = ShortageStatus.CustomerDeclined;
+    shortage.ResolvedAt = DateTime.UtcNow;
+
+    if (shortage.PartRequest is not null)
+    {
+        shortage.PartRequest.Status = PartRequestStatus.Cancelled;
+        shortage.PartRequest.WarehouseNote = string.IsNullOrWhiteSpace(req.Note)
+            ? "مشتری منصرف شد؛ خرید و تأمین لغو گردید."
+            : $"مشتری منصرف شد؛ خرید و تأمین لغو گردید. علت: {req.Note!.Trim()}";
+        shortage.PartRequest.DecidedAt ??= DateTime.UtcNow;
+    }
+    if (shortage.Reception is not null)
+    {
+        if (shortage.Reception.Status == ReceptionStatus.WaitingForPart)
+            shortage.Reception.Status = ReceptionStatus.InProgress; // خودرو از صف انتظار قطعه خارج می‌شود
+    }
+
+    var plate = (await db.Receptions.Include(r => r.Vehicle).Where(r => r.Id == shortage.ReceptionId)
+        .Select(r => r.Vehicle!.PlateNumber).FirstOrDefaultAsync()) ?? "";
+    var partTitle = shortage.Part?.Name ?? "";
+    await NotifyAsync(db, "مشتری از خرید کسری منصرف شد",
+        $"کالا {partTitle} برای خودرو {plate} (درخواست #{shortage.PartRequestId}) لغو شد؛ سفارش را از فهرست خرید حذف کنید.", "Purchasing", id);
+    await NotifyAsync(db, "انصراف مشتری از کسری قطعه",
+        $"کالا {partTitle} برای خودرو {plate} لغو شد؛ درخواست قطعه بسته شد.", "WarehouseKeeper", id);
+    await NotifyAsync(db, "انصراف مشتری از کسری قطعه",
+        $"مشتری خودرو {plate} از خرید قطعه منصرف شد؛ برنامهٔ تحویل/تعمیر را به‌روز کنید.", "Receptionist", id);
+    await db.SaveChangesAsync();
+    return Results.Ok(ToShortage((await LoadShortageAsync(db, id))!));
+});
+
+// فهرست درخواست‌های خرید برای بازرگانی (فقط سفارش‌های ثبت‌شده و باز)
+app.MapGet("/api/purchasing/requests", async (bool? includeClosed, string? q, WorkshopDbContext db) =>
+{
+    var query = db.PartShortages.AsNoTracking().Include(c => c.Part).Include(c => c.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(c => c.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .Include(c => c.PartRequest!).ThenInclude(pr => pr.WorkOrder!).ThenInclude(o => o.WorkStation)
+        .Where(c => c.PurchaseOrderedAt != null).AsQueryable();
+    if (includeClosed != true)
+        query = query.Where(c => c.Status != ShortageStatus.Resolved && c.Status != ShortageStatus.Cancelled
+            && c.Status != ShortageStatus.CustomerDeclined);
+    if (!string.IsNullOrWhiteSpace(q))
+        query = query.Where(c => c.Part!.Name.Contains(q) || c.Part!.Code.Contains(q)
+            || c.Reception!.Vehicle!.PlateNumber.Contains(q) || (c.SupplierName != null && c.SupplierName.Contains(q)));
+    var list = await query.OrderBy(c => c.ExpectedArrivalDate ?? DateTime.MaxValue).ThenByDescending(c => c.CreatedAt)
+        .Take(500).ToListAsync();
+    return Results.Ok(list.Select(ToShortage).ToList());
 });
 
 // رسید خرید: موجودی زیاد می‌شود؛ کامل شد -> هشدارها + آماده‌سازی پیامک
@@ -3300,7 +3384,7 @@ static PartDto ToPart(Part p) => new()
     TrackBatch = p.TrackBatch, TrackSerial = p.TrackSerial, TrackExpiry = p.TrackExpiry, ShelfLifeDays = p.ShelfLifeDays,
     Weight = p.Weight, Length = p.Length, Width = p.Width, Height = p.Height,
     Description = p.Description, Note = p.Note, IsActive = p.IsActive, StockQuantity = p.StockQuantity,
-    CategoryId = p.CategoryId
+    CategoryId = p.CategoryId, TotallProductId = p.TotallProductId
 };
 
 static UserDto ToUser(AppUser u) => new()
@@ -3363,6 +3447,7 @@ static PartRequestDto ToPartRequest(PartRequest pr, WorkOrder? ctx = null)
         VehicleTitle = wo?.Reception?.Vehicle is null ? "" : $"{wo.Reception.Vehicle.Brand} {wo.Reception.Vehicle.Model}".Trim(),
         WorkStationName = wo?.WorkStation?.Name ?? "",
         WorkStationId = wo?.WorkStationId ?? 0,
+        RequestedByName = pr.RequestedByName,
         PartId = pr.PartId, PartCode = pr.Part?.Code ?? "", PartName = pr.Part?.Name ?? "",
         Quantity = pr.Quantity, Priority = pr.Priority, RequestNote = pr.RequestNote, Status = pr.Status, WarehouseNote = pr.WarehouseNote,
         RequestedAt = pr.RequestedAt, DecidedAt = pr.DecidedAt, DeliveredAt = pr.DeliveredAt,
@@ -3496,7 +3581,8 @@ static async Task SeedAsync(WorkshopDbContext db, bool seedDemoData, string? ini
                 new AppUser { Username = "reception", FullName = "مسئول پذیرش", Role = UserRole.Receptionist, PasswordHash = Passwords.Hash("Reception@123") },
                 new AppUser { Username = "tech", FullName = "تکنسین ایستگاه", Role = UserRole.Technician, PasswordHash = Passwords.Hash("Tech@123") },
                 new AppUser { Username = "warehouse", FullName = "انباردار", Role = UserRole.WarehouseKeeper, PasswordHash = Passwords.Hash("Warehouse@123") },
-                new AppUser { Username = "qc", FullName = "کارشناس کنترل کیفیت", Role = UserRole.QcInspector, PasswordHash = Passwords.Hash("Qc@123") });
+                new AppUser { Username = "qc", FullName = "کارشناس کنترل کیفیت", Role = UserRole.QcInspector, PasswordHash = Passwords.Hash("Qc@123") },
+                new AppUser { Username = "purchase", FullName = "کارشناس بازرگانی", Role = UserRole.Purchasing, PasswordHash = Passwords.Hash("Purchase@123") });
             await db.SaveChangesAsync();
         }
         else if (!string.IsNullOrWhiteSpace(initialAdminPassword))
@@ -3790,6 +3876,42 @@ CREATE TABLE IF NOT EXISTS ServiceAppointments (
  CONSTRAINT FK_ServiceAppointments_Vehicles_VehicleId FOREIGN KEY (VehicleId) REFERENCES Vehicles(Id) ON DELETE NO ACTION);
 CREATE INDEX IF NOT EXISTS IX_ServiceAppointments_StartAt ON ServiceAppointments(StartAt);
 CREATE INDEX IF NOT EXISTS IX_ServiceAppointments_CustomerId ON ServiceAppointments(CustomerId);");
+}
+
+static async Task EnsureShortageDeclineSchemaAsync(WorkshopDbContext db, bool sqlite)
+{
+    // ستون‌های «انصراف مشتری» در پروندهٔ کسری؛ هم SQLite (EnsureCreated) و هم SQL Server را پوشش می‌دهد.
+    if (sqlite)
+    {
+        var conn = db.Database.GetDbConnection();
+        var wasOpen = conn.State == System.Data.ConnectionState.Open;
+        if (!wasOpen) await conn.OpenAsync();
+        try
+        {
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var read = conn.CreateCommand())
+            {
+                read.CommandText = "PRAGMA table_info('PartShortages')";
+                await using var reader = await read.ExecuteReaderAsync();
+                while (await reader.ReadAsync()) existing.Add(reader.GetString(1));
+            }
+            foreach (var column in new Dictionary<string, string>
+                     { ["DeclinedAt"] = "TEXT NULL", ["DeclineNote"] = "TEXT NULL" }.Where(x => !existing.Contains(x.Key)))
+            {
+                await using var alter = conn.CreateCommand();
+                alter.CommandText = $"ALTER TABLE PartShortages ADD COLUMN {column.Key} {column.Value}";
+                await alter.ExecuteNonQueryAsync();
+            }
+        }
+        finally { if (!wasOpen) await conn.CloseAsync(); }
+        return;
+    }
+
+    await db.Database.ExecuteSqlRawAsync(@"
+IF COL_LENGTH('dbo.PartShortages', 'DeclinedAt') IS NULL
+    ALTER TABLE dbo.PartShortages ADD DeclinedAt datetime2 NULL;
+IF COL_LENGTH('dbo.PartShortages', 'DeclineNote') IS NULL
+    ALTER TABLE dbo.PartShortages ADD DeclineNote nvarchar(500) NULL;");
 }
 
 static async Task EnsureEstimateOtpColumnsAsync(WorkshopDbContext db)

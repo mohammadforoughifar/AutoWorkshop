@@ -5,34 +5,539 @@
 @inject WorkshopApiClient Api
 @inject IJSRuntime JS
 
-<PageTitle>طرف‌حساب‌های توتال</PageTitle>
-<TotallInventoryShell>
-<div class="page-head"><div><h1>طرف‌حساب‌های انبار توتال</h1><p>فهرست مستقل مشتریان و تأمین‌کنندگان؛ این اطلاعات به مشتریان AutoPro متصل یا همگام نمی‌شوند.</p></div><button class="btn-main" @onclick="New">＋ طرف حساب</button></div>
-@if(_error is not null){<div class="alert-err">⚠️ @_error</div>}
-@if(_message is not null){<div class="alert-ok">@_message</div>}
+<PageTitle>مشتریان و تأمین‌کنندگان | انبار توتال</PageTitle>
 
- <section class="card"><h3>طرف‌حساب‌ها (@_items.Count)</h3>@if(_items.Count==0){<div class="empty">موردی ثبت نشده است.</div>}else{<div style="overflow:auto"><table class="table-w"><thead><tr><th>نام</th><th>نوع</th><th>تلفن</th><th>اسناد</th><th>وضعیت</th><th></th></tr></thead><tbody>@foreach(var p in _items){<tr @key="p.Id"><td><b>@p.Name</b><small style="display:block;color:var(--muted)">@p.TaxId</small></td><td>@PartyTypeName(p.Type)</td><td>@(p.Mobile??p.Phone??"—")</td><td>@p.DocCount</td><td>@(p.IsActive?"فعال":"غیرفعال")</td><td><button class="btn-ghost" @onclick="()=>Edit(p)">ویرایش</button> <button class="btn-ghost" @onclick="()=>DeleteAsync(p)">حذف</button></td></tr>}</tbody></table></div>}</section>
-<TotallModal Open="@_modalOpen" Title="مشخصات طرف‌حساب" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
-    <div class="grid grid-2">
- <label>نوع<select class="form-select" @bind="_form.Type"><option value="Customer">مشتری</option><option value="Supplier">تأمین‌کننده</option></select></label>
- <label>نام *<input class="form-control" maxlength="180" data-required data-label="نام" @bind="_form.Name" /></label>
- <label>تلفن<input class="form-control" maxlength="30" @bind="_form.Phone" /></label><label>موبایل<input class="form-control" maxlength="30" @bind="_form.Mobile" /></label>
- <label>شناسهٔ مالیاتی<input class="form-control" maxlength="50" @bind="_form.TaxId" /></label><label>کد پستی<input class="form-control" maxlength="20" @bind="_form.PostalCode" /></label>
- </div><label style="display:block;margin-top:8px">نشانی<input class="form-control" maxlength="300" @bind="_form.Address" /></label><label style="display:block;margin-top:8px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
- <label style="display:block;margin-top:8px"><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
- <div style="display:flex;gap:8px;margin-top:12px"><button class="btn-main" data-shortcut="save" @onclick="SaveAsync">ذخیره <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">تازه</button></div>
+<TotallInventoryShell>
+<style>
+    /* ===================== طرف‌حساب‌ها ===================== */
+    .tp-hero {
+        display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+        background: linear-gradient(135deg, #eef6ff 0%, #f5f3ff 55%, #fff7ed 100%);
+        border: 1px solid var(--line); border-radius: 20px; padding: 20px 24px;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, .05);
+    }
+    .tp-hero h1 { margin: 0; font-size: 23px; font-weight: 800; }
+    .tp-hero p { margin: 6px 0 0; color: var(--muted); font-size: 13px; max-width: 720px; line-height: 1.9; }
+    .tp-hero-kicker {
+        display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .04em;
+        color: #4338ca; background: #eef2ff; border-radius: 999px; padding: 3px 10px; margin-bottom: 8px;
+    }
+    .tp-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tp-hero-new { box-shadow: 0 8px 18px rgba(79, 70, 229, .28); transition: .18s; }
+    .tp-hero-new.is-supplier { background: linear-gradient(135deg, #fb923c, #ea580c); box-shadow: 0 8px 18px rgba(234, 88, 12, .28); }
+    .tp-hero-new:hover { filter: brightness(1.05); }
+
+    /* دو تب بزرگ */
+    .tp-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .tp-tab {
+        position: relative; display: flex; align-items: center; gap: 14px; text-align: start; cursor: pointer;
+        background: #fff; border: 1.5px solid var(--line); border-radius: 18px; padding: 16px 18px;
+        transition: .18s; overflow: hidden;
+    }
+    .tp-tab::after {
+        content: ""; position: absolute; inset-inline-end: 0; top: 12px; bottom: 12px; width: 4px;
+        border-radius: 4px; background: var(--tp-accent, transparent); opacity: .35;
+    }
+    .tp-tab:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(15, 23, 42, .08); }
+    .tp-tab.is-customer { --tp-accent: #4f46e5; }
+    .tp-tab.is-supplier { --tp-accent: #ea580c; }
+    .tp-tab.is-on::after { opacity: 1; }
+    .tp-tab.is-on.is-customer { border-color: #a5b4fc; background: linear-gradient(135deg, #eef2ff, #f8faff); box-shadow: 0 0 0 3px rgba(79, 70, 229, .12); }
+    .tp-tab.is-on.is-supplier { border-color: #fdba74; background: linear-gradient(135deg, #fff7ed, #fffdfa); box-shadow: 0 0 0 3px rgba(234, 88, 12, .12); }
+    .tp-tab-icon {
+        width: 46px; height: 46px; flex: 0 0 auto; display: grid; place-items: center; font-size: 21px;
+        border-radius: 14px; background: #f1f5f9;
+    }
+    .tp-tab.is-customer .tp-tab-icon { background: #e0e7ff; color: #4338ca; }
+    .tp-tab.is-supplier .tp-tab-icon { background: #ffedd5; color: #c2410c; }
+    .tp-tab.is-on.is-customer .tp-tab-icon { background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; }
+    .tp-tab.is-on.is-supplier .tp-tab-icon { background: linear-gradient(135deg, #fb923c, #ea580c); color: #fff; }
+    .tp-tab-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .tp-tab-body b { font-size: 14.5px; font-weight: 800; color: var(--ink); }
+    .tp-tab-body small { font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+    .tp-tab-count {
+        margin-inline-start: auto; flex: 0 0 auto; font-size: 12.5px; font-weight: 800; color: #fff;
+        background: #94a3b8; border-radius: 999px; padding: 4px 12px; align-self: flex-start;
+    }
+    .tp-tab.is-customer .tp-tab-count { background: #6366f1; }
+    .tp-tab.is-supplier .tp-tab-count { background: #f97316; }
+    .tp-tab:not(.is-on) .tp-tab-count { background: #e2e8f0; color: #64748b; }
+
+    /* نوار آماری کوچک */
+    .tp-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+    .tp-stat {
+        background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px;
+        display: flex; flex-direction: column; gap: 2px;
+    }
+    .tp-stat b { font-size: 18px; font-weight: 800; }
+    .tp-stat small { font-size: 11.5px; color: var(--muted); }
+
+    /* ابزار جست‌وجو */
+    .tp-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 10px; }
+    .tp-search { position: relative; flex: 1 1 320px; }
+    .tp-search input { width: 100%; padding-inline-start: 36px; }
+    .tp-search span { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); opacity: .5; }
+
+    /* پنل فهرست */
+    .tp-panel { background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 28px rgba(15, 23, 42, .05); overflow: hidden; }
+    .tp-panel-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+        padding: 13px 18px; border-bottom: 1px solid var(--line); background: #f8fafc;
+    }
+    .tp-panel-title { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 800; }
+    .tp-panel-title .tp-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tp-accent, #94a3b8); }
+    .tp-panel-note { font-size: 12px; color: var(--muted); }
+
+    .tp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+    .tp-table thead th {
+        text-align: start; font-size: 11.5px; font-weight: 700; color: #64748b; background: #fff;
+        padding: 11px 14px; border-bottom: 1px solid var(--line); white-space: nowrap;
+    }
+    .tp-table tbody td { padding: 11px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    .tp-table tbody tr { box-shadow: inset -3px 0 0 var(--tp-accent, transparent); transition: background .14s; }
+    .tp-table tbody tr:hover { background: #f8fafc; }
+    .tp-table tbody tr.is-off { opacity: .62; }
+
+    .tp-person { display: flex; align-items: center; gap: 11px; min-width: 200px; }
+    .tp-avatar {
+        width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; font-size: 13px; font-weight: 800;
+        border-radius: 50%; color: #fff; background: linear-gradient(135deg, #818cf8, #4f46e5);
+    }
+    .tp-avatar.is-sup { background: linear-gradient(135deg, #fdba74, #ea580c); }
+    .tp-person b { font-size: 13.5px; font-weight: 700; display: block; }
+    .tp-person small { font-size: 11px; color: var(--muted); }
+    .tp-mono { font-family: ui-monospace, monospace; font-size: 12px; }
+    .tp-muted { color: #94a3b8; }
+    .tp-chip { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+    .tp-chip.is-active { background: #dcfce7; color: #15803d; }
+    .tp-chip.is-inactive { background: #f1f5f9; color: #64748b; }
+    .tp-count { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 8px; border-radius: 999px; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 700; }
+    .tp-count.is-zero { background: #f1f5f9; color: #94a3b8; }
+    .tp-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .tp-btn-outline {
+        display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer;
+        background: #fff; color: #334155; border: 1px solid #cbd5e1; border-radius: 999px; padding: 5px 12px;
+        font-size: 11.5px; font-weight: 700; transition: .15s;
+    }
+    .tp-btn-outline:hover { border-color: #a5b4fc; color: #4f46e5; background: #f5f3ff; }
+    .tp-icon-btn {
+        width: 29px; height: 29px; display: grid; place-items: center; cursor: pointer; font-size: 13px;
+        border-radius: 9px; border: none; background: #eff6ff; color: #2563eb; transition: .15s;
+    }
+    .tp-icon-btn.is-del { background: #fff1f2; color: #e11d48; }
+    .tp-icon-btn:hover { filter: brightness(.96); }
+    .tp-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .tp-empty { padding: 34px 20px; text-align: center; color: var(--muted); font-size: 12.5px; }
+    .tp-empty b { display: block; font-size: 13.5px; color: var(--ink); margin-bottom: 6px; }
+
+    /* فرم اختصاصی هر نوع */
+    .tp-type-strip {
+        display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 11px 14px; margin-bottom: 16px;
+        font-size: 12px; line-height: 1.8;
+    }
+    .tp-type-strip.is-customer { background: #eef2ff; border: 1px dashed #a5b4fc; color: #3730a3; }
+    .tp-type-strip.is-supplier { background: #fff7ed; border: 1px dashed #fdba74; color: #9a3412; }
+    .tp-type-strip b { font-weight: 800; }
+    .tp-type-strip .tp-strip-icon { font-size: 18px; }
+
+    .tp-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .tp-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .tp-field > span { font-size: 12.5px; font-weight: 700; color: #334155; }
+    .tp-field .req { color: #e11d48; }
+    .tp-hint { font-size: 11.5px; color: var(--muted); line-height: 1.8; }
+    .tp-switch-row {
+        display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-top: 14px;
+        padding: 12px 15px; border: 1px solid var(--line); border-radius: 14px; background: #f8fafc;
+    }
+    .tp-switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; font-size: 12.5px; font-weight: 600; color: #334155; }
+    .tp-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .tp-switch-track { position: relative; width: 38px; height: 21px; border-radius: 999px; background: #cbd5e1; transition: .18s; flex: 0 0 auto; }
+    .tp-switch-track::after {
+        content: ""; position: absolute; top: 2.5px; inset-inline-start: 2.5px; width: 16px; height: 16px; border-radius: 50%;
+        background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); transition: .18s;
+    }
+    .tp-switch input:checked + .tp-switch-track { background: #4f46e5; }
+    .totall-standard-modal.is-supplier .tp-switch input:checked + .tp-switch-track { background: #ea580c; }
+    .tp-switch input:checked + .tp-switch-track::after { inset-inline-start: 19px; }
+    .tp-foot { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; }
+    .tp-save {
+        display: inline-flex; align-items: center; gap: 8px; cursor: pointer; border: none; color: #fff;
+        font-weight: 700; font-size: 13px; padding: 10px 22px; border-radius: 12px;
+    }
+    .tp-save.is-customer { background: linear-gradient(135deg, #6366f1, #4f46e5); box-shadow: 0 8px 18px rgba(79, 70, 229, .28); }
+    .tp-save.is-supplier { background: linear-gradient(135deg, #fb923c, #ea580c); box-shadow: 0 8px 18px rgba(234, 88, 12, .28); }
+    .tp-save:disabled { opacity: .6; cursor: wait; }
+    .tp-cancel { border: 1px solid var(--line); background: #fff; color: #475569; font-weight: 600; font-size: 13px; padding: 10px 20px; border-radius: 12px; cursor: pointer; }
+    .tp-cancel:hover { background: #f8fafc; }
+
+    .tp-form-alert {
+        display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; font-weight: 600;
+        border-radius: 12px; padding: 9px 13px; margin-bottom: 12px; line-height: 1.8;
+    }
+    .tp-form-alert.is-err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .tp-form-alert.is-ok { background: #ecfdf5; color: #15803d; border: 1px solid #a7f3d0; }
+
+    @@media (max-width: 900px) {
+        .tp-tabs, .tp-stats, .tp-form-grid { grid-template-columns: 1fr; }
+    }
+</style>
+
+<div class="tp-hero">
+    <div>
+        <span class="tp-hero-kicker">طرف‌حساب‌های انبار</span>
+        <h1>مشتریان و تأمین‌کنندگان</h1>
+        <p>هر طرف‌حساب در یکی از دو دسته تعریف می‌شود: مشتری (برای حوالهٔ فروش و برگشت از خرید) یا تأمین‌کننده (برای رسید خرید و برگشت به فروشنده). این فهرست مستقل از مشتریان AutoPro است و با آن‌ها همگام نمی‌شود.</p>
+    </div>
+    <div class="tp-hero-actions">
+        <button type="button" class="btn-main tp-hero-new @(IsSupplier ? "is-supplier" : "is-customer")" @onclick="() => New(_tab)">＋ @NewButtonLabel</button>
+    </div>
+</div>
+
+@if (_error is not null) { <div class="alert-err" style="margin-top:14px">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok" style="margin-top:14px">@_message</div> }
+
+<div class="tp-tabs" role="tablist" aria-label="نوع طرف‌حساب">
+    <button type="button" class="tp-tab is-customer @(_tab == Totall.TotallPartyType.Customer ? "is-on" : null)"
+            role="tab" aria-selected="@(_tab == Totall.TotallPartyType.Customer ? "true" : "false")"
+            @onclick="() => SwitchTabAsync(Totall.TotallPartyType.Customer)">
+        <span class="tp-tab-icon" aria-hidden="true">🧑‍🤝‍🧑</span>
+        <span class="tp-tab-body">
+            <b>مشتریان</b>
+            <small>خریدار کالا و خدمات · حوالهٔ فروش، برگشت از خرید</small>
+        </span>
+        <span class="tp-tab-count">@CountOf(Totall.TotallPartyType.Customer)</span>
+    </button>
+    <button type="button" class="tp-tab is-supplier @(_tab == Totall.TotallPartyType.Supplier ? "is-on" : null)"
+            role="tab" aria-selected="@(_tab == Totall.TotallPartyType.Supplier ? "true" : null)"
+            @onclick="() => SwitchTabAsync(Totall.TotallPartyType.Supplier)">
+        <span class="tp-tab-icon" aria-hidden="true">🚚</span>
+        <span class="tp-tab-body">
+            <b>تأمین‌کنندگان</b>
+            <small>فروشندهٔ کالا · رسید خرید، برگشت به فروشنده</small>
+        </span>
+        <span class="tp-tab-count">@CountOf(Totall.TotallPartyType.Supplier)</span>
+    </button>
+</div>
+
+<div class="tp-stats">
+    <div class="tp-stat"><b>@_filtered.Count()</b><small>@TabTitle (در این تب)</small></div>
+    <div class="tp-stat"><b>@_filtered.Count(x => x.IsActive)</b><small>فعال</small></div>
+    <div class="tp-stat"><b>@_filtered.Count(x => !x.IsActive)</b><small>غیرفعال</small></div>
+    <div class="tp-stat"><b>@_filtered.Sum(x => x.DocCount)</b><small>سند ثبت‌شده</small></div>
+</div>
+
+<div class="tp-toolbar">
+    <div class="tp-search">
+        <span aria-hidden="true">🔍</span>
+        <input class="form-control" placeholder="@SearchPlaceholder" @bind="_search" @bind:event="oninput" />
+    </div>
+    <button type="button" class="tp-btn-outline" @onclick="ClearSearch">پاک‌کردن جست‌وجو</button>
+</div>
+
+<section class="tp-panel" style="--tp-accent:@AccentColor">
+    <div class="tp-panel-head">
+        <div class="tp-panel-title"><span class="tp-dot"></span>@TabTitle</div>
+        <span class="tp-panel-note">@_filtered.Count() مورد · مرتب‌شده بر اساس نام</span>
+    </div>
+
+    @if (_items.Count == 0)
+    {
+        <div class="tp-empty">
+            <b>هنوز هیچ طرف‌حسابی تعریف نشده است</b>
+            با دکمهٔ «＋ @NewButtonLabel» اولین مورد را ثبت کنید.
+        </div>
+    }
+    else if (!_filtered.Any())
+    {
+        <div class="tp-empty">
+            <b>در این تب موردی نیست</b>
+            @(string.IsNullOrWhiteSpace(_search) ? "با دکمهٔ بالا یک مورد تازه اضافه کنید." : "عبارت جست‌وجو را تغییر دهید یا پاک کنید.")
+        </div>
+    }
+    else
+    {
+        <div style="overflow:auto">
+            <table class="tp-table">
+                <thead>
+                    <tr>
+                        <th>@NameHeader</th>
+                        <th>@(IsSupplier ? "تلفن اصلی" : "موبایل")</th>
+                        <th>@(IsSupplier ? "کد پستی" : "شناسهٔ مالیاتی")</th>
+                        <th>@(IsSupplier ? "نشانی انبار/دفتر" : "نشانی")</th>
+                        <th>اسناد</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in _filtered)
+                    {
+                        <tr class="@(p.IsActive ? null : "is-off")" style="--tp-accent:@AccentColor" @key="p.Id">
+                            <td>
+                                <div class="tp-person">
+                                    <span class="tp-avatar @(IsSupplier ? "is-sup" : null)" aria-hidden="true">@Initial(p.Name)</span>
+                                    <div>
+                                        <b>@p.Name</b>
+                                        @if (!string.IsNullOrWhiteSpace(p.TaxId) && IsSupplier)
+                                        {
+                                            <small>شناسهٔ مالیاتی: @p.TaxId</small>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(p.Mobile) && IsSupplier)
+                                        {
+                                            <small>@p.Mobile</small>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(p.Phone))
+                                        {
+                                            <small>@p.Phone</small>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="tp-mono">@PrimaryPhone(p)</td>
+                            <td class="tp-mono">@SecondaryCode(p)</td>
+                            <td><span class="tp-muted">@Short(p.Address, 42)</span></td>
+                            <td><span class="tp-count @(p.DocCount == 0 ? "is-zero" : null)">@p.DocCount</span></td>
+                            <td><span class="tp-chip @(p.IsActive ? "is-active" : "is-inactive")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td>
+                            <td>
+                                <div class="tp-actions">
+                                    <button type="button" class="tp-icon-btn" title="ویرایش" aria-label="ویرایش @p.Name" @onclick="() => Edit(p)">✎</button>
+                                    <button type="button" class="tp-icon-btn is-del" title="@DeleteHint(p)" aria-label="حذف @p.Name"
+                                            disabled="@(p.DocCount > 0)" @onclick="() => DeleteAsync(p)">🗑</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<TotallModal Open="_modalOpen" Title="@ModalTitle" Subtitle="@ModalSubtitle" VariantClass="@ModalVariant" OnClose="CloseModal">
+    @if (_error is not null)
+    {
+        <div class="tp-form-alert is-err">⚠️ @_error</div>
+    }
+    @if (_message is not null)
+    {
+        <div class="tp-form-alert is-ok">@_message</div>
+    }
+    <div class="tp-type-strip @(IsSupplier ? "is-supplier" : "is-customer")">
+        <span class="tp-strip-icon" aria-hidden="true">@(IsSupplier ? "🚚" : "🧑‍🤝‍🧑")</span>
+        <span>
+            @if (IsSupplier)
+            {
+                <b>این طرف‌حساب «تأمین‌کننده» است.</b> <span>در فرم رسید خرید و برگشت به فروشنده انتخاب می‌شود و می‌تواند برایتأمین کالا الزامی باشد.</span>
+            }
+            else
+            {
+                <b>این طرف‌حساب «مشتری» است.</b> <span>در فرم حوالهٔ فروش و برگشت از خرید انتخاب می‌شود و خریدهای اعتباری به آن منتسب می‌گردد.</span>
+            }
+        </span>
+    </div>
+
+    <div class="tp-form-grid">
+        <label class="tp-field" style="grid-column:1 / -1">
+            <span>@NameHeader <b class="req">*</b></span>
+            <input class="form-control" maxlength="180" data-required data-label="@NameHeader" placeholder="@NamePlaceholder" @bind="_form.Name" />
+            <span class="tp-hint">@(IsSupplier ? "نام شرکت، فروشگاه یا برند تأمین‌کننده را کامل بنویسید." : "نام شخص یا شرکت مشتری را کامل بنویسید.")</span>
+        </label>
+
+        <label class="tp-field">
+            <span>@(IsSupplier ? "تلفن اصلی" : "موبایل اصلی")</span>
+            <input class="form-control mono" maxlength="30" placeholder="@(IsSupplier ? "۰۲۱-۵۵۴۴۳۳۲۲" : "۰۹۱۲۱۲۳۴۵۶۷")" @bind="_form.Mobile" />
+            <span class="tp-hint">@(IsSupplier ? "شمارهٔ تماس دفتر یا انبار تأمین‌کننده." : "برای پیامک وضعیت سفارش و پیش‌فاکتور استفاده می‌شود.")</span>
+        </label>
+
+        <label class="tp-field">
+            <span>تلفن دوم / داخلی</span>
+            <input class="form-control mono" maxlength="30" @bind="_form.Phone" />
+            <span class="tp-hint">اختیاری؛ داخلی، واتس‌اپ یا شمارهٔ پاسخگویی دوم.</span>
+        </label>
+
+        <label class="tp-field">
+            <span>شناسهٔ مالیاتی (کد ملی / اقتصادی)</span>
+            <input class="form-control mono" maxlength="50" @bind="_form.TaxId" />
+            <span class="tp-hint">@(IsSupplier ? "برای رسید خرید رسمی و ثبت در سامانهٔ مودیان." : "برای صدور فاکتور رسمی و کسر مالیات.")</span>
+        </label>
+
+        <label class="tp-field">
+            <span>کد پستی</span>
+            <input class="form-control mono" maxlength="20" @bind="_form.PostalCode" />
+            <span class="tp-hint">اختیاری؛ برای بارنامه و ارسال مرسوله.</span>
+        </label>
+
+        <label class="tp-field" style="grid-column:1 / -1">
+            <span>@(IsSupplier ? "نشانی انبار یا دفتر" : "نشانی")</span>
+            <textarea class="form-control" rows="2" maxlength="300" @bind="_form.Address"></textarea>
+        </label>
+
+        <label class="tp-field" style="grid-column:1 / -1">
+            <span>یادداشت</span>
+            <textarea class="form-control" rows="2" maxlength="2000" placeholder="@(IsSupplier ? "شرایط پرداخت، زمان تحویل، تخفیف توافقی…" : "شرایط تسویه، تخفیف مشتری، توضیحات خاص…")" @bind="_form.Note"></textarea>
+        </label>
+    </div>
+
+    <div class="tp-switch-row">
+        <label class="tp-switch">
+            <input type="checkbox" @bind="_form.IsActive" />
+            <span class="tp-switch-track" aria-hidden="true"></span>
+            <span>فعال (در فرم اسناد قابل انتخاب باشد)</span>
+        </label>
+    </div>
+
+    <div class="tp-foot">
+        <button type="button" class="tp-save @(IsSupplier ? "is-supplier" : "is-customer")" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">
+            <span>@(_saving ? "در حال ذخیره…" : "ذخیره")</span><span aria-hidden="true">✓</span>
+        </button>
+        <button type="button" class="tp-cancel" @onclick="CloseModal">انصراف</button>
+        @if (_form.Id > 0)
+        {
+            <button type="button" class="tp-btn-outline" @onclick="SwitchTypeOfEditing">انتقال به تب @(_form.Type == Totall.TotallPartyType.Supplier ? "مشتریان" : "تأمین‌کنندگان")</button>
+        }
+    </div>
 </TotallModal>
+
 </TotallInventoryShell>
 
-@code{
- private List<Totall.TotallPartyDto> _items=new(); private Totall.TotallPartyInput _form=new(); private string? _error,_message; private bool _modalOpen;
- protected override async Task OnInitializedAsync()=>await LoadAsync();
- private async Task LoadAsync(){try{_items=await Api.GetTotallPartiesAsync();_error=null;}catch(Exception ex){_error=ex.Message;}}
- private void CloseModal()=>_modalOpen=false;
- private void New(){_form=new();_error=_message=null;_modalOpen=true;}
- private void Edit(Totall.TotallPartyDto p){_modalOpen=true;_error=_message=null;_form=new(){Id=p.Id,Type=p.Type,Name=p.Name,Phone=p.Phone,Mobile=p.Mobile,Address=p.Address,TaxId=p.TaxId,PostalCode=p.PostalCode,Note=p.Note,IsActive=p.IsActive};}
- private async Task SaveAsync(){var(ok,err,p)=await Api.SaveTotallPartyAsync(_form);if(!ok){_error=err;return;}if(p is not null)_form.Id=p.Id;_message="طرف حساب ذخیره شد.";_modalOpen=false;await LoadAsync();}
- private async Task DeleteAsync(Totall.TotallPartyDto p){if(!await JS.InvokeAsync<bool>("awFormGuard.confirmAction","حذف طرف حساب",$"طرف حساب «{p.Name}» حذف شود؟ این کار قابل بازگشت نیست.","حذف"))return;var(ok,err)=await Api.DeleteTotallPartyAsync(p.Id);if(!ok){_error=err;return;}if(_form.Id==p.Id)_form=new();_modalOpen=false;_message="طرف حساب حذف شد.";await LoadAsync();}
- private static string PartyTypeName(Totall.TotallPartyType t)=>t==Totall.TotallPartyType.Supplier?"تأمین‌کننده":"مشتری";
+@code {
+    private List<Totall.TotallPartyDto> _items = new();
+    private Totall.TotallPartyInput _form = new();
+    private string? _error, _message;
+    private bool _modalOpen, _saving;
+    private string _search = "";
+    private Totall.TotallPartyType _tab = Totall.TotallPartyType.Customer;
+
+    private bool IsSupplier => _tab == Totall.TotallPartyType.Supplier;
+    private string TabTitle => IsSupplier ? "تأمین‌کنندگان" : "مشتریان";
+    private string NewButtonLabel => IsSupplier ? "تأمین‌کننده جدید" : "مشتری جدید";
+    private string NameHeader => IsSupplier ? "نام تأمین‌کننده" : "نام مشتری";
+    private string NamePlaceholder => IsSupplier ? "مثلاً شرکت پخش یدک‌پارس" : "مثلاً آقای رضایی / شرکت آرین‌خودرو";
+    private string SearchPlaceholder => IsSupplier ? "جست‌وجوی نام، شناسهٔ مالیاتی، تلفن یا نشانی تأمین‌کننده…" : "جست‌وجوی نام، موبایل، شناسهٔ مالیاتی یا نشانی مشتری…";
+    private string AccentColor => IsSupplier ? "#ea580c" : "#4f46e5";
+    private string ModalVariant => IsSupplier ? "tp-modal is-supplier" : "tp-modal is-customer";
+
+    private string ModalSubtitle => IsSupplier
+        ? "اطلاعات تماس، نشانی انبار و مشخصات مالیاتی تأمین‌کننده را کامل کنید."
+        : "اطلاعات تماس، نشانی و مشخصات مالیاتی مشتری را کامل کنید.";
+
+    private string ModalTitle => _form.Id == 0
+        ? (IsSupplier ? "تعریف تأمین‌کنندهٔ جدید" : "تعریف مشتری جدید")
+        : (IsSupplier ? "ویرایش تأمین‌کننده" : "ویرایش مشتری");
+
+    private IEnumerable<Totall.TotallPartyDto> FilteredByTab => _items.Where(x => x.Type == _tab);
+
+    private IEnumerable<Totall.TotallPartyDto> _filtered
+    {
+        get
+        {
+            var q = FilteredByTab;
+            if (string.IsNullOrWhiteSpace(_search)) return q;
+            var s = _search.Trim();
+            return q.Where(x =>
+                Contains(x.Name, s) || Contains(x.TaxId, s) || Contains(x.Mobile, s) ||
+                Contains(x.Phone, s) || Contains(x.PostalCode, s) || Contains(x.Address, s) || Contains(x.Note, s));
+        }
+    }
+
+    private static bool Contains(string? value, string term)
+        => !string.IsNullOrWhiteSpace(value) && value.Contains(term, StringComparison.OrdinalIgnoreCase);
+
+    private int CountOf(Totall.TotallPartyType type) => _items.Count(x => x.Type == type);
+
+    private static string Initial(string? name)
+    {
+        var trimmed = (name ?? "").Trim();
+        return trimmed.Length == 0 ? "؟" : trimmed[..1];
+    }
+
+    private static string PrimaryPhone(Totall.TotallPartyDto p) => p.Mobile ?? p.Phone ?? "—";
+
+    private string SecondaryCode(Totall.TotallPartyDto p)
+        => IsSupplier ? (p.PostalCode ?? "—") : (p.TaxId ?? "—");
+
+    private static string Short(string? text, int max)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "—";
+        var t = text.Trim();
+        return t.Length <= max ? t : t[..max] + "…";
+    }
+
+    private static string DeleteHint(Totall.TotallPartyDto p) =>
+        p.DocCount > 0 ? "این طرف‌حساب در اسناد سابقه دارد؛ به‌جای حذف آن را غیرفعال کنید." : "حذف طرف‌حساب";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _items = await Api.GetTotallPartiesAsync(); _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private Task SwitchTabAsync(Totall.TotallPartyType type)
+    {
+        _tab = type;
+        _error = null;
+        return Task.CompletedTask;
+    }
+
+    private void ClearSearch() => _search = "";
+    private void CloseModal() => _modalOpen = false;
+
+    private void New(Totall.TotallPartyType type)
+    {
+        _tab = type;
+        _form = new Totall.TotallPartyInput { Type = type, IsActive = true };
+        _error = _message = null;
+        _modalOpen = true;
+    }
+
+    private void Edit(Totall.TotallPartyDto p)
+    {
+        _tab = p.Type;
+        _error = _message = null;
+        _form = new Totall.TotallPartyInput
+        {
+            Id = p.Id, Type = p.Type, Name = p.Name, Phone = p.Phone, Mobile = p.Mobile,
+            Address = p.Address, TaxId = p.TaxId, PostalCode = p.PostalCode, Note = p.Note, IsActive = p.IsActive
+        };
+        _modalOpen = true;
+    }
+
+    private void SwitchTypeOfEditing()
+    {
+        _form.Type = _form.Type == Totall.TotallPartyType.Supplier ? Totall.TotallPartyType.Customer : Totall.TotallPartyType.Supplier;
+        _tab = _form.Type;
+        _message = "نوع انتخاب شد؛ برای اعمال، «ذخیره» را بزنید.";
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = _message = null;
+        try
+        {
+            _form.Type = _tab;
+            var (ok, err, saved) = await Api.SaveTotallPartyAsync(_form);
+            if (!ok) { _error = err; return; }
+            if (saved is not null) _form.Id = saved.Id;
+            _message = IsSupplier ? "تأمین‌کننده ذخیره شد." : "مشتری ذخیره شد.";
+            _modalOpen = false;
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeleteAsync(Totall.TotallPartyDto p)
+    {
+        if (!await JS.InvokeAsync<bool>("awFormGuard.confirmAction", "حذف طرف‌حساب",
+                $"طرف‌حساب «{p.Name}» حذف شود؟ این کار قابل بازگشت نیست.", "حذف")) return;
+        var (ok, err) = await Api.DeleteTotallPartyAsync(p.Id);
+        if (!ok) { _error = err; return; }
+        if (_form.Id == p.Id) _form = new();
+        _modalOpen = false;
+        _message = "طرف‌حساب حذف شد.";
+        await LoadAsync();
+    }
 }

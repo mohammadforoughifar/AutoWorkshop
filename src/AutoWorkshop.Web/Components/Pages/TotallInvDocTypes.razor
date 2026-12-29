@@ -5,152 +5,660 @@
 @inject WorkshopApiClient Api
 @inject IJSRuntime JS
 
-<PageTitle>انواع سند | انبار توتال</PageTitle>
-<TotallInventoryShell>
-<div class="page-head"><div><h1>انواع سند انبار</h1><p>تعریف رسید، حواله و انتقال؛ کدها و تنظیمات این کاتالوگ مستقل از موجودیت‌های انبار AutoPro هستند.</p></div><button class="btn-main" @onclick="New">＋ نوع سند جدید</button></div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
-@if (_message is not null) { <div class="alert-ok">@_message</div> }
+<PageTitle>مدیریت نوع رسید و حواله | انبار توتال</PageTitle>
 
- <section class="card"><h3>انواع سند (@_items.Count)</h3>
-  @if (_items.Count == 0) { <div class="empty">نوع سندی تعریف نشده است.</div> }
-  else { <div style="overflow:auto"><table class="table-w"><thead><tr><th>کد / عنوان</th><th>ماهیت</th><th>اسناد</th><th>وضعیت</th><th></th></tr></thead><tbody>
-   @foreach (var x in _items) { <tr @key="x.Id"><td><b><span class="totall-doc-type-icon">@x.Icon</span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(x.Color)"></span>@x.Name</b><small style="display:block;color:var(--muted)">@x.Code · پیشوند @x.NumberPrefix</small></td><td>@x.NatureTitle @(x.RequiresParty ? " · طرف حساب لازم" : "")</td><td>@x.DocCount</td><td>@(x.IsActive ? "فعال" : "غیرفعال")</td><td><button class="btn-ghost" @onclick="() => Edit(x)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(x)">حذف</button></td></tr> }
-  </tbody></table></div>}
- </section>
-<TotallModal Open="@_modalOpen" Title="مشخصات نوع سند" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
-    <div class="grid grid-2">
-   <label>کد یکتا *<input class="form-control mono" maxlength="30" data-required data-label="کد یکتا" @bind="_form.Code" /></label>
-   <label>عنوان *<input class="form-control" maxlength="120" data-required data-label="عنوان" @bind="_form.Name" /></label>
-   <label>ماهیت<select class="form-select" @bind="_form.Nature"><option value="Increase">افزایشی · رسید</option><option value="Decrease">کاهشی · حواله</option><option value="Neutral">خنثی</option></select></label>
-   <label>پیشوند شماره<input class="form-control mono" maxlength="10" @bind="_form.NumberPrefix" /></label>
-   <label>رنگ نوع سند
-    <button type="button" class="totall-color-trigger" @onclick="OpenPalette" aria-haspopup="dialog" aria-expanded="@(_paletteOpen ? "true" : "false")">
-     <span class="totall-doc-type-color-chip" style="background-color:@PickerColor"></span>
-     <span class="mono" data-fa-digits="off">@PickerColor</span>
-     <span class="totall-color-trigger-hint">انتخاب از پالت…</span>
+<TotallInventoryShell>
+<style>
+    /* ---------- صفحهٔ مدیریت نوع رسید و حواله ---------- */
+    .dt-hero {
+        display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+        background: linear-gradient(135deg, #f8fafc 0%, #eef4ff 60%, #f5f3ff 100%);
+        border: 1px solid var(--line); border-radius: 20px; padding: 20px 24px;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, .05);
+    }
+    .dt-hero-kicker {
+        display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .04em;
+        color: #6d28d9; background: #ede9fe; border-radius: 999px; padding: 3px 10px; margin-bottom: 8px;
+    }
+    .dt-hero h1 { margin: 0; font-size: 23px; font-weight: 800; color: var(--ink); }
+    .dt-hero p { margin: 6px 0 0; color: var(--muted); font-size: 13.5px; max-width: 720px; line-height: 1.9; }
+    .dt-hero-cta {
+        display: inline-flex; align-items: center; gap: 9px; border: none; cursor: pointer;
+        background: linear-gradient(135deg, #7c3aed, #6d28d9); color: #fff; font-weight: 700; font-size: 14px;
+        padding: 11px 20px; border-radius: 13px; box-shadow: 0 10px 22px rgba(109, 40, 217, .28);
+        transition: transform .15s, box-shadow .15s;
+    }
+    .dt-hero-cta:hover { transform: translateY(-1px); box-shadow: 0 14px 26px rgba(109, 40, 217, .34); }
+    .dt-hero-cta-icon { font-size: 17px; line-height: 1; }
+
+    /* ---------- کارت‌های آماری ماهیت ---------- */
+    .dt-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .dt-stat {
+        display: flex; align-items: center; gap: 14px; text-align: start; cursor: pointer;
+        background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 15px 18px;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, .04); transition: .16s;
+    }
+    .dt-stat:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(15, 23, 42, .09); }
+    .dt-stat.is-on { border-color: #a5b4fc; box-shadow: 0 0 0 3px rgba(124, 58, 237, .12); }
+    .dt-stat-icon {
+        width: 42px; height: 42px; flex: 0 0 auto; display: grid; place-items: center; font-size: 18px;
+        border-radius: 13px; background: #f1f5f9; color: #334155;
+    }
+    .dt-stat.is-inc .dt-stat-icon { background: #dcfce7; color: #15803d; }
+    .dt-stat.is-dec .dt-stat-icon { background: #ffe4e6; color: #be123c; }
+    .dt-stat.is-neu .dt-stat-icon { background: #dbeafe; color: #1d4ed8; }
+    .dt-stat-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .dt-stat-body b { font-size: 20px; font-weight: 800; line-height: 1.2; }
+    .dt-stat-body small { font-size: 12.5px; color: var(--muted); }
+
+    /* ---------- پنل فهرست ---------- */
+    .dt-panel {
+        margin-top: 18px; background: var(--card); border: 1px solid var(--line);
+        border-radius: 18px; box-shadow: 0 10px 28px rgba(15, 23, 42, .05); overflow: hidden;
+    }
+    .dt-panel-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+        padding: 14px 18px; border-bottom: 1px solid var(--line); background: #f8fafc;
+    }
+    .dt-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .dt-pill {
+        display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+        background: #fff; border: 1px solid var(--line); color: #334155; padding: 7px 14px; border-radius: 999px;
+        transition: .15s;
+    }
+    .dt-pill b { font-size: 12px; font-weight: 700; color: #6d28d9; background: #ede9fe; border-radius: 999px; padding: 1px 8px; }
+    .dt-pill:hover { border-color: #c7d2fe; }
+    .dt-pill.is-on { background: linear-gradient(135deg, #7c3aed, #6d28d9); border-color: transparent; color: #fff; box-shadow: 0 8px 18px rgba(109, 40, 217, .25); }
+    .dt-pill.is-on b { background: rgba(255, 255, 255, .22); color: #fff; }
+    .dt-panel-note { font-size: 12.5px; color: var(--muted); }
+
+    .dt-table-wrap { overflow: auto; }
+    .dt-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+    .dt-table thead th {
+        text-align: start; font-size: 11.5px; font-weight: 700; color: #64748b; letter-spacing: .02em;
+        background: #fff; padding: 11px 14px; border-bottom: 1px solid var(--line); white-space: nowrap;
+        position: sticky; top: 0; z-index: 1;
+    }
+    .dt-table tbody td { padding: 12px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    .dt-table tbody tr { transition: background .14s; box-shadow: inset 3px 0 0 var(--dt-accent, transparent); }
+    .dt-table tbody tr:hover { background: #f8fafc; }
+    .dt-table tr.dt-inc { --dt-accent: #22c55e; }
+    .dt-table tr.dt-dec { --dt-accent: #f43f5e; }
+    .dt-table tr.dt-neu { --dt-accent: #3b82f6; }
+    .dt-table tr.is-off { opacity: .62; }
+
+    .dt-cell-name { display: flex; align-items: center; gap: 11px; min-width: 240px; }
+    .dt-cell-name b { font-size: 13.5px; font-weight: 700; color: var(--ink); display: block; }
+    .dt-cell-name small { color: var(--muted); font-size: 11.5px; }
+    .dt-type-icon {
+        width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; font-size: 16px;
+        border-radius: 11px; background: #f1f5f9;
+    }
+    .dt-type-icon.dt-inc { background: #dcfce7; }
+    .dt-type-icon.dt-dec { background: #ffe4e6; }
+    .dt-type-icon.dt-neu { background: #dbeafe; }
+
+    .dt-chip {
+        display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700;
+        padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+        background: #f1f5f9; color: #475569; border: 1px solid transparent;
+    }
+    .dt-chip.dt-inc { background: #dcfce7; color: #15803d; }
+    .dt-chip.dt-dec { background: #ffe4e6; color: #be123c; }
+    .dt-chip.dt-neu { background: #dbeafe; color: #1d4ed8; }
+    .dt-chip.is-party { background: #e0f2fe; color: #0369a1; }
+    .dt-chip.is-price { background: #fef3c7; color: #b45309; }
+    .dt-chip.is-active { background: #dcfce7; color: #15803d; }
+    .dt-chip.is-inactive { background: #f1f5f9; color: #64748b; }
+    .dt-mini {
+        display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+        background: #eef2ff; color: #4338ca; margin-top: 3px;
+    }
+    .dt-count {
+        display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 8px;
+        border-radius: 999px; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 700;
+    }
+    .dt-count.is-zero { background: #f1f5f9; color: #94a3b8; }
+    .dt-dash { color: #cbd5e1; }
+    .dt-req { display: flex; gap: 5px; flex-wrap: nowrap; }
+
+    .dt-actions { display: flex; align-items: center; gap: 6px; justify-content: flex-start; flex-wrap: nowrap; }
+    .dt-table td.mono { white-space: nowrap; }
+    .dt-table th:last-child, .dt-table td:last-child { white-space: nowrap; }
+    .dt-btn-outline {
+        display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+        background: #fff; color: #334155; border: 1px solid #cbd5e1; border-radius: 999px; padding: 5px 12px;
+        transition: .15s;
+    }
+    .dt-btn-outline:hover { border-color: #a5b4fc; color: #6d28d9; background: #f5f3ff; }
+    .dt-icon-btn {
+        width: 29px; height: 29px; display: grid; place-items: center; cursor: pointer; font-size: 13px;
+        border-radius: 9px; border: none; background: #f1f5f9; color: #64748b; transition: .15s;
+    }
+    .dt-icon-btn.is-edit { background: #eff6ff; color: #2563eb; }
+    .dt-icon-btn.is-edit:hover { background: #dbeafe; }
+    .dt-icon-btn.is-del { background: #fff1f2; color: #e11d48; }
+    .dt-icon-btn.is-del:hover { background: #ffe4e6; }
+    .dt-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    /* ---------- فرم نوع سند ---------- */
+    .dt-doc-type-dialog { max-width: 860px; }
+    .dt-form { display: flex; flex-direction: column; gap: 16px; }
+    .dt-form-row { display: grid; gap: 12px; }
+    .dt-form-row.cols-title { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, .62fr); }
+    .dt-form-row.cols-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+    .dt-field { display: flex; flex-direction: column; gap: 6px; }
+    .dt-field > span { font-size: 12.5px; font-weight: 700; color: #334155; }
+    .dt-field .req { color: #e11d48; }
+    .dt-field .form-control, .dt-field .form-select { border-radius: 11px; }
+    .dt-joined { display: flex; align-items: center; gap: 8px; }
+    .dt-joined .form-control { flex: 1 1 auto; min-width: 0; }
+    .dt-swatch { width: 34px; height: 34px; border-radius: 10px; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); flex: 0 0 auto; }
+    .dt-icon-preview {
+        width: 34px; height: 34px; display: grid; place-items: center; font-size: 16px; flex: 0 0 auto;
+        border-radius: 10px; background: #f1f5f9;
+    }
+
+    .dt-nature { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .dt-nature-card {
+        display: flex; align-items: center; gap: 10px; text-align: start; cursor: pointer; position: relative;
+        background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 11px 13px; transition: .15s;
+    }
+    .dt-nature-card:hover { border-color: #c7d2fe; }
+    .dt-nature-card.is-on { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+    .dt-nature-mark {
+        width: 17px; height: 17px; flex: 0 0 auto; border-radius: 50%; border: 2px solid #cbd5e1;
+        display: grid; place-items: center; font-size: 10px; color: #fff; font-weight: 800;
+    }
+    .dt-nature-card.is-on .dt-nature-mark { border-color: #2563eb; background: #2563eb; }
+    .dt-nature-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .dt-nature-text b { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+    .dt-nature-text small { font-size: 11px; color: var(--muted); line-height: 1.6; }
+    .dt-nature-icon {
+        width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; font-size: 15px;
+        border-radius: 50%; background: #f1f5f9;
+    }
+    .dt-nature-card.is-inc .dt-nature-icon { background: #dcfce7; color: #15803d; }
+    .dt-nature-card.is-dec .dt-nature-icon { background: #ffe4e6; color: #be123c; }
+    .dt-nature-card.is-neu .dt-nature-icon { background: #dbeafe; color: #1d4ed8; }
+
+    .dt-switch-row {
+        display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+        padding: 13px 15px; border: 1px solid var(--line); border-radius: 14px; background: #f8fafc;
+    }
+    .dt-switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; font-size: 12.5px; font-weight: 600; color: #334155; }
+    .dt-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .dt-switch-track {
+        position: relative; width: 38px; height: 21px; border-radius: 999px; background: #cbd5e1; transition: .18s; flex: 0 0 auto;
+    }
+    .dt-switch-track::after {
+        content: ""; position: absolute; top: 2.5px; inset-inline-start: 2.5px; width: 16px; height: 16px;
+        border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .25); transition: .18s;
+    }
+    .dt-switch input:checked + .dt-switch-track { background: #2563eb; }
+    .dt-switch input:checked + .dt-switch-track::after { inset-inline-start: 19px; }
+    .dt-switch input:focus-visible + .dt-switch-track { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+    .dt-form-foot {
+        display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px;
+    }
+    .dt-save {
+        display: inline-flex; align-items: center; gap: 8px; border: none; cursor: pointer;
+        background: linear-gradient(135deg, #7c3aed, #6d28d9); color: #fff; font-weight: 700; font-size: 13.5px;
+        padding: 10px 22px; border-radius: 12px; box-shadow: 0 8px 18px rgba(109, 40, 217, .26);
+    }
+    .dt-save:disabled { opacity: .6; cursor: wait; }
+    .dt-cancel {
+        border: 1px solid var(--line); background: #fff; color: #475569; font-weight: 600; font-size: 13px;
+        padding: 10px 20px; border-radius: 12px; cursor: pointer;
+    }
+    .dt-cancel:hover { background: #f8fafc; }
+    .dt-hint { font-size: 11.5px; color: var(--muted); line-height: 1.8; margin: 0; }
+
+    @@media (max-width: 900px) {
+        .dt-stats { grid-template-columns: 1fr; }
+        .dt-form-row.cols-title, .dt-form-row.cols-3, .dt-nature { grid-template-columns: 1fr; }
+        .dt-table thead { display: none; }
+    }
+</style>
+
+<div class="dt-hero">
+    <div>
+        <span class="dt-hero-kicker">ساختار اسناد انبار</span>
+        <h1>مدیریت نوع رسید و حواله</h1>
+        <p>هر نوع سند یک «ماهیت» دارد که اثر آن بر موجودی انبار را تعیین می‌کند: افزایشی، کاهشی یا خنثی.</p>
+    </div>
+    <button type="button" class="dt-hero-cta" @onclick="New">
+        <span class="dt-hero-cta-icon" aria-hidden="true">＋</span>
+        <span>نوع سند جدید</span>
     </button>
-   </label>
-   <label>آیکن
-    <button type="button" class="totall-icon-trigger" @onclick="OpenIcon" aria-haspopup="dialog" aria-expanded="@(_iconOpen ? "true" : "false")">
-     <span class="totall-icon-glyph">@IconGlyph(_form.Icon)</span>
-     <span>@IconLabel(_form.Icon)</span>
-     <span class="totall-icon-trigger-hint">انتخاب آیکن…</span>
-    </button>
-   </label>
-   <label>ترتیب نمایش<input class="form-control" type="number" min="0" data-label="ترتیب نمایش" @bind="_form.SortOrder" /></label>
-  </div>
-  <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0"><label><input type="checkbox" @bind="_form.IsTransfer" /> انتقال بین انبار</label><label><input type="checkbox" @bind="_form.RequiresParty" /> طرف حساب الزامی</label><label><input type="checkbox" @bind="_form.RequiresPrice" /> مبلغ واحد الزامی</label><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label></div>
-  <small class="field-hint">«طرف حساب الزامی» فقط ذخیرهٔ سند را سخت‌گیر می‌کند؛ فیلد طرف‌حساب در فرم سند همیشه نمایش داده می‌شود (برای رسید: تأمین‌کننده، برای حواله: مشتری). اگر لازم نیست، می‌توانید خاموشش کنید.</small>
-  <label>توضیحات<textarea class="form-control" rows="2" @bind="_form.Description"></textarea></label>
-  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">ذخیره <kbd>F1</kbd></button><button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن</button></div>
+</div>
+
+@if (_error is not null) { <div class="alert-err" style="margin-top:14px">⚠️ @_error</div> }
+@if (_message is not null) { <div class="alert-ok" style="margin-top:14px">@_message</div> }
+
+<div class="dt-stats">
+    @foreach (var card in StatCards)
+    {
+        <button type="button" class="dt-stat @card.Css @(_natureFilter == card.Nature ? "is-on" : null)"
+                @onclick="() => SetFilter(card.Nature)" aria-pressed="@(_natureFilter == card.Nature ? "true" : "false")">
+            <span class="dt-stat-icon" aria-hidden="true">@card.Glyph</span>
+            <span class="dt-stat-body"><b>@CountOf(card.Nature) نوع</b><small>@card.Title</small></span>
+        </button>
+    }
+</div>
+
+<section class="dt-panel">
+    <div class="dt-panel-head">
+        <div class="dt-pills" role="group" aria-label="فیلتر ماهیت سند">
+            <button type="button" class="dt-pill @(_natureFilter is null ? "is-on" : null)" @onclick="() => SetFilter(null)">
+                همه <b>@_items.Count</b>
+            </button>
+            @foreach (var card in StatCards)
+            {
+                <button type="button" class="dt-pill @(_natureFilter == card.Nature ? "is-on" : null)" @onclick="() => SetFilter(card.Nature)">
+                    @card.Title <b>@CountOf(card.Nature)</b>
+                </button>
+            }
+        </div>
+        <span class="dt-panel-note">@_filtered.Count() نوع سند در این نما</span>
+    </div>
+
+    @if (_items.Count == 0)
+    {
+        <div class="empty">هنوز نوع سندی تعریف نشده است؛ با دکمهٔ «نوع سند جدید» شروع کنید.</div>
+    }
+    else if (!_filtered.Any())
+    {
+        <div class="empty">در این ماهیت نوع سندی وجود ندارد.</div>
+    }
+    else
+    {
+        <div class="dt-table-wrap">
+            <table class="dt-table">
+                <thead>
+                    <tr>
+                        <th>نوع سند</th>
+                        <th>کد</th>
+                        <th>ماهیت</th>
+                        <th>پیش‌شماره</th>
+                        <th>الزامات</th>
+                        <th>اسناد</th>
+                        <th>وضعیت</th>
+                        <th>عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var x in _filtered)
+                    {
+                        <tr class="@NatureCss(x.Nature) @(x.IsActive ? null : "is-off")" @key="x.Id">
+                            <td>
+                                <div class="dt-cell-name">
+                                    <span class="dt-type-icon @NatureCss(x.Nature)" aria-hidden="true">@GlyphOf(x.Icon)</span>
+                                    <div>
+                                        <b>@x.Name</b>
+                                        @if (x.IsSystem)
+                                        {
+                                            <span class="dt-mini">سیستمی</span>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(x.Description))
+                                        {
+                                            <small>@x.Description</small>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="mono" data-fa-digits="off">@x.Code</td>
+                            <td><span class="dt-chip @NatureCss(x.Nature)">@x.NatureTitle</span></td>
+                            <td class="mono" data-fa-digits="off">@(string.IsNullOrWhiteSpace(x.NumberPrefix) ? "—" : x.NumberPrefix)</td>
+                            <td>
+                                <div class="dt-req">
+                                    @if (x.RequiresParty) { <span class="dt-chip is-party">طرف حساب</span> }
+                                    @if (x.RequiresPrice) { <span class="dt-chip is-price">مبلغ</span> }
+                                    @if (!x.RequiresParty && !x.RequiresPrice) { <span class="dt-dash">—</span> }
+                                </div>
+                            </td>
+                            <td><span class="dt-count @(x.DocCount == 0 ? "is-zero" : null)">@x.DocCount</span></td>
+                            <td><span class="dt-chip @(x.IsActive ? "is-active" : "is-inactive")">@(x.IsActive ? "فعال" : "غیرفعال")</span></td>
+                            <td>
+                                <div class="dt-actions">
+                                    <a class="dt-btn-outline" href="@DocumentsUrl(x.Id)">اسناد این نوع</a>
+                                    <button type="button" class="dt-icon-btn is-edit" title="ویرایش" aria-label="ویرایش @x.Name" @onclick="() => Edit(x)">✎</button>
+                                    <button type="button" class="dt-icon-btn is-del" title="@DeleteHint(x)" aria-label="حذف @x.Name"
+                                            disabled="@(!CanDelete(x))" @onclick="() => DeleteAsync(x)">🗑</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<TotallModal Open="_modalOpen" Title="@ModalTitle" Subtitle="ماهیت سند، الزامات و ظاهر آن را یکجا تنظیم کنید." VariantClass="dt-doc-type-dialog" OnClose="CloseModal">
+    <div class="dt-form">
+        <div class="dt-form-row cols-title">
+            <label class="dt-field">
+                <span>عنوان نوع سند <b class="req">*</b></span>
+                <input class="form-control" maxlength="120" placeholder="مثلاً رسید خرید" data-required data-label="عنوان نوع سند" @bind="_form.Name" />
+            </label>
+            <label class="dt-field">
+                <span>کد <b class="req">*</b></span>
+                <input class="form-control mono" maxlength="30" placeholder="PRC" data-required data-label="کد" data-fa-digits="off" @bind="_form.Code" />
+            </label>
+            <label class="dt-field">
+                <span>ترتیب نمایش</span>
+                <input class="form-control" type="number" min="0" data-label="ترتیب نمایش" @bind="_form.SortOrder" />
+            </label>
+        </div>
+
+        <div class="dt-field">
+            <span>ماهیت سند نسبت به موجودی <b class="req">*</b></span>
+            <div class="dt-nature">
+                @foreach (var option in NatureOptions)
+                {
+                    <button type="button" class="dt-nature-card @option.Css @(_form.Nature == option.Nature ? "is-on" : null)"
+                            @onclick="() => PickNature(option.Nature)" aria-pressed="@(_form.Nature == option.Nature ? "true" : "false")">
+                        <span class="dt-nature-mark" aria-hidden="true">@(_form.Nature == option.Nature ? "✓" : "")</span>
+                        <span class="dt-nature-text"><b>@option.Title</b><small>@option.Hint</small></span>
+                        <span class="dt-nature-icon" aria-hidden="true">@option.Glyph</span>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="dt-form-row cols-3">
+            <label class="dt-field">
+                <span>پیش‌شماره سند</span>
+                <input class="form-control mono" maxlength="10" placeholder="RC" data-fa-digits="off" @bind="_form.NumberPrefix" />
+            </label>
+            <div class="dt-field">
+                <span>رنگ نشان</span>
+                <div class="dt-joined">
+                    <span class="dt-swatch" style="background-color:@PickerColor" aria-hidden="true"></span>
+                    <input class="form-control mono" readonly value="@PickerColor" data-fa-digits="off" aria-label="کد رنگ نوع سند" />
+                    <button type="button" class="dt-icon-btn is-edit" title="انتخاب رنگ از پالت" aria-label="انتخاب رنگ از پالت" @onclick="OpenPalette">🎨</button>
+                </div>
+            </div>
+            <div class="dt-field">
+                <span>آیکن</span>
+                <div class="dt-joined">
+                    <span class="dt-icon-preview" aria-hidden="true">@IconGlyph(_form.Icon)</span>
+                    <input class="form-control" readonly value="@IconLabel(_form.Icon)" aria-label="آیکن نوع سند" />
+                    <button type="button" class="dt-icon-btn is-edit" title="انتخاب آیکن" aria-label="انتخاب آیکن" @onclick="OpenIcon">⌄</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="dt-switch-row">
+            <label class="dt-switch">
+                <input type="checkbox" @bind="_form.IsActive" />
+                <span class="dt-switch-track" aria-hidden="true"></span>
+                <span>فعال</span>
+            </label>
+            <label class="dt-switch">
+                <input type="checkbox" @bind="_form.RequiresPrice" />
+                <span class="dt-switch-track" aria-hidden="true"></span>
+                <span>ثبت مبلغ واحد اجباری است</span>
+            </label>
+            <label class="dt-switch">
+                <input type="checkbox" @bind="_form.RequiresParty" />
+                <span class="dt-switch-track" aria-hidden="true"></span>
+                <span>ثبت طرف حساب اجباری است</span>
+            </label>
+            @if (_form.Nature == Totall.StockNature.Neutral)
+            {
+                <label class="dt-switch">
+                    <input type="checkbox" @bind="_form.IsTransfer" />
+                    <span class="dt-switch-track" aria-hidden="true"></span>
+                    <span>انتقال بین انبارها</span>
+                </label>
+            }
+        </div>
+
+        <p class="dt-hint">«طرف حساب اجباری» و «مبلغ واحد اجباری» فقط ثبت سند را سخت‌گیر می‌کند؛ فیلدها همیشه روی فرم سند دیده می‌شوند. برای رسید معمولاً تأمین‌کننده و برای حواله مشتری الزامی است.</p>
+
+        <label class="dt-field">
+            <span>توضیحات</span>
+            <textarea class="form-control" rows="2" maxlength="2000" @bind="_form.Description"></textarea>
+        </label>
+
+        <div class="dt-form-foot">
+            <button type="button" class="dt-save" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">
+                <span>ذخیره</span><span aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="dt-cancel" @onclick="CloseModal">انصراف</button>
+            @if (_saving) { <small class="dt-hint">در حال ذخیره…</small> }
+        </div>
+    </div>
 </TotallModal>
+
 @if (_paletteOpen)
 {
- <div class="totall-palette-backdrop" @onclick="ClosePalette">
-  <div class="totall-palette-dialog" role="dialog" aria-modal="true" aria-label="پالت رنگ نوع سند" @onclick:stopPropagation="true">
-   <div class="totall-palette-head">
-    <div><span class="totall-standard-modal-kicker">پالت رنگ</span><h3>انتخاب رنگ نوع سند</h3></div>
-    <button type="button" class="totall-standard-modal-close" @onclick="ClosePalette" aria-label="بستن پالت رنگ">×</button>
-   </div>
-   <div class="totall-palette-body">
-    <div class="totall-palette-grid" aria-label="رنگ‌های پیشنهادی">
-     @foreach (var color in Palette)
-     {
-      <button type="button" class="totall-palette-item @(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "is-selected" : null)" style="background-color:@color" title="@color" aria-label="انتخاب رنگ @color" aria-pressed="@(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "true" : "false")" @onclick="() => SelectColor(color)"><span class="totall-palette-check">✓</span></button>
-     }
+    <div class="totall-palette-backdrop" @onclick="ClosePalette">
+        <div class="totall-palette-dialog" role="dialog" aria-modal="true" aria-label="پالت رنگ نوع سند" @onclick:stopPropagation="true">
+            <div class="totall-palette-head">
+                <div><span class="totall-standard-modal-kicker">پالت رنگ</span><h3>انتخاب رنگ نوع سند</h3></div>
+                <button type="button" class="totall-standard-modal-close" @onclick="ClosePalette" aria-label="بستن پالت رنگ">×</button>
+            </div>
+            <div class="totall-palette-body">
+                <div class="totall-palette-grid" aria-label="رنگ‌های پیشنهادی">
+                    @foreach (var color in Palette)
+                    {
+                        <button type="button" class="totall-palette-item @(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "is-selected" : null)" style="background-color:@color" title="@color" aria-label="انتخاب رنگ @color" aria-pressed="@(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "true" : "false")" @onclick="() => SelectColor(color)"><span class="totall-palette-check">✓</span></button>
+                    }
+                </div>
+                <label>کد رنگ دلخواه (هگز ۶ رقمی)
+                    <input class="form-control mono" maxlength="7" value="@_pendingColor" @onchange="PendingColorChanged" placeholder="#19785F" />
+                </label>
+                <div class="totall-palette-preview">
+                    <span class="totall-doc-type-color-chip" style="background-color:@_pendingColor"></span>
+                    <span>پیش‌نمایش: @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
+                    <b class="mono" data-fa-digits="off">@_pendingColor</b>
+                </div>
+            </div>
+            <div class="totall-palette-actions">
+                <button type="button" class="btn-main" @onclick="ApplyPalette">انتخاب رنگ</button>
+                <button type="button" class="btn-ghost" @onclick="ClosePalette">انصراف</button>
+            </div>
+        </div>
     </div>
-    <label>کد رنگ دلخواه (هگز ۶ رقمی)
-     <input class="form-control mono" maxlength="7" value="@_pendingColor" @onchange="PendingColorChanged" placeholder="#19785F" />
-    </label>
-    <div class="totall-palette-preview">
-     <span class="totall-doc-type-color-chip" style="background-color:@_pendingColor"></span>
-     <span>پیش‌نمایش: @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
-     <b class="mono" data-fa-digits="off">@_pendingColor</b>
-    </div>
-   </div>
-   <div class="totall-palette-actions">
-    <button type="button" class="btn-main" @onclick="ApplyPalette">انتخاب رنگ</button>
-    <button type="button" class="btn-ghost" @onclick="ClosePalette">انصراف</button>
-   </div>
-  </div>
- </div>
 }
+
 @if (_iconOpen)
 {
- <div class="totall-palette-backdrop" @onclick="CloseIcon">
-  <div class="totall-palette-dialog" role="dialog" aria-modal="true" aria-label="پالت آیکن نوع سند" @onclick:stopPropagation="true">
-   <div class="totall-palette-head">
-    <div><span class="totall-standard-modal-kicker">آیکن سند</span><h3>انتخاب آیکن نوع سند</h3></div>
-    <button type="button" class="totall-standard-modal-close" @onclick="CloseIcon" aria-label="بستن پالت آیکن">×</button>
-   </div>
-   <div class="totall-palette-body">
-    <div class="totall-icon-grid" aria-label="آیکن‌های پیشنهادی">
-     @foreach (var item in IconSet)
-     {
-      <button type="button" class="totall-icon-item @(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "is-selected" : null)" title="@item.Label" aria-label="@item.Label" aria-pressed="@(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "true" : "false")" @onclick="() => SelectIcon(item.Icon)">
-       <span class="totall-icon-glyph">@item.Icon</span>
-       <span class="totall-icon-label">@item.Label</span>
-      </button>
-     }
+    <div class="totall-palette-backdrop" @onclick="CloseIcon">
+        <div class="totall-palette-dialog" role="dialog" aria-modal="true" aria-label="پالت آیکن نوع سند" @onclick:stopPropagation="true">
+            <div class="totall-palette-head">
+                <div><span class="totall-standard-modal-kicker">آیکن سند</span><h3>انتخاب آیکن نوع سند</h3></div>
+                <button type="button" class="totall-standard-modal-close" @onclick="CloseIcon" aria-label="بستن پالت آیکن">×</button>
+            </div>
+            <div class="totall-palette-body">
+                <div class="totall-icon-grid" aria-label="آیکن‌های پیشنهادی">
+                    @foreach (var item in IconSet)
+                    {
+                        <button type="button" class="totall-icon-item @(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "is-selected" : null)" title="@item.Label" aria-label="@item.Label" aria-pressed="@(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "true" : "false")" @onclick="() => SelectIcon(item.Icon)">
+                            <span class="totall-icon-glyph">@item.Icon</span>
+                            <span class="totall-icon-label">@item.Label</span>
+                        </button>
+                    }
+                </div>
+                <div class="totall-palette-preview">
+                    <span class="totall-icon-glyph">@IconGlyph(_pendingIcon)</span>
+                    <span>پیش‌نمایش: @IconLabel(_pendingIcon) · @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
+                </div>
+            </div>
+            <div class="totall-palette-actions">
+                <button type="button" class="btn-main" @onclick="ApplyIcon">انتخاب آیکن</button>
+                <button type="button" class="btn-ghost" @onclick="ClearIcon">بدون آیکن</button>
+                <button type="button" class="btn-ghost" @onclick="CloseIcon">انصراف</button>
+            </div>
+        </div>
     </div>
-    <div class="totall-palette-preview">
-     <span class="totall-icon-glyph">@IconGlyph(_pendingIcon)</span>
-     <span>پیش‌نمایش: @IconLabel(_pendingIcon) · @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
-    </div>
-   </div>
-   <div class="totall-palette-actions">
-    <button type="button" class="btn-main" @onclick="ApplyIcon">انتخاب آیکن</button>
-    <button type="button" class="btn-ghost" @onclick="ClearIcon">بدون آیکن</button>
-    <button type="button" class="btn-ghost" @onclick="CloseIcon">انصراف</button>
-   </div>
-  </div>
- </div>
 }
 </TotallInventoryShell>
 
 @code {
- private List<Totall.InvDocTypeDto> _items = new();
- private Totall.InvDocTypeInput _form = new();
- private string? _error, _message; private bool _saving, _modalOpen;
- private bool _paletteOpen;
- private string _pendingColor = "#64748b";
- private static readonly string[] Palette = ["#19785F","#0F766E","#0891B2","#2563EB","#4338CA","#7C3AED","#9333EA","#C026D3","#BE123C","#DC2626","#C2410C","#D97706","#CA8A04","#15803D","#4D7C0F","#475569","#334155","#78350F"];
- private string PickerColor => SafeColor(_form.Color);
- private static string SafeColor(string? value)=>value is {Length:7} && value[0]=='#' && value[1..].All(Uri.IsHexDigit)?value:"#64748b";
- private bool _iconOpen;
- private string? _pendingIcon;
- private static readonly (string Icon, string Label)[] IconSet =
- [
-  ("📥","رسید خرید"), ("📦","رسید انبار"), ("🚚","ورود حمل"), ("📤","حواله خروج"),
-  ("🔁","انتقال انبار"), ("↩️","برگشت کالا"), ("🔧","مصرف تعمیرگاه"), ("🧰","قطعات"),
-  ("🛒","خرید"), ("🧾","سند انبار"), ("📝","اصلاح سند"), ("⚖️","تعدیل موجودی"),
-  ("❌","ابطال"), ("🗑️","ضایعات"), ("🔬","کنترل کیفیت"), ("🏭","تولید"),
-  ("💧","روغن و مایعات"), ("🧴","مواد شیمیایی"), ("⚡","برقی"), ("🛠️","ابزار"),
-  ("📊","شمارش انبار"), ("⏳","امانی"), ("🏷️","برچسب"), ("⭐","ویژه")
- ];
- private static string IconGlyph(string? icon) => string.IsNullOrWhiteSpace(icon) ? "—" : icon;
- private static string IconLabel(string? icon)
- {
-  if (string.IsNullOrWhiteSpace(icon)) return "بدون آیکن";
-  var match = IconSet.FirstOrDefault(x => string.Equals(x.Icon, icon, StringComparison.Ordinal));
-  return string.IsNullOrEmpty(match.Label) ? "آیکن سفارشی" : match.Label;
- }
- private void OpenIcon(){ _pendingIcon = _form.Icon; _iconOpen = true; }
- private void CloseIcon()=>_iconOpen=false;
- private void ApplyIcon(){ _form.Icon=_pendingIcon; _iconOpen=false; }
- private void ClearIcon(){ _pendingIcon=null; _form.Icon=null; _iconOpen=false; }
- private void SelectIcon(string icon)=>_pendingIcon=icon;
- private void OpenPalette(){ _pendingColor = PickerColor; _paletteOpen = true; }
- private void ClosePalette()=>_paletteOpen=false;
- private void ApplyPalette(){ _form.Color=_pendingColor; _paletteOpen=false; }
- private void SelectColor(string color)=>_pendingColor=color;
- private void PendingColorChanged(ChangeEventArgs e){var v=e.Value?.ToString();if(v is {Length:7} && v[0]=='#' && v[1..].All(Uri.IsHexDigit))_pendingColor=v;}
- protected override async Task OnInitializedAsync() => await LoadAsync();
- private async Task LoadAsync() { try { _items = await Api.GetTotallDocTypesAsync(); _error = null; } catch (Exception ex) { _error = ex.Message; } }
- private void CloseModal(){ _modalOpen=false; _paletteOpen=false; _iconOpen=false; }
- private void New() { _form = new(){Color="#19785F", RequiresParty=true}; _error = _message = null; _paletteOpen = false; _iconOpen = false; _pendingIcon = null; _modalOpen = true; }
- private void Edit(Totall.InvDocTypeDto x) { _modalOpen = true; _error=_message=null; _form = new() { Id=x.Id, Code=x.Code, Name=x.Name, Nature=x.Nature, IsTransfer=x.IsTransfer, RequiresParty=x.RequiresParty, RequiresPrice=x.RequiresPrice, NumberPrefix=x.NumberPrefix, Color=x.Color, Icon=x.Icon, IsActive=x.IsActive, SortOrder=x.SortOrder, Description=x.Description }; }
- private async Task SaveAsync() { _saving=true; _error=_message=null; try { var (ok,err,saved)=await Api.SaveTotallDocTypeAsync(_form); if(!ok){_error=err;return;} _form.Id=saved?.Id??_form.Id; _message="نوع سند ذخیره شد."; _modalOpen=false; await LoadAsync(); } catch(Exception ex){_error=ex.Message;} finally{_saving=false;} }
- private async Task DeleteAsync(Totall.InvDocTypeDto x) { if(!await JS.InvokeAsync<bool>("confirm",$"نوع سند «{x.Name}» حذف شود؟")) return; var (ok,err)=await Api.DeleteTotallDocTypeAsync(x.Id); if(!ok){_error=err;return;} _message="نوع سند حذف شد."; if(_form.Id==x.Id) _form=new(); _modalOpen=false; await LoadAsync(); }
+    private List<Totall.InvDocTypeDto> _items = new();
+    private Totall.InvDocTypeInput _form = new();
+    private string? _error, _message;
+    private bool _saving, _modalOpen, _paletteOpen, _iconOpen;
+    private string _pendingColor = "#64748b";
+    private Totall.StockNature? _natureFilter;
+    private string? _pendingIcon;
+
+    private sealed record NatureCard(string Title, string Css, string Glyph, string Hint, Totall.StockNature Nature);
+    private sealed record NatureTile(string Title, string Css, string Glyph, int Count, Totall.StockNature Nature);
+
+    private static readonly NatureCard[] NatureOptions =
+    [
+        new("افزایشی (رسید)", "is-inc", "📥", "به موجودی انبار اضافه می‌کند", Totall.StockNature.Increase),
+        new("کاهشی (حواله)", "is-dec", "📤", "از موجودی انبار کم می‌کند", Totall.StockNature.Decrease),
+        new("خنثی", "is-neu", "🔁", "انتقال بین انبار یا بدون اثر", Totall.StockNature.Neutral)
+    ];
+
+    private List<NatureTile> StatCards => NatureOptions
+        .Select(o => new NatureTile(o.Title, o.Css, o.Glyph, CountOf(o.Nature), o.Nature))
+        .ToList();
+
+    private IEnumerable<Totall.InvDocTypeDto> _filtered => _natureFilter is null
+        ? _items
+        : _items.Where(x => x.Nature == _natureFilter);
+
+    private string ModalTitle => _form.Id == 0 ? "نوع سند جدید" : "ویرایش نوع سند";
+
+    private static readonly string[] Palette =
+    [
+        "#19785F","#0F766E","#0891B2","#2563EB","#4338CA","#7C3AED","#9333EA","#C026D3","#BE123C",
+        "#DC2626","#C2410C","#D97706","#CA8A04","#15803D","#4D7C0F","#475569","#334155","#78350F"
+    ];
+
+    private static readonly (string Icon, string Label)[] IconSet =
+    [
+        ("📥","رسید خرید"), ("📦","رسید انبار"), ("🚚","ورود حمل"), ("📤","حواله خروج"),
+        ("🔁","انتقال انبار"), ("↩️","برگشت کالا"), ("🔧","مصرف تعمیرگاه"), ("🧰","قطعات"),
+        ("🛒","خرید"), ("🧾","سند انبار"), ("📝","اصلاح سند"), ("⚖️","تعدیل موجودی"),
+        ("❌","ابطال"), ("🗑️","ضایعات"), ("🔬","کنترل کیفیت"), ("🏭","تولید"),
+        ("💧","روغن و مایعات"), ("🧴","مواد شیمیایی"), ("⚡","برقی"), ("🛠️","ابزار"),
+        ("📊","شمارش انبار"), ("⏳","امانی"), ("🏷️","برچسب"), ("⭐","ویژه")
+    ];
+
+    private string PickerColor => SafeColor(_form.Color);
+
+    private static string SafeColor(string? value) => value is { Length: 7 } && value[0] == '#' && value[1..].All(Uri.IsHexDigit) ? value : "#64748b";
+
+    private static string NatureCss(Totall.StockNature nature) => nature switch
+    {
+        Totall.StockNature.Increase => "dt-inc",
+        Totall.StockNature.Decrease => "dt-dec",
+        _ => "dt-neu"
+    };
+
+    private static string GlyphOf(string? icon) => string.IsNullOrWhiteSpace(icon) ? "📄" : icon;
+
+    private int CountOf(Totall.StockNature nature) => _items.Count(x => x.Nature == nature);
+
+    private string DocumentsUrl(int docTypeId) => $"/inv/documents?docType={docTypeId}";
+
+    private static bool CanDelete(Totall.InvDocTypeDto x) => !x.IsSystem && x.DocCount == 0;
+
+    private string DeleteHint(Totall.InvDocTypeDto x) => x.IsSystem
+        ? "نوع سند سیستمی حذف نمی‌شود؛ آن را غیرفعال کنید."
+        : x.DocCount > 0
+            ? "برای این نوع سند، سند ثبت شده و حذف آن مجاز نیست."
+            : "حذف نوع سند";
+
+    private void SetFilter(Totall.StockNature? nature) => _natureFilter = _natureFilter == nature ? null : nature;
+
+    private void PickNature(Totall.StockNature nature)
+    {
+        _form.Nature = nature;
+        if (nature != Totall.StockNature.Neutral) _form.IsTransfer = false;
+    }
+
+    private void OpenIcon() { _pendingIcon = _form.Icon; _iconOpen = true; }
+    private void CloseIcon() => _iconOpen = false;
+    private void ApplyIcon() { _form.Icon = _pendingIcon; _iconOpen = false; }
+    private void ClearIcon() { _pendingIcon = null; _form.Icon = null; _iconOpen = false; }
+    private void SelectIcon(string icon) => _pendingIcon = icon;
+    private void OpenPalette() { _pendingColor = PickerColor; _paletteOpen = true; }
+    private void ClosePalette() => _paletteOpen = false;
+    private void ApplyPalette() { _form.Color = _pendingColor; _paletteOpen = false; }
+    private void SelectColor(string color) => _pendingColor = color;
+    private void PendingColorChanged(ChangeEventArgs e) { var v = e.Value?.ToString(); if (v is { Length: 7 } && v[0] == '#' && v[1..].All(Uri.IsHexDigit)) _pendingColor = v; }
+
+    private static string IconGlyph(string? icon) => string.IsNullOrWhiteSpace(icon) ? "—" : icon;
+    private static string IconLabel(string? icon)
+    {
+        if (string.IsNullOrWhiteSpace(icon)) return "بدون آیکن";
+        var match = IconSet.FirstOrDefault(x => string.Equals(x.Icon, icon, StringComparison.Ordinal));
+        return string.IsNullOrEmpty(match.Label) ? "آیکن سفارشی" : match.Label;
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _items = await Api.GetTotallDocTypesAsync(); _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void CloseModal()
+    {
+        _modalOpen = false;
+        _paletteOpen = false;
+        _iconOpen = false;
+    }
+
+    private void New()
+    {
+        _form = new() { Color = "#19785F", RequiresParty = true, IsActive = true };
+        _error = _message = null;
+        _paletteOpen = false;
+        _iconOpen = false;
+        _pendingIcon = null;
+        _modalOpen = true;
+    }
+
+    private void Edit(Totall.InvDocTypeDto x)
+    {
+        _modalOpen = true;
+        _error = _message = null;
+        _form = new()
+        {
+            Id = x.Id, Code = x.Code, Name = x.Name, Nature = x.Nature, IsTransfer = x.IsTransfer,
+            RequiresParty = x.RequiresParty, RequiresPrice = x.RequiresPrice, NumberPrefix = x.NumberPrefix,
+            Color = x.Color, Icon = x.Icon, IsActive = x.IsActive, SortOrder = x.SortOrder, Description = x.Description
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = _message = null;
+        try
+        {
+            var (ok, err, saved) = await Api.SaveTotallDocTypeAsync(_form);
+            if (!ok) { _error = err; return; }
+            _form.Id = saved?.Id ?? _form.Id;
+            _message = "نوع سند ذخیره شد.";
+            _modalOpen = false;
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeleteAsync(Totall.InvDocTypeDto x)
+    {
+        if (!CanDelete(x)) { _error = DeleteHint(x); return; }
+        if (!await JS.InvokeAsync<bool>("confirm", $"نوع سند «{x.Name}» حذف شود؟")) return;
+        var (ok, err) = await Api.DeleteTotallDocTypeAsync(x.Id);
+        if (!ok) { _error = err; return; }
+        _message = "نوع سند حذف شد.";
+        if (_form.Id == x.Id) _form = new();
+        _modalOpen = false;
+        await LoadAsync();
+    }
 }

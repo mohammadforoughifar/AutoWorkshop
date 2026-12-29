@@ -52,5 +52,6 @@ public enum UserRole
     Receptionist = 1,   // پذیرش: پذیرش، پرونده، فاکتور و تحویل
     Technician = 2,     // تکنسین: ایستگاه‌های کاری
     WarehouseKeeper = 3,// انباردار: انبار و درخواست قطعات
-    QcInspector = 4     // کارشناس کنترل کیفیت
+    QcInspector = 4,    // کارشناس کنترل کیفیت
+    Purchasing = 5      // بازرگانی: خرید و پیگیری تأمین قطعات کسری
 }

@@ -116,6 +116,7 @@
 @code {
  private List<Totall.InvDocTypeDto> _types=new(); private List<Totall.WarehouseDto> _warehouses=new(); private List<Totall.ProductDto> _products=new(); private List<Totall.TotallPartyDto> _parties=new(); private Totall.WarehousingSettingsDto _settings=new(); private Totall.InvDocPageResult _page=new();
  [SupplyParameterFromQuery(Name = "search")] public string? SearchFromQuery { get; set; }
+ [SupplyParameterFromQuery(Name = "docType")] public int? DocTypeFromQuery { get; set; }
  private Totall.InvDocInput _form=new(); private Totall.InvDocStatus _currentStatus=Totall.InvDocStatus.Draft; private DateTime? _createdAt; private int _typeFilter, _statusFilter=-1, _pageNo=1, _pageSize=30; private bool _modalOpen; private string? _search,_error,_message; private bool _saving;
  private Totall.InvDocTypeDto? _currentType=>_types.FirstOrDefault(x=>x.Id==_form.DocTypeId);
  // طرف‌حساب مرتبط با ماهیت سند اول فهرست می‌شود: رسید → تأمین‌کننده، حواله → مشتری.
@@ -135,7 +136,7 @@
   : "برای انتقال بین انبارها لازم نیست.";
  private int TotalPages => Math.Max(1, (int)Math.Ceiling(_page.TotalCount / (double)_pageSize));
  private string ModalTitle => _form.Id == 0 ? "ثبت سند انبار" : $"سند {_form.Number}";
- protected override async Task OnInitializedAsync(){try{_search=SearchFromQuery;_types=await Api.GetTotallDocTypesAsync(true);_warehouses=await Api.GetTotallWarehousesAsync(true);_allProducts=await Api.GetTotallProductsAsync(activeOnly:true);_products=_allProducts;_parties=await Api.GetTotallPartiesAsync(activeOnly:true);_settings=await Api.GetTotallSettingsAsync();await LoadAsync();}catch(Exception ex){_error=ex.Message;}}
+ protected override async Task OnInitializedAsync(){try{_search=SearchFromQuery;_typeFilter=Math.Max(0,DocTypeFromQuery??0);_types=await Api.GetTotallDocTypesAsync(true);_warehouses=await Api.GetTotallWarehousesAsync(true);_allProducts=await Api.GetTotallProductsAsync(activeOnly:true);_products=_allProducts;_parties=await Api.GetTotallPartiesAsync(activeOnly:true);_settings=await Api.GetTotallSettingsAsync();await LoadAsync();}catch(Exception ex){_error=ex.Message;}}
  private async Task LoadAsync(){try{_page=await Api.GetTotallDocumentsAsync(docTypeId:_typeFilter>0?_typeFilter:null,status:_statusFilter>=0?(Totall.InvDocStatus)_statusFilter:null,search:_search,page:_pageNo,pageSize:_pageSize);_error=null;}catch(Exception ex){_error=ex.Message;}}
  private void CloseModal()=>_modalOpen=false;
  private static decimal ParseMoney(ChangeEventArgs e)=>Labels.TryParseMoney(e.Value?.ToString(),out var value)?value:0m;

@@ -1522,3 +1522,13 @@ kbd {
     line-height: 1;
 }
 .station-selector-icon { font-size: 19px; }
+
+/* ---------- درخواست قطعه: نمایش ایستگاه و درخواست‌دهنده ---------- */
+.part-request-station-cell { display: flex; flex-direction: column; gap: 2px; }
+.part-request-requester { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.part-request-delivery-context {
+    display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 6px 0 12px; padding: 9px 12px;
+    border-radius: 12px; background: rgba(20, 184, 166, .08); border: 1px dashed rgba(20, 184, 166, .45);
+    font-size: 12px;
+}
+.part-request-delivery-context b { color: var(--teal-dark, #0f766e); }

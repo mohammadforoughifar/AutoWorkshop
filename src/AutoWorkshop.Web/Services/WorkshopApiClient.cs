@@ -140,6 +140,16 @@ public class WorkshopApiClient(HttpClient http)
         return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
     public async Task ShortageNotifyAsync(int id) => await http.PutAsync($"api/shortages/{id}/notify-customer", null);
+    /// <summary>انصراف مشتری: خرید لغو و پروندهٔ کسری بسته می‌شود.</summary>
+    public async Task<(bool Ok, string? Error)> ShortageDeclineAsync(int id, string? note)
+    {
+        var res = await http.PutAsJsonAsync($"api/shortages/{id}/customer-decline", new ShortageDeclineInput { Note = note });
+        if (res.IsSuccessStatusCode) return (true, null);
+        return (false, await res.Content.ReadAsStringAsync());
+    }
+    /// <summary>فهرست درخواست‌های خرید بازرگانی (سفارش‌های ثبت‌شده).</summary>
+    public async Task<List<ShortageDto>> GetPurchasingRequestsAsync(bool includeClosed = false)
+        => await http.GetFromJsonAsync<List<ShortageDto>>($"api/purchasing/requests?includeClosed={(includeClosed ? "true" : "false")}") ?? new();
     public async Task ShortageResolveAsync(int id) => await http.PutAsync($"api/shortages/{id}/resolve", null);
 
     public async Task<List<NotificationDto>> GetNotificationsAsync()
@@ -588,6 +598,15 @@ public class WorkshopApiClient(HttpClient http)
     {
         var response = await http.DeleteAsync($"api/totall-inventory/products/{id}");
         return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
+    }
+
+    /// <summary>بازتاب دادن همهٔ کالاهای ERP به کاتالوگ قطعات تعمیرگاه (درخواست ایستگاه و بقیهٔ بخش‌ها).</summary>
+    public async Task<(bool Ok, string? Error, Totall.ErpCatalogSyncResultDto? Result)> SyncErpProductsToWorkshopAsync()
+    {
+        var response = await http.PostAsync("api/totall-inventory/products/sync-to-workshop", null);
+        return response.IsSuccessStatusCode
+            ? (true, null, await response.Content.ReadFromJsonAsync<Totall.ErpCatalogSyncResultDto>())
+            : (false, await ReadErrorAsync(response), null);
     }
 
     // ---------- اسناد ماژول انبار توتال ----------
@@ -1227,6 +1246,7 @@ public static class Labels
         AutoWorkshop.Domain.ShortageStatus.CustomerNotified => "به مشتری اطلاع داده شد",
         AutoWorkshop.Domain.ShortageStatus.Resolved => "تمام‌شده",
         AutoWorkshop.Domain.ShortageStatus.Cancelled => "لغوشده",
+        AutoWorkshop.Domain.ShortageStatus.CustomerDeclined => "مشتری منصرف شد",
         _ => s.ToString()
     };
     public static string ShortageCss(ShortageStatus s) => s switch
@@ -1235,12 +1255,14 @@ public static class Labels
         AutoWorkshop.Domain.ShortageStatus.WaitingPurchase => "badge-violet",
         AutoWorkshop.Domain.ShortageStatus.PartArrived => "badge-green",
         AutoWorkshop.Domain.ShortageStatus.CustomerNotified => "badge-sky",
+        AutoWorkshop.Domain.ShortageStatus.CustomerDeclined => "badge-red",
         _ => "badge-slate"
     };
     public static string Decision(ShortageDecision d) => d switch
     {
         ShortageDecision.StayInWorkshop => "ماندن خودرو در مجموعه",
         ShortageDecision.ReleaseTemporary => "ترخیص موقت",
+        ShortageDecision.CustomerDeclined => "مشتری منصرف شد",
         _ => "هنوز از مشتری پرسیده نشده"
     };
     public static string Priority(PartRequestPriority p) => p switch
@@ -1281,6 +1303,7 @@ public static class Labels
         UserRole.Technician => "تکنسین",
         UserRole.WarehouseKeeper => "انباردار",
         UserRole.QcInspector => "کارشناس QC",
+        UserRole.Purchasing => "بازرگانی",
         _ => r.ToString()
     };
     public static string PartRequestStatus(PartRequestStatus s) => s switch

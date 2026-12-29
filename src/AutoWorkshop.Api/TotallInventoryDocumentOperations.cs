@@ -104,18 +104,26 @@ public sealed class TotallInventoryDocumentOperations(WorkshopDbContext db)
             var partCode = Key(part.Code);
             var partBarcode = Key(part.Barcode);
             var products = await db.TotallProducts.AsNoTracking().Where(p => p.IsActive && !p.IsService).ToListAsync();
-            var mapped = products.Where(p => (partCode is not null && Key(p.Code) == partCode)
-                || (partBarcode is not null && Key(p.Barcode) == partBarcode)).DistinctBy(p => p.Id).ToList();
+            // اگر قطعه پیوند پایدار به کالای ERP دارد (کالا از «تعریف کالا» آمده)، همان مبنا است
+            // و جست‌وجوی کد/بارکد و بررسی ابهام لازم نیست.
+            var linkedProduct = part.TotallProductId is int linkedId ? products.FirstOrDefault(p => p.Id == linkedId) : null;
+            var mapped = linkedProduct is not null
+                ? new List<Product> { linkedProduct }
+                : products.Where(p => (partCode is not null && Key(p.Code) == partCode)
+                    || (partBarcode is not null && Key(p.Barcode) == partBarcode)).DistinctBy(p => p.Id).ToList();
             if (mapped.Count == 0)
                 throw new InvalidOperationException($"کالای «{part.Name}» هنوز به کالای متناظر در کاتالوگ توتال وصل نشده است؛ کد/بارکد را تطبیق دهید.");
             if (mapped.Count > 1)
                 throw new InvalidOperationException($"تطبیق کالای «{part.Name}» در توتال مبهم است؛ چند کالای هم‌کد/هم‌بارکد پیدا شد.");
             var product = mapped[0];
 
-            var productKeys = new[] { Key(product.Code), Key(product.Barcode) }.Where(k => k is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var otherParts = await db.Parts.AsNoTracking().Where(p => p.Id != part.Id).ToListAsync();
-            if (otherParts.Any(p => new[] { Key(p.Code), Key(p.Barcode) }.Any(k => k is not null && productKeys.Contains(k))))
-                throw new InvalidOperationException($"کالای توتال «{product.Name}» با بیش از یک کالای تعمیرگاه هم‌کد/هم‌بارکد است؛ اتصال باید یکتا شود.");
+            if (linkedProduct is null)
+            {
+                var productKeys = new[] { Key(product.Code), Key(product.Barcode) }.Where(k => k is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var otherParts = await db.Parts.AsNoTracking().Where(p => p.Id != part.Id).ToListAsync();
+                if (otherParts.Any(p => new[] { Key(p.Code), Key(p.Barcode) }.Any(k => k is not null && productKeys.Contains(k))))
+                    throw new InvalidOperationException($"کالای توتال «{product.Name}» با بیش از یک کالای تعمیرگاه هم‌کد/هم‌بارکد است؛ اتصال باید یکتا شود.");
+            }
             if (!string.Equals(Key(part.Unit), Key(product.Unit), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"واحد کالای تعمیرگاه ({part.Unit}) با واحد توتال ({product.Unit}) برابر نیست؛ قبل از حواله، واحدها را یکسان کنید.");
             if (part.TrackBatch != product.TrackBatch || part.TrackSerial != product.TrackSerial || part.TrackExpiry != product.TrackExpiry)
@@ -354,6 +362,8 @@ public sealed class TotallInventoryDocumentOperations(WorkshopDbContext db)
         // A second pass propagates the source's freshly calculated transfer cost to its destination.
         foreach (var pair in pairs) await RebuildLedgerAsync(pair.ProductId, pair.WarehouseId);
         await db.SaveChangesAsync();
+        // موجودی نمایشی کاتالوگ تعمیرگاه (انتخابگر ایستگاه) با ماندهٔ تازهٔ دفتر ERP هم‌خوان می‌شود.
+        await ErpCatalogSync.SyncProductsAsync(db, pairs.Select(p => p.ProductId).Distinct().ToArray());
     }
 
     private async Task RebuildLedgerAsync(int productId, int warehouseId)

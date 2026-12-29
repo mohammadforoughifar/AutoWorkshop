@@ -6,69 +6,262 @@
 @inject IJSRuntime JS
 
 <PageTitle>گروه‌های کالا | انبار توتال</PageTitle>
+
+
+<style>
+    .ct-wrap { --ct-accent: #14b8a6; --ct-accent-2: #0ea5e9; }
+    .ct-hero {
+        display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;
+        padding: 18px 20px; border-radius: 18px; margin-bottom: 14px;
+        background: linear-gradient(135deg, rgba(20,184,166,.14), rgba(14,165,233,.10) 55%, rgba(99,102,241,.10));
+        border: 1px solid rgba(20,184,166,.28);
+    }
+    .ct-hero h1 { margin: 0 0 4px; font-size: 20px; }
+    .ct-hero p { margin: 0; color: var(--muted); font-size: 12.5px; max-width: 620px; line-height: 1.8; }
+    .ct-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .ct-stats { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .ct-stat {
+        flex: 1 1 130px; background: var(--surface, #fff); border: 1px solid var(--line);
+        border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px;
+    }
+    .ct-stat b { font-size: 19px; letter-spacing: -.4px; }
+    .ct-stat small { color: var(--muted); font-size: 11.5px; }
+
+    .ct-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .ct-search { position: relative; flex: 1 1 260px; }
+    .ct-search input { width: 100%; padding-inline-start: 34px; }
+    .ct-search span { position: absolute; inset-inline-start: 11px; top: 50%; transform: translateY(-50%); opacity: .55; }
+    .ct-toggle {
+        display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+        border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
+        background: var(--surface, #fff);
+    }
+
+    .ct-tree { display: flex; flex-direction: column; gap: 6px; }
+    .ct-row {
+        display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 10px;
+        border: 1px solid var(--line); border-radius: 13px; background: var(--surface, #fff);
+        transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease;
+    }
+    .ct-row:hover { border-color: rgba(20,184,166,.55); box-shadow: 0 6px 18px -12px rgba(15,23,42,.55); transform: translateY(-1px); }
+    .ct-row.is-child { background: color-mix(in srgb, var(--surface, #fff) 92%, var(--ct-accent) 8%); }
+    .ct-row.is-inactive { opacity: .62; }
+    .ct-row.is-match { border-color: rgba(14,165,233,.6); box-shadow: 0 0 0 3px rgba(14,165,233,.10); }
+
+    .ct-rails { display: flex; align-self: stretch; flex: 0 0 auto; }
+    .ct-rails i {
+        display: block; width: 22px;
+        border-inline-start: 1px dashed color-mix(in srgb, var(--teal) 28%, var(--line));
+        position: relative;
+    }
+    .ct-rails i:last-child::before {
+        content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 10px;
+        border-top: 1px dashed color-mix(in srgb, var(--teal) 28%, var(--line));
+    }
+    .ct-chev {
+        width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; cursor: pointer;
+        border: none; background: transparent; color: var(--muted); font-size: 11px; transition: transform .15s ease;
+    }
+    .ct-chev.closed { transform: rotate(-90deg); }
+    .ct-chev.empty { visibility: hidden; }
+    .ct-icon {
+        width: 30px; height: 30px; flex: 0 0 30px; border-radius: 10px; display: grid; place-items: center; font-size: 15px;
+        background: linear-gradient(135deg, rgba(20,184,166,.18), rgba(14,165,233,.16));
+    }
+    .ct-row.is-root .ct-icon { background: linear-gradient(135deg, rgba(99,102,241,.20), rgba(14,165,233,.16)); }
+    .ct-main { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; }
+    .ct-main b { font-size: 13.5px; }
+    .ct-main small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ct-code {
+        font-family: var(--mono, monospace); font-size: 11px; padding: 2px 7px; border-radius: 7px;
+        background: rgba(15,23,42,.06); color: var(--muted); white-space: nowrap;
+    }
+    .ct-chips { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .ct-chip {
+        font-size: 10.5px; border-radius: 999px; padding: 2px 8px; white-space: nowrap;
+        border: 1px solid var(--line); color: var(--muted);
+    }
+    .ct-chip.products { border-color: rgba(14,165,233,.45); color: #0369a1; background: rgba(14,165,233,.08); }
+    .ct-chip.children { border-color: rgba(20,184,166,.45); color: #0f766e; background: rgba(20,184,166,.09); }
+    .ct-chip.off { border-color: rgba(239,68,68,.45); color: #b91c1c; background: rgba(239,68,68,.08); }
+    .ct-actions { display: flex; gap: 4px; flex: 0 0 auto; }
+    .ct-iconbtn {
+        width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; cursor: pointer;
+        border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink, #0f172a);
+        transition: background .15s ease, color .15s ease, border-color .15s ease, transform .15s ease;
+    }
+    .ct-iconbtn:hover { transform: translateY(-1px); }
+    .ct-iconbtn.add:hover { background: rgba(20,184,166,.14); border-color: rgba(20,184,166,.55); color: #0f766e; }
+    .ct-iconbtn.edit:hover { background: rgba(14,165,233,.14); border-color: rgba(14,165,233,.55); color: #0369a1; }
+    .ct-iconbtn.move:hover { background: rgba(99,102,241,.14); border-color: rgba(99,102,241,.55); color: #4338ca; }
+    .ct-iconbtn.delete:hover { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.5); color: #b91c1c; }
+
+    .ct-empty { text-align: center; padding: 26px; color: var(--muted); }
+    .ct-empty b { display: block; margin-bottom: 4px; color: var(--ink, #0f172a); }
+
+    .ct-banner {
+        display: flex; gap: 8px; align-items: center; padding: 9px 12px; border-radius: 12px; margin-bottom: 12px;
+        background: rgba(20,184,166,.10); border: 1px dashed rgba(20,184,166,.55); font-size: 12.5px;
+    }
+    .ct-move-grid { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+    .ct-move-note { font-size: 12px; color: var(--muted); margin-bottom: 10px; line-height: 1.9; }
+    .ct-order-box {
+        display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+        border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+    }
+    .ct-order-box b { font-size: 13px; }
+</style>
+
 <TotallInventoryShell>
-<div class="page-head">
-    <div><h1>مدیریت گروه کالا</h1><p>ساختار درختی گروه‌ها، کدینگ، ترتیب نمایش و تنظیمات گروه را مدیریت کنید.</p></div>
-    <button class="btn-ghost" @onclick="New">＋ گروه تازه</button>
-</div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
-@if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+
+
+<div class="ct-wrap">
+    <div class="ct-hero">
+        <div>
+            <h1>🏷️ گروه‌های کالا</h1>
+            <p>ساختار درختی گروه‌ها را اینجا مدیریت کنید. روی هر سطر سه دکمهٔ آیکونی هست: <b>＋</b> افزودن زیرگروه (والد خودکار انتخاب می‌شود)، <b>✎</b> ویرایش و <b>⇅</b> جابه‌جایی/تغییر والد.</p>
+        </div>
+        <div class="ct-hero-actions">
+            <button class="btn-ghost" @onclick="ExpandAll">بازکردن همه</button>
+            <button class="btn-main" @onclick="New">＋ گروه تازه</button>
+        </div>
+    </div>
+
+    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_message is not null) { <div class="alert-ok">@_message</div> }
+
+    <div class="ct-stats">
+        <div class="ct-stat"><b>@_items.Count</b><small>کل گروه‌ها</small></div>
+        <div class="ct-stat"><b>@(_items.Count(c => c.ParentId is null or 0))</b><small>گروه اصلی</small></div>
+        <div class="ct-stat"><b>@(_items.Count(c => c.IsActive))</b><small>فعال</small></div>
+        <div class="ct-stat"><b>@(_items.Sum(c => c.ProductCount))</b><small>کالای دسته‌بندی‌شده</small></div>
+    </div>
+
+    <div class="ct-toolbar">
+        <div class="ct-search">
+            <span aria-hidden="true">🔍</span>
+            <input class="form-control" placeholder="جستجوی نام، کد یا مسیر گروه…" @bind="_search" @bind:event="oninput" />
+        </div>
+        <label class="ct-toggle"><input type="checkbox" @bind="_activeOnly" @bind:after="LoadAsync" /> فقط گروه‌های فعال</label>
+        @if (!string.IsNullOrWhiteSpace(_search)) { <span class="ct-chip">@(Rows.Count()) نتیجه</span> }
+    </div>
 
     <section class="card">
-        <h3>درخت گروه‌ها <span class="badge badge-slate">@_items.Count</span></h3>
-        <div style="display:flex;gap:8px;margin:12px 0">
-            <input class="form-control" placeholder="جستجوی نام یا کد…" @bind="_search" @bind:event="oninput" />
-            <label style="white-space:nowrap;display:flex;gap:6px;align-items:center"><input type="checkbox" @bind="_activeOnly" @bind:after="LoadAsync" /> فقط فعال</label>
-        </div>
-        @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
-        else if (!Visible.Any()) { <div class="empty">گروهی برای نمایش نیست.</div> }
+        @if (_loading)
+        {
+            <div class="ct-empty"><b>در حال بارگذاری درخت گروه‌ها…</b></div>
+        }
+        else if (!Rows.Any())
+        {
+            <div class="ct-empty"><b>گروهی برای نمایش نیست</b><small>عبارت جست‌وجو را تغییر دهید یا یک گروه تازه بسازید.</small></div>
+        }
         else
         {
-            <div style="overflow:auto"><table class="table-w">
-                <thead><tr><th>نام / مسیر</th><th>کد</th><th>وضعیت</th><th></th></tr></thead>
-                <tbody>
-                @foreach (var c in Visible)
+            <div class="ct-tree">
+                @foreach (var row in Rows)
                 {
-                    <tr @key="c.Id">
-                        <td><div style="padding-inline-start:@(c.Depth * 18)px"><b>@(c.Depth > 0 ? "↳ " : "")@c.Name</b><small style="display:block;color:var(--muted)">@c.FullPath</small></div></td>
-                        <td class="mono">@c.Code</td>
-                        <td>@(c.IsActive ? "فعال" : "غیرفعال")</td>
-                        <td style="white-space:nowrap"><button class="btn-ghost" @onclick="() => Edit(c)">ویرایش</button> <button class="btn-ghost" @onclick="() => DeleteAsync(c)">حذف</button></td>
-                    </tr>
+                    var node = row.Node;
+                    var rowClass = "ct-row " + (row.Depth == 0 ? "is-root" : "is-child") + (node.IsActive ? "" : " is-inactive");
+                    var chevClass = "ct-chev" + (row.HasChildren ? "" : " empty") + (IsCollapsed(node.Id) ? " closed" : "");
+                    var chevTitle = row.HasChildren ? "باز یا بست کردن زیرگروه‌ها" : "";
+                    var icon = row.Depth == 0 ? "🗂️" : "🏷️";
+                    var addTitle = "افزودن زیرگروه به این گروه";
+                    var editTitle = "ویرایش این گروه";
+                    var moveTitle = "جابه‌جایی یا تغییر والد این گروه";
+                    <div class="@rowClass" @key="node.Id">
+                        <span class="ct-rails" aria-hidden="true">@for (var level = 0; level < row.Depth; level++) { <i></i> }</span>
+                        <button type="button" class="@chevClass" title="@chevTitle" @onclick="() => Toggle(node.Id)">▾</button>
+                        <span class="ct-icon" aria-hidden="true">@icon</span>
+                        <div class="ct-main">
+                            <b>@node.Name</b>
+                            <small>@node.FullPath</small>
+                        </div>
+                        <div class="ct-chips">
+                            @if (!string.IsNullOrWhiteSpace(node.Code)) { <span class="ct-code">@node.Code</span> }
+                            @if (node.ProductCount > 0) { <span class="ct-chip products">@node.ProductCount کالا</span> }
+                            @if (node.ChildCount > 0) { <span class="ct-chip children">@node.ChildCount زیرگروه</span> }
+                            @if (!node.IsActive) { <span class="ct-chip off">غیرفعال</span> }
+                        </div>
+                        <div class="ct-actions">
+                            <button type="button" class="ct-iconbtn add" title="@addTitle" @onclick="() => AddChild(node)">＋</button>
+                            <button type="button" class="ct-iconbtn edit" title="@editTitle" @onclick="() => Edit(node)">✎</button>
+                            <button type="button" class="ct-iconbtn move" title="@moveTitle" @onclick="() => OpenMove(node)">⇅</button>
+                        </div>
+                    </div>
                 }
-                </tbody>
-            </table></div>
+            </div>
         }
     </section>
-<TotallModal Open="@_modalOpen" Title="مدیریت گروه کالا" Subtitle="افزودن و ویرایش در یک پنجره؛ فهرست اصلی همیشه در دسترس می‌ماند." OnClose="CloseModal">
+</div>
+
+<TotallModal Open="@_modalOpen" Title="@ModalTitle" Subtitle="افزودن و ویرایش در یک پنجره؛ والد و ترتیب نمایش همان‌جا تنظیم می‌شود." OnClose="CloseModal">
     @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (!string.IsNullOrWhiteSpace(_parentHint))
+    {
+        <div class="ct-banner"><span>＋</span><span>این گروه به‌عنوان زیرگروه «<b>@_parentHint</b>» ساخته می‌شود.</span></div>
+    }
     <div class="grid grid-2">
-            <label>نام گروه *<input class="form-control" data-required data-label="نام گروه" @bind="_form.Name" maxlength="100" /></label>
-            <label>کد گروه<input class="form-control mono" @bind="_form.Code" maxlength="30" /></label>
-            <label>گروه والد
-                <select class="form-select" @bind="_form.ParentId">
-                    <option value="">بدون والد؛ گروه اصلی</option>
-                    @foreach (var c in _items.Where(x => x.Id != _form.Id && !IsDescendant(x.Id, _form.Id)))
-                    { <option value="@c.Id">@c.FullPath</option> }
-                </select>
-            </label>
-            <label>ترتیب نمایش<input class="form-control" type="number" min="0" data-label="ترتیب نمایش" @bind="_form.SortOrder" /></label>
-            <label>روش ارزش‌گذاری نمایشی
-                <select class="form-select" @bind="_form.Valuation">
-                    <option value="">ارث‌بری/پیش‌فرض</option><option value="Average">میانگین</option><option value="Fifo">FIFO</option><option value="Lifo">LIFO</option>
-                </select>
-            </label>
-            <label>نرخ ارزش افزوده (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ ارزش افزوده" @bind="_form.VatRate" /></label>
+        <label>نام گروه *<input class="form-control" data-required data-label="نام گروه" @bind="_form.Name" maxlength="100" /></label>
+        <label>کد گروه<input class="form-control mono" @bind="_form.Code" maxlength="30" /></label>
+        <label>گروه والد
+            <select class="form-select" @bind="_form.ParentId">
+                <option value="">بدون والد؛ گروه اصلی</option>
+                @foreach (var c in ParentChoices)
+                { <option value="@c.Id">@c.FullPath</option> }
+            </select>
+        </label>
+        <label>ترتیب نمایش<input class="form-control" type="number" min="0" data-label="ترتیب نمایش" @bind="_form.SortOrder" /></label>
+        <label>روش ارزش‌گذاری نمایشی
+            <select class="form-select" @bind="_form.Valuation">
+                <option value="">ارث‌بری/پیش‌فرض</option><option value="Average">میانگین</option><option value="Fifo">FIFO</option><option value="Lifo">LIFO</option>
+            </select>
+        </label>
+        <label>نرخ ارزش افزوده (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ ارزش افزوده" @bind="_form.VatRate" /></label>
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0">
+        <label><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
+        <label><input type="checkbox" @bind="_vatIncluded" /> قیمت شامل ارزش افزوده است</label>
+    </div>
+    <label>شرح<textarea class="form-control" rows="3" @bind="_form.Description"></textarea></label>
+    <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+        <button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیرهٔ گروه") <kbd>F1</kbd></button>
+        <button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button>
+        @if (_form.Id > 0)
+        {
+            <button class="ct-iconbtn delete" style="width:auto;padding:0 12px;gap:6px;margin-inline-start:auto"
+                    title="حذف گروه" disabled="@_saving" @onclick="() => DeleteFromFormAsync()">🗑 حذف گروه</button>
+        }
+    </div>
+</TotallModal>
+
+<TotallModal Open="@_moveOpen" Title="جابه‌جایی گروه" Subtitle="ترتیب نمایش بین هم‌گروه‌ها را عوض کنید یا گروه را زیر والد دیگری ببرید." OnClose="CloseMove">
+    @if (_moveNode is not null)
+    {
+        <div class="ct-order-box">
+            <div><small style="color:var(--muted)">گروه انتخاب‌شده</small><br /><b>@_moveNode.Name</b></div>
+            <div class="ct-chips">
+                <span class="ct-chip">مسیر: @_moveNode.FullPath</span>
+                <span class="ct-chip children">جایگاه @(MoveIndex + 1) از @MoveSiblings.Count</span>
+            </div>
         </div>
-        <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0">
-            <label><input type="checkbox" @bind="_form.IsActive" /> فعال</label>
-            <label><input type="checkbox" @bind="_vatIncluded" /> قیمت شامل ارزش افزوده است</label>
+        <div class="ct-move-note">با دکمه‌های بالا/پایین، ترتیب این گروه بین هم‌گروه‌های خودش تغییر می‌کند. برای انتقال به شاخهٔ دیگر، والد جدید را انتخاب و ثبت کنید.</div>
+        <div class="ct-move-grid">
+            <button class="btn-ghost" disabled="@(_moveBusy || MoveIndex <= 0)" @onclick="() => MoveOrderAsync(-1)">↑ انتقال به بالا</button>
+            <button class="btn-ghost" disabled="@(_moveBusy || MoveIndex < 0 || MoveIndex >= MoveSiblings.Count - 1)" @onclick="() => MoveOrderAsync(1)">↓ انتقال به پایین</button>
         </div>
-        <label>شرح<textarea class="form-control" rows="3" @bind="_form.Description"></textarea></label>
-        <div style="display:flex;gap:8px;margin-top:16px">
-            <button class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیرهٔ گروه") <kbd>F1</kbd></button>
-            <button class="btn-ghost" data-guard-reset @onclick="New">پاک‌کردن فرم</button>
+        <label>گروه والد جدید
+            <select class="form-select" @bind="_moveParentId">
+                <option value="">بدون والد (گروه اصلی)</option>
+                @foreach (var c in MoveParentChoices)
+                { <option value="@c.Id">@c.FullPath</option> }
+            </select>
+        </label>
+        <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+            <button class="btn-main" disabled="@_moveBusy" @onclick="ApplyParentAsync">@(_moveBusy ? "در حال ثبت…" : "ثبت والد جدید")</button>
+            <button class="btn-ghost" disabled="@_moveBusy" @onclick="CloseMove">بستن</button>
         </div>
+    }
 </TotallModal>
 </TotallInventoryShell>
 
@@ -77,27 +270,120 @@
     private ProductCategoryInput _form = new();
     private string _search = "";
     private bool _activeOnly, _vatIncluded, _loading = true, _saving, _modalOpen;
-    private string? _error, _message;
-    private IEnumerable<ProductCategoryDto> Visible => _items.Where(c => string.IsNullOrWhiteSpace(_search)
-        || c.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
-        || (c.Code?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
-        || c.FullPath.Contains(_search, StringComparison.OrdinalIgnoreCase));
+    private string? _error, _message, _parentHint;
+
+    private readonly HashSet<int> _collapsed = new();
+    private bool _moveOpen, _moveBusy;
+    private ProductCategoryDto? _moveNode;
+    private int? _moveParentId;
+
+    private sealed record TreeRow(ProductCategoryDto Node, int Depth, bool HasChildren);
 
     protected override async Task OnInitializedAsync() { await LoadAsync(); _loading = false; }
+
     private async Task LoadAsync()
     {
         try { _error = null; _items = await Api.GetTotallCategoriesAsync(_activeOnly); }
         catch (Exception ex) { _error = ex.Message; }
     }
+
+    private IEnumerable<ProductCategoryDto> ChildrenOf(int? parentId) => _items
+        .Where(c => (c.ParentId is null or 0 ? null : c.ParentId) == (parentId is null or 0 ? null : parentId))
+        .OrderBy(c => c.SortOrder).ThenBy(c => c.Name, StringComparer.CurrentCulture);
+
+    /// <summary>ساخت ردیف‌های درخت با احترام به وضعیت باز/بستهٔ هر گره.</summary>
+    private List<TreeRow> Rows
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                var term = _search.Trim();
+                return _items
+                    .Where(c => c.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || (c.Code?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                        || c.FullPath.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(c => c.FullPath, StringComparer.CurrentCulture)
+                    .Select(c => new TreeRow(c, 0, false))
+                    .ToList();
+            }
+
+            var rows = new List<TreeRow>();
+            void Walk(int? parentId, int depth, int guard)
+            {
+                if (guard > 50) return;
+                foreach (var node in ChildrenOf(parentId))
+                {
+                    var children = ChildrenOf(node.Id).ToList();
+                    rows.Add(new TreeRow(node, depth, children.Count > 0));
+                    if (children.Count > 0 && !_collapsed.Contains(node.Id)) Walk(node.Id, depth + 1, guard + 1);
+                }
+            }
+            Walk(null, 0, 0);
+            // اگر والدِ گروهی در فهرست نبود (دادهٔ ناسازگار) گره یتیم هم نمایش داده شود.
+            foreach (var orphan in _items.Where(c => c.ParentId is > 0 && _items.All(p => p.Id != c.ParentId)))
+                if (rows.All(r => r.Node.Id != orphan.Id)) rows.Add(new TreeRow(orphan, 0, false));
+            return rows;
+        }
+    }
+
+    private bool IsCollapsed(int id) => _collapsed.Contains(id);
+
+    private void Toggle(int id)
+    {
+        if (!_collapsed.Remove(id)) _collapsed.Add(id);
+    }
+
+    private void ExpandAll() => _collapsed.Clear();
+
+    private IEnumerable<ProductCategoryDto> ParentChoices => _items
+        .Where(x => x.Id != _form.Id && !IsDescendant(x.Id, _form.Id))
+        .OrderBy(x => x.FullPath, StringComparer.CurrentCulture);
+
+    private IEnumerable<ProductCategoryDto> MoveParentChoices => _items
+        .Where(x => _moveNode is null || (x.Id != _moveNode.Id && !IsDescendant(x.Id, _moveNode.Id)))
+        .OrderBy(x => x.FullPath, StringComparer.CurrentCulture);
+
+    private int MoveIndex => _moveNode is null ? -1 : MoveSiblings.FindIndex(x => x.Id == _moveNode.Id);
+
+    private List<ProductCategoryDto> MoveSiblings => _moveNode is null
+        ? new List<ProductCategoryDto>()
+        : ChildrenOf(_moveNode.ParentId).ToList();
+
+    private string ModalTitle => _form.Id > 0 ? "ویرایش گروه کالا" : "گروه کالای تازه";
+
     private void CloseModal() => _modalOpen = false;
-    private void New() { _form = new ProductCategoryInput(); _vatIncluded = false; _error = _message = null; _modalOpen = true; }
+
+    private void New()
+    {
+        _form = new ProductCategoryInput { SortOrder = NextSortOrder(null) };
+        _vatIncluded = false; _parentHint = null; _error = _message = null; _modalOpen = true;
+    }
+
+    /// <summary>افزودن زیرگروه: والد همان سطر به‌صورت خودکار انتخاب می‌شود.</summary>
+    private void AddChild(ProductCategoryDto parent)
+    {
+        _form = new ProductCategoryInput { ParentId = parent.Id, SortOrder = NextSortOrder(parent.Id) };
+        _vatIncluded = false; _parentHint = parent.FullPath; _error = _message = null; _modalOpen = true;
+        _collapsed.Remove(parent.Id);
+    }
+
+    private int NextSortOrder(int? parentId)
+        => ChildrenOf(parentId).Select(c => c.SortOrder).DefaultIfEmpty(-1).Max() + 1;
+
     private void Edit(ProductCategoryDto item)
     {
-        _form = new ProductCategoryInput { Id = item.Id, Name = item.Name, Code = item.Code, ParentId = item.ParentId,
-            Description = item.Description, IsActive = item.IsActive, SortOrder = item.SortOrder, Valuation = item.Valuation,
-            IsVatIncluded = item.IsVatIncluded, VatRate = item.VatRate };
-        _vatIncluded = item.IsVatIncluded ?? false; _error = _message = null; _modalOpen = true;
+        _form = ToInput(item);
+        _vatIncluded = item.IsVatIncluded ?? false; _parentHint = null; _error = _message = null; _modalOpen = true;
     }
+
+    private static ProductCategoryInput ToInput(ProductCategoryDto item) => new()
+    {
+        Id = item.Id, Name = item.Name, Code = item.Code, ParentId = item.ParentId, Description = item.Description,
+        IsActive = item.IsActive, SortOrder = item.SortOrder, Valuation = item.Valuation,
+        IsVatIncluded = item.IsVatIncluded, VatRate = item.VatRate
+    };
+
     private bool IsDescendant(int candidateId, int ancestorId)
     {
         if (ancestorId <= 0) return false;
@@ -107,6 +393,7 @@
         { if (parent == ancestorId) return true; current = parent; }
         return false;
     }
+
     private async Task SaveAsync()
     {
         _error = _message = null;
@@ -117,16 +404,84 @@
         {
             var (ok, error, id) = await Api.SaveTotallCategoryAsync(_form);
             if (!ok) { _error = error; return; }
-            _form.Id = id; _message = "گروه ذخیره شد."; _modalOpen = false; await LoadAsync();
+            _form.Id = id; _message = "گروه ذخیره شد."; _modalOpen = false; _parentHint = null;
+            if (_form.ParentId is int parentId) _collapsed.Remove(parentId);
+            await LoadAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _saving = false; }
     }
+
+    private async Task DeleteFromFormAsync()
+    {
+        var item = _items.FirstOrDefault(x => x.Id == _form.Id);
+        if (item is null) return;
+        await DeleteAsync(item);
+    }
+
     private async Task DeleteAsync(ProductCategoryDto item)
     {
         if (!await JS.InvokeAsync<bool>("confirm", $"گروه «{item.Name}» حذف شود؟")) return;
         var (ok, error) = await Api.DeleteTotallCategoryAsync(item.Id);
         if (!ok) { _error = error; return; }
-        _message = "گروه حذف شد."; if (_form.Id == item.Id) { _form = new ProductCategoryInput(); _vatIncluded = false; } _modalOpen = false; await LoadAsync();
+        _message = "گروه حذف شد.";
+        if (_form.Id == item.Id) { _form = new ProductCategoryInput(); _vatIncluded = false; }
+        _modalOpen = false; _moveOpen = false; _moveNode = null;
+        await LoadAsync();
+    }
+
+    private void OpenMove(ProductCategoryDto node)
+    {
+        _moveNode = node; _moveParentId = node.ParentId; _error = _message = null; _moveOpen = true;
+    }
+
+    private void CloseMove() { if (_moveBusy) return; _moveOpen = false; _moveNode = null; }
+
+    /// <summary>جابه‌جایی بین هم‌گروه‌ها: ترتیب نمایش دوباره شماره‌گذاری و فقط تغییرها ذخیره می‌شود.</summary>
+    private async Task MoveOrderAsync(int delta)
+    {
+        if (_moveNode is null || _moveBusy) return;
+        var siblings = MoveSiblings;
+        var index = siblings.FindIndex(x => x.Id == _moveNode.Id);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= siblings.Count) return;
+
+        (siblings[index], siblings[target]) = (siblings[target], siblings[index]);
+        _moveBusy = true; _error = _message = null;
+        try
+        {
+            for (var i = 0; i < siblings.Count; i++)
+            {
+                if (siblings[i].SortOrder == i) continue;
+                var input = ToInput(siblings[i]);
+                input.SortOrder = i;
+                var (ok, error, _) = await Api.SaveTotallCategoryAsync(input);
+                if (!ok) { _error = error; break; }
+            }
+            await LoadAsync();
+            _moveNode = _items.FirstOrDefault(x => x.Id == _moveNode!.Id) ?? _moveNode;
+            _message = "ترتیب نمایش به‌روزرسانی شد.";
+        }
+        finally { _moveBusy = false; }
+    }
+
+    private async Task ApplyParentAsync()
+    {
+        if (_moveNode is null || _moveBusy) return;
+        var targetParent = _moveParentId is > 0 ? _moveParentId : null;
+        if (targetParent == _moveNode.ParentId) { _message = "والد تغییری نکرد."; return; }
+        var input = ToInput(_moveNode);
+        input.ParentId = targetParent;
+        input.SortOrder = NextSortOrder(targetParent);
+        _moveBusy = true; _error = _message = null;
+        try
+        {
+            var (ok, error, _) = await Api.SaveTotallCategoryAsync(input);
+            if (!ok) { _error = error; return; }
+            _message = $"گروه «{_moveNode.Name}» منتقل شد.";
+            _moveOpen = false; _moveNode = null;
+            await LoadAsync();
+        }
+        finally { _moveBusy = false; }
     }
 }

@@ -226,6 +226,12 @@ public class Part
     public string? Note { get; set; }
     public bool IsActive { get; set; } = true;
     public int StockQuantity { get; set; }
+    /// <summary>
+    /// پیوند پایدار به کالای ERP توتال. کالاهایی که در «تعریف کالا» ثبت می‌شوند
+    /// به این جدول بازتاب داده می‌شوند تا همهٔ انتخابگرهای کالا (ایستگاه، Job، فاکتور، انبار)
+    /// همان کاتالوگ ERP را ببینند. تهی یعنی قطعهٔ دستیِ قدیمی.
+    /// </summary>
+    public int? TotallProductId { get; set; }
     /// <summary>پیوند ساختاری به گروه؛ Category رشته‌ای برای سازگاری API/دادهٔ قدیمی حفظ شده است.</summary>
     public int? CategoryId { get; set; }
     public PartCategory? PartCategory { get; set; }
@@ -242,6 +248,8 @@ public class PartRequest
     public int Quantity { get; set; }
     public PartRequestPriority Priority { get; set; } = PartRequestPriority.Normal;
     public string? RequestNote { get; set; }   // توضیح تکنسین برای انبار
+    /// <summary>نام و نام خانوادگی درخواست‌دهنده (تکنسین همان ایستگاه) در لحظهٔ ثبت درخواست.</summary>
+    public string? RequestedByName { get; set; }
     public PartRequestStatus Status { get; set; } = PartRequestStatus.Pending;
     public string? WarehouseNote { get; set; }
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;

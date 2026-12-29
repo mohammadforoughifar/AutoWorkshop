@@ -154,7 +154,9 @@ else
                     <article class="station-part-request-card">
                         <div class="station-part-request-top"><div><b>@pr.PartName</b><span>تعداد درخواستی: @pr.Quantity</span></div><div class="station-part-request-badges"><span class="badge @Labels.PartRequestCss(pr.Status)">@Labels.PartRequestStatus(pr.Status)</span><span class="badge @Labels.PriorityCss(pr.Priority)">@Labels.Priority(pr.Priority)</span></div></div>
                         @if (!string.IsNullOrWhiteSpace(pr.RequestNote)) { <div class="station-part-request-note">یادداشت: @pr.RequestNote</div> }
-                        <div class="station-part-request-meta">مصرف‌شده: @pr.ConsumedQuantity <i></i> برگشتی: @pr.ReturnedQuantity <i></i> قابل اقدام: @pr.AvailableToConsume
+                        <div class="station-part-request-meta">
+                            @if (!string.IsNullOrWhiteSpace(pr.RequestedByName)) { <span>درخواست‌دهنده: <b>@pr.RequestedByName</b>@(string.IsNullOrWhiteSpace(pr.WorkStationName) ? "" : $" · ایستگاه {pr.WorkStationName}")</span><i></i> }
+                            <span>مصرف‌شده: @pr.ConsumedQuantity</span><i></i><span>برگشتی: @pr.ReturnedQuantity</span><i></i><span>قابل اقدام: @pr.AvailableToConsume</span>
                             @if (pr.Status == PartRequestStatus.Delivered) { <span><i></i> قیمت واحد: @Labels.Money(pr.UnitPrice)</span> }
                             @if (!string.IsNullOrWhiteSpace(pr.WarehouseNote)) { <span><i></i> یادداشت انبار: @pr.WarehouseNote</span> }
                         </div>

@@ -38,3 +38,14 @@ public sealed class TotallProductUnificationRowDto
     public decimal LegacyQuantity { get; set; }
     public decimal TotallQuantity { get; set; }
 }
+
+/// <summary>نتیجهٔ انتقال/همگام‌سازی کالاهای ERP به کاتالوگ قطعات تعمیرگاه.</summary>
+public class ErpCatalogSyncResultDto
+{
+    public int Scanned { get; set; }
+    public int Created { get; set; }
+    public int Updated { get; set; }
+    public int Linked { get; set; }
+    public int Skipped { get; set; }
+    public List<string> Warnings { get; set; } = new();
+}

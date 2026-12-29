@@ -226,6 +226,8 @@ public class VehicleShortageSummary
 public class PartDto
 {
     public int Id { get; set; }
+    /// <summary>شناسهٔ کالای ERP که این قطعه بازتاب آن است (تهی = قطعهٔ دستی).</summary>
+    public int? TotallProductId { get; set; }
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public string? Category { get; set; }
@@ -336,6 +338,8 @@ public class PartRequestDto
     public string VehicleTitle { get; set; } = "";
     public string WorkStationName { get; set; } = "";
     public int WorkStationId { get; set; }
+    /// <summary>نام درخواست‌دهنده (همان ایستگاهی که درخواست را فرستاده است).</summary>
+    public string? RequestedByName { get; set; }
     public int PartId { get; set; }
     public string PartCode { get; set; } = "";
     public string PartName { get; set; } = "";
@@ -519,6 +523,7 @@ public class ShortageDto
     public string OwnerName { get; set; } = "";
     public string OwnerMobile { get; set; } = "";
     public string WorkStationName { get; set; } = "";
+    public int PartId { get; set; }
     public string PartName { get; set; } = "";
     public string PartCode { get; set; } = "";
     public int MissingQuantity { get; set; }
@@ -535,6 +540,9 @@ public class ShortageDto
     public DateTime? CustomerNotifiedAt { get; set; }
     public string? SmsPhone { get; set; }
     public string? SmsText { get; set; }
+    public DateTime? PurchaseOrderedAt { get; set; }
+    public DateTime? DeclinedAt { get; set; }
+    public string? DeclineNote { get; set; }
     public int WaitingDays => Math.Max(0, (int)(DateTime.UtcNow - CreatedAt).TotalDays);
     public bool IsOverdue => ExpectedArrivalDate is not null && ExpectedArrivalDate < DateTime.UtcNow
         && Status is ShortageStatus.WaitingPurchase;
@@ -553,6 +561,8 @@ public class ShortageOrderInput
     public int Quantity { get; set; }
 }
 public class ShortageReceiveInput { public int Quantity { get; set; } }
+/// <summary>انصراف مشتری از خرید/تعمیر قطعهٔ کسری</summary>
+public class ShortageDeclineInput { public string? Note { get; set; } }
 
 public class NotificationDto
 {

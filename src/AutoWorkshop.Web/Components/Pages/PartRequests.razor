@@ -74,7 +74,7 @@
                             var part = _parts.FirstOrDefault(p => p.Id == request.PartId);
                             <tr class="part-request-data-row" @key="request.Id">
                                 <td><div class="part-request-cell-part"><b>@request.PartName</b><small>@request.PartCode</small></div><small class="part-request-row-meta"><a href="/receptions/@request.ReceptionId">پذیرش @request.ReceptionNumber</a>@if (!string.IsNullOrWhiteSpace(request.RequestNote)){<span> · @request.RequestNote</span>}</small></td>
-                                <td><span class="part-request-station">@request.WorkStationName</span></td>
+                                <td><div class="part-request-station-cell"><span class="part-request-station">@request.WorkStationName</span>@if (!string.IsNullOrWhiteSpace(request.RequestedByName)) { <small class="part-request-requester" title="درخواست‌دهنده">👤 @request.RequestedByName</small> }</div></td>
                                 <td><b class="part-request-quantity">@request.Quantity</b> <small>@part?.Unit</small></td>
                                 <td><span class="badge @Labels.PriorityCss(request.Priority)">@Labels.Priority(request.Priority)</span></td>
                                 <td><span class="part-request-date">@Labels.ToFa(request.RequestedAt)</span></td>
@@ -129,13 +129,18 @@
                     var part = _parts.FirstOrDefault(p => p.Id == _actionRequest.PartId);
                     <span class="part-request-eyebrow">حوالهٔ خروج توتال · خودرو @_actionRequest.PlateNumber</span>
                     <h2>ثبت تحویل «@_actionRequest.PartName»</h2>
+                    <div class="part-request-delivery-context">
+                        <span><b>ایستگاه:</b> @(string.IsNullOrWhiteSpace(_actionRequest.WorkStationName) ? "—" : _actionRequest.WorkStationName)</span>
+                        <span><b>درخواست‌دهنده:</b> @(string.IsNullOrWhiteSpace(_actionRequest.RequestedByName) ? "—" : _actionRequest.RequestedByName)</span>
+                        <span><b>تعداد درخواستی:</b> @_actionRequest.Quantity</span>
+                    </div>
                     <p>با ثبت، سند حواله در توتال قطعی می‌شود، موجودی همان انبار کسر و سند به این درخواست پیوند می‌خورد. کالا با کد/بارکد دقیق تطبیق داده می‌شود و واحد و تنظیمات رهگیری باید با کاتالوگ کارگاه یکسان باشد. <a href="/inv/doc-types">تعریف نوع سند حواله</a></p>
                     @if (_warehouses.Count == 0) { <div class="alert-err">انبار فعالی در توتال ندارید؛ ابتدا از <a href="/inv/warehouses">تعریف انبارها</a> یک انبار فعال و پیش‌فرض انتخاب کنید.</div> }
                     <div class="part-request-delivery-fields">
                         <label>انبار خروج *<select class="form-select" @bind="_totallWarehouseId"><option value="0">انتخاب انبار</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name @(warehouse.IsDefault ? "· پیش‌فرض" : "")</option> }</select></label>
                         @if (part?.TrackBatch == true) { <label>شماره بچ *<input class="form-control" maxlength="50" @bind="_batchNumber" /></label> }
                         @if (part?.TrackSerial == true) { <label>سریال‌ها *<textarea class="form-control" rows="3" @bind="_serialNumbersText" placeholder="هر شماره در یک خط؛ به تعداد درخواست"></textarea></label> }
-                        @if (part?.TrackExpiry == true) { <label>تاریخ انقضا *<input class="form-control" type="date" @bind="_expiryDate" /></label> }
+                        @if (part?.TrackExpiry == true) { <label>تاریخ انقضا (شمسی) *<JalaliDateInput Value="@_expiryDate" ValueChanged="v => _expiryDate = v" /></label> }
                     </div>
                     <div class="part-request-modal-actions"><button class="btn-ghost" disabled="@_busy" @onclick="CloseDialog">انصراف</button><button class="row-action row-deliver" disabled="@(_busy || _totallWarehouseId <= 0)" @onclick="DeliverToTotallAsync">ایجاد و قطعی‌کردن حواله</button></div>
                 }

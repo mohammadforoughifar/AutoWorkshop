@@ -7,7 +7,216 @@
 
 <PageTitle>تعریف کالا | انبار توتال</PageTitle>
 <TotallInventoryShell>
-<div class="page-head"><div><h1>تعریف کالا</h1><p>کاتالوگ مستقل ERP توتال؛ این کالاها فعلاً از قطعات تعمیرگاه AutoPro جدا هستند.</p></div><button class="btn-main" @onclick="New">＋ کالای جدید</button></div>
+<style>
+    /* ===================== ویزارد تعریف کالا ===================== */
+    .pw-backdrop {
+        position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, .45);
+        display: flex; align-items: flex-start; justify-content: center; padding: 22px; overflow: auto;
+        backdrop-filter: blur(2px);
+    }
+    .pw-modal {
+        width: min(1140px, 100%); background: #fff; border-radius: 18px; overflow: hidden;
+        box-shadow: 0 30px 70px rgba(15, 23, 42, .3); display: flex; flex-direction: column;
+    }
+    .pw-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 14px;
+        padding: 13px 20px; border-bottom: 1px solid var(--line); background: #fff;
+    }
+    .pw-head h2 { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
+    .pw-close {
+        border: none; background: none; font-size: 17px; color: #dc2626; cursor: pointer; line-height: 1;
+        padding: 6px; border-radius: 8px;
+    }
+    .pw-close:hover { background: #fef2f2; }
+
+    /* ریل مراحل: ۱ … ۷ */
+    .pw-rail { display: flex; align-items: center; padding: 18px 22px 6px; }
+    .pw-dot {
+        width: 30px; height: 30px; flex: 0 0 auto; border-radius: 50%; display: grid; place-items: center;
+        font-size: 12.5px; font-weight: 700; background: #eef2f7; color: #94a3b8; border: 1px solid #e2e8f0;
+        transition: .18s;
+    }
+    .pw-dot.is-done { background: #e0e7ff; color: #4f46e5; border-color: #c7d2fe; }
+    .pw-dot.is-current {
+        background: linear-gradient(135deg, #6d28d9, #4f46e5); color: #fff; border-color: transparent;
+        box-shadow: 0 6px 16px rgba(79, 70, 229, .38); transform: scale(1.06);
+    }
+    .pw-link { flex: 1 1 auto; height: 2px; background: #e2e8f0; border-radius: 2px; margin: 0 4px; }
+    .pw-link.is-done { background: #bbf7d0; }
+
+    /* نوار چیپ‌های مراحل */
+    .pw-chips {
+        display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+        padding: 12px 22px 16px; border-bottom: 1px solid var(--line);
+    }
+    .pw-chip {
+        display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12.5px; font-weight: 700;
+        padding: 8px 14px; border-radius: 11px; background: #fff; border: 1px solid var(--line); color: #475569;
+        transition: .15s;
+    }
+    .pw-chip:hover { border-color: #c7d2fe; color: #4f46e5; }
+    .pw-chip.is-on {
+        background: linear-gradient(135deg, #6d28d9, #4f46e5); border-color: transparent; color: #fff;
+        box-shadow: 0 8px 18px rgba(79, 70, 229, .28);
+    }
+    .pw-chip-icon { font-size: 13.5px; line-height: 1; }
+
+    .pw-body { padding: 20px 22px; display: flex; flex-direction: column; gap: 16px; }
+    .pw-label { font-size: 12.5px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pw-label small { font-weight: 500; color: var(--muted); }
+    .pw-label .req { color: #e11d48; }
+    .pw-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .pw-hint { font-size: 11.5px; color: var(--muted); line-height: 1.8; }
+    .pw-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .pw-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .pw-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .pw-form-control { border-radius: 11px; }
+
+    .pw-code-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+    .pw-link-btn {
+        border: none; background: none; cursor: pointer; color: #2563eb; font-size: 11.5px; font-weight: 700; padding: 0;
+    }
+    .pw-link-btn:hover { text-decoration: underline; }
+
+    .pw-switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; font-size: 12.5px; font-weight: 600; color: #334155; }
+    .pw-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .pw-switch-track { position: relative; width: 40px; height: 22px; border-radius: 999px; background: #cbd5e1; transition: .18s; flex: 0 0 auto; }
+    .pw-switch-track::after {
+        content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 16px; height: 16px; border-radius: 50%;
+        background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .28); transition: .18s;
+    }
+    .pw-switch input:checked + .pw-switch-track { background: #4f46e5; }
+    .pw-switch input:checked + .pw-switch-track::after { inset-inline-start: 21px; }
+    .pw-toggles { display: flex; gap: 26px; flex-wrap: wrap; align-items: center; padding-top: 4px; }
+
+    .pw-info {
+        display: flex; align-items: center; gap: 10px; font-size: 12px; color: #1e40af;
+        background: #eff6ff; border: 1px solid #dbeafe; border-radius: 12px; padding: 11px 14px; line-height: 1.8;
+    }
+    .pw-info span:first-child { font-size: 15px; }
+
+    .pw-sum {
+        display: flex; gap: 26px; flex-wrap: wrap; justify-content: flex-start; align-items: center;
+        background: #eef2ff; border-radius: 13px; padding: 13px 18px; font-size: 12.5px; color: #4338ca;
+    }
+    .pw-sum span { display: inline-flex; align-items: center; gap: 8px; }
+    .pw-sum span::before { content: "●"; font-size: 8px; color: #a5b4fc; }
+    .pw-sum b { font-weight: 800; color: #312e81; }
+    .pw-sum-sep { width: 1px; height: 16px; background: #c7d2fe; }
+
+    .pw-panel {
+        border: 1px solid var(--line); border-radius: 14px; padding: 12px 15px; background: #fbfcfe;
+        display: flex; flex-direction: column; gap: 10px;
+    }
+    .pw-panel-title { font-size: 12px; font-weight: 700; color: #334155; }
+    .pw-unit-wrap { display: flex; align-items: stretch; }
+    .pw-unit-wrap .form-control { border-start-end-radius: 0; border-end-end-radius: 0; }
+    .pw-unit-suffix {
+        display: grid; place-items: center; padding: 0 11px; font-size: 11.5px; color: #64748b;
+        background: #f1f5f9; border: 1px solid var(--line); border-inline-start: none;
+        border-start-end-radius: 11px; border-end-end-radius: 11px;
+    }
+
+    /* ویژگی‌ها */
+    .pw-attr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .pw-attr-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--ink); }
+    .pw-attr-title small { font-weight: 500; color: var(--muted); font-size: 11.5px; }
+    .pw-attr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pw-btn-primary {
+        display: inline-flex; align-items: center; gap: 7px; cursor: pointer; border: none; font-size: 12.5px; font-weight: 700;
+        padding: 9px 16px; border-radius: 11px; color: #fff; background: linear-gradient(135deg, #6d28d9, #4f46e5);
+        box-shadow: 0 8px 18px rgba(79, 70, 229, .25);
+    }
+    .pw-btn-outline {
+        display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12.5px; font-weight: 700;
+        padding: 9px 16px; border-radius: 11px; background: #fff; border: 1px solid #a5b4fc; color: #4f46e5;
+    }
+    .pw-btn-outline:hover { background: #eef2ff; }
+    .pw-btn-ghost {
+        display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12.5px; font-weight: 600;
+        padding: 9px 16px; border-radius: 11px; background: #f1f5f9; border: 1px solid var(--line); color: #475569;
+    }
+    .pw-empty {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center;
+        border: 1.5px dashed #cbd5e1; border-radius: 16px; padding: 30px 18px; background: #fbfcfe;
+    }
+    .pw-empty b { font-size: 13px; color: #334155; }
+    .pw-empty p { margin: 0; font-size: 11.5px; color: var(--muted); max-width: 520px; line-height: 1.9; }
+    .pw-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+    .pw-attr-list { display: flex; flex-direction: column; gap: 10px; }
+    .pw-attr-row {
+        display: grid; grid-template-columns: minmax(140px, .9fr) minmax(0, 2fr) 32px; gap: 10px; align-items: center;
+        border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff;
+    }
+    .pw-attr-name { font-size: 12.5px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 6px; }
+    .pw-attr-name small { font-weight: 500; color: var(--muted); }
+    .pw-attr-remove {
+        border: none; background: #fff1f2; color: #e11d48; border-radius: 9px; width: 30px; height: 30px;
+        display: grid; place-items: center; cursor: pointer; font-size: 13px;
+    }
+    .pw-picker { border: 1px dashed #c7d2fe; background: #f8faff; border-radius: 13px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .pw-picker-title { font-size: 12px; font-weight: 700; color: #4338ca; }
+    .pw-picker-list { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pw-picker-item {
+        display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; font-weight: 600;
+        background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; color: #334155;
+    }
+    .pw-picker-item:hover { border-color: #a5b4fc; color: #4f46e5; }
+    .pw-picker-item small { color: var(--muted); font-weight: 500; }
+
+    /* تصویر کالا */
+    .pw-dropzone {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
+        border: 1.5px dashed #cbd5e1; border-radius: 16px; padding: 26px 18px; background: #fbfcfe;
+    }
+    .pw-dropzone p { margin: 0; font-size: 11.5px; color: var(--muted); max-width: 560px; line-height: 1.9; }
+    .pw-image-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .pw-image { width: 96px; height: 96px; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); background: #f8fafc; }
+    .pw-image-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pw-file { display: none; }
+
+    /* فوتر */
+    .pw-foot {
+        display: flex; align-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line);
+        background: #fbfcfe;
+    }
+    .pw-btn-save {
+        display: inline-flex; align-items: center; gap: 8px; cursor: pointer; border: none; color: #fff; font-weight: 700;
+        font-size: 13px; padding: 10px 22px; border-radius: 12px; background: linear-gradient(135deg, #4f46e5, #4338ca);
+        box-shadow: 0 8px 18px rgba(67, 56, 202, .28);
+    }
+    .pw-btn-save:disabled { opacity: .6; cursor: wait; }
+    .pw-btn-cancel {
+        border: none; background: #f1f5f9; color: #475569; font-size: 12.5px; font-weight: 600;
+        padding: 10px 16px; border-radius: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    }
+    .pw-btn-cancel:hover { background: #e2e8f0; }
+    .pw-kbd {
+        font-size: 10.5px; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; color: #64748b;
+    }
+    .pw-btn-danger {
+        border: 1px solid #fecdd3; background: #fff1f2; color: #e11d48; border-radius: 11px; width: 38px; height: 38px;
+        display: grid; place-items: center; cursor: pointer; font-size: 14px;
+    }
+    .pw-spacer { flex: 1 1 auto; }
+
+    /* مودال تعریف ویژگی */
+    .pw-attr-modal {
+        width: min(820px, 100%); background: #fff; border-radius: 16px; overflow: hidden;
+        box-shadow: 0 26px 60px rgba(15, 23, 42, .3);
+    }
+    .pw-attr-modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+    .pw-radio-row { display: flex; gap: 18px; flex-wrap: wrap; }
+    .pw-radio { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: #334155; cursor: pointer; }
+
+    @@media (max-width: 980px) {
+        .pw-grid-2, .pw-grid-3, .pw-grid-4 { grid-template-columns: 1fr; }
+        .pw-attr-row { grid-template-columns: 1fr 32px; }
+        .pw-chips { justify-content: flex-start; }
+    }
+</style>
+
+<div class="page-head"><div><h1>تعریف کالا</h1><p>کالاهای این کاتالوگ به‌صورت خودکار در قطعات تعمیرگاه (AutoPro) بازتاب داده می‌شوند؛ پس در «درخواست کالا از انبار» ایستگاه‌ها و بقیهٔ بخش‌ها همان کالاها را می‌بینید.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-ghost" disabled="@_syncing" @onclick="SyncToWorkshopAsync">@(_syncing ? "در حال همگام‌سازی…" : "🔄 همگام‌سازی با قطعات تعمیرگاه")</button><button class="btn-main" @onclick="New">＋ کالای جدید</button></div></div>
 @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 <div class="card" style="margin-bottom:14px">
@@ -26,8 +235,19 @@
     else if (_products.Count == 0) { <div class="empty">کالایی پیدا نشد.</div> }
     else
     {
-        <div style="overflow:auto"><table class="table-w totall-products-table"><thead><tr><th>کد کالا</th><th>نام کالا</th><th>گروه</th><th>موجودی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
-            @foreach (var p in _products) { <tr @key="p.Id"><td class="mono">@p.Code</td><td><b>@p.Name</b></td><td>@(p.CategoryName ?? "—")</td><td>@p.TotalStock.ToString("N3") @p.Unit</td><td><span class="badge @(p.IsActive ? "badge-green" : "badge-slate")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td><td><button class="btn-ghost" @onclick="() => EditAsync(p.Id)">مشاهده / ویرایش</button></td></tr> }
+        <div style="overflow:auto"><table class="table-w totall-products-table"><thead><tr><th>تصویر</th><th>کد کالا</th><th>نام کالا</th><th>گروه</th><th>موجودی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+            @foreach (var p in _products)
+            {
+                <tr @key="p.Id">
+                    <td>@if (!string.IsNullOrWhiteSpace(p.ImageUrl)) { <img class="pw-image" style="width:38px;height:38px;border-radius:9px" src="@ImageSrcFor(p.ImageUrl)" alt="@p.Name" /> } else { <span style="color:#cbd5e1">—</span> }</td>
+                    <td class="mono" data-fa-digits="off">@p.Code</td>
+                    <td><b>@p.Name</b></td>
+                    <td>@(p.CategoryName ?? "—")</td>
+                    <td>@p.TotalStock.ToString("N3") @p.Unit</td>
+                    <td><span class="badge @(p.IsActive ? "badge-green" : "badge-slate")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td>
+                    <td><button class="btn-ghost" @onclick="() => EditAsync(p.Id)">مشاهده / ویرایش</button></td>
+                </tr>
+            }
         </tbody></table></div>
     }
     <div class="totall-pagination" aria-label="صفحه‌بندی فهرست کالاها">
@@ -42,154 +262,575 @@
 
 @if (_modalOpen)
 {
-    <div class="totall-product-modal-backdrop" role="presentation" @onclick="CloseModalAsync">
-        <section class="totall-product-modal" role="dialog" aria-modal="true" aria-labelledby="totall-product-modal-title" @onclick:stopPropagation="true">
-            <div class="totall-product-modal-topbar">
-                <div><span class="totall-product-modal-kicker">ERP توتال · کاتالوگ کالا</span><h2 id="totall-product-modal-title">@(_form.Id == 0 ? "تعریف کالای جدید" : $"ویرایش کالا · #{_form.Id}")</h2><p>اطلاعات کالا را در مراحل زیر تکمیل کنید.</p></div>
-                <button type="button" class="totall-product-modal-close" aria-label="بستن فرم" @onclick="CloseModalAsync">×</button>
+    <div class="pw-backdrop" role="presentation" @onclick="CloseModalAsync">
+        <section class="pw-modal" role="dialog" aria-modal="true" aria-labelledby="pw-title" data-product-wizard="1" @onclick:stopPropagation="true">
+            <header class="pw-head">
+                <button type="button" class="pw-close" aria-label="بستن فرم" @onclick="CloseModalAsync">✕</button>
+                <h2 id="pw-title">@ModalTitle</h2>
+            </header>
+
+            <div class="pw-rail" aria-hidden="true">
+                @for (var i = 0; i < Steps.Length; i++)
+                {
+                    var stepIndex = i;
+                    if (stepIndex > 0) { <span class="pw-link @(stepIndex <= _tab ? "is-done" : null)"></span> }
+                    <span class="pw-dot @(stepIndex == _tab ? "is-current" : stepIndex < _tab ? "is-done" : null)">@(stepIndex + 1)</span>
+                }
             </div>
-            <div class="totall-product-modal-content" data-validate data-form-guard="@_guardId">
+
+            <nav class="pw-chips" aria-label="مراحل تعریف کالا">
+                @for (var i = 0; i < Steps.Length; i++)
+                {
+                    var index = i;
+                    <button type="button" class="pw-chip @(index == _tab ? "is-on" : null)"
+                            aria-current="@(index == _tab ? "step" : null)" @onclick="() => GoToStep(index)">
+                        <span class="pw-chip-icon" aria-hidden="true">@Steps[index].Icon</span>
+                        <span>@Steps[index].Title</span>
+                    </button>
+                }
+            </nav>
+
+            <div class="pw-body" data-validate data-form-guard="@_guardId">
                 @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
 
-        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px">@if (_form.Id > 0) { <span class="badge badge-slate">موجودی فعلی: @_currentStock.ToString("N3") @_form.Unit</span> }</div>
-        <nav class="product-wizard-stepper" aria-label="مراحل تعریف کالا">
-            @foreach (var item in Tabs.Select((title, index) => (title, index)))
-            {
-                <button type="button" class="product-wizard-step @(item.index == _tab ? "is-current" : item.index < _tab ? "is-complete" : null)"
-                        aria-current="@(item.index == _tab ? "step" : null)" @onclick="() => GoToStep(item.index)">
-                    <span class="product-step-number">@(item.index < _tab ? "✓" : (item.index + 1).ToString("00"))</span>
-                    <span class="product-step-label">@item.title</span>
-                </button>
-            }
-        </nav>
-        <div class="product-step-heading">
-            <div><span class="product-step-eyebrow">مرحله @(_tab + 1) از @Tabs.Length</span><h4>@Tabs[_tab]</h4><p>@StepDescriptions[_tab]</p></div>
-            <span class="product-step-percent">@((_tab + 1) * 20)%</span>
-        </div>
-        @if (_tab == 0)
-        {
-            <div class="grid grid-2">
-                <label>کد کالا<input class="form-control mono" maxlength="50" @bind="_form.Code" /><small style="color:var(--muted)">برای تولید خودکار، در تنظیمات فعال کنید و هنگام ایجاد کالا کد را خالی بگذارید.</small></label>
-                <label>نام کالا *<input class="form-control" maxlength="200" data-required data-label="نام کالا" placeholder="مثلاً لنت ترمز جلو" @bind="_form.Name" /></label>
-                <label>نام لاتین<input class="form-control" @bind="_form.EnName" /></label>
-                <label>گروه کالا<select class="form-select" @bind="_form.CategoryId" @bind:after="CategoryChangedAsync"><option value="0">بدون گروه</option>@foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }</select></label>
-                <label>برند<input class="form-control" @bind="_form.Brand" /></label>
-                <label>مدل<input class="form-control" @bind="_form.Model" /></label>
-                <label>شماره قطعه<input class="form-control" @bind="_form.PartNumber" /></label>
-                <label>بارکد<input class="form-control mono" @bind="_form.Barcode" /></label>
-                <label>واحد اصلی *<input class="form-control" maxlength="20" data-required data-label="واحد اصلی" placeholder="عدد، متر، لیتر…" @bind="_form.Unit" /></label>
-                <label>واحد فرعی<input class="form-control" @bind="_form.SecondUnit" /></label>
-                <label>ضریب تبدیل<input class="form-control" type="number" min="0" step="0.0001" data-label="ضریب تبدیل" @bind="_form.UnitFactor" /><small class="field-hint">هر واحد فرعی معادل چند واحد اصلی است (مثلاً کارتن = ۱۲ عدد).</small></label>
-            </div>
-            <div style="display:flex;gap:16px;margin-top:12px"><label><input type="checkbox" @bind="_form.IsActive" /> فعال</label><label><input type="checkbox" @bind="_form.IsService" /> خدمت (بدون موجودی)</label></div>
-        }
-        else if (_tab == 1)
-        {
-            <div class="grid grid-2">
-                <label>قیمت خرید (ریال)<input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت خرید" value="@Labels.MoneyText(_form.PurchasePrice)" @oninput="e => _form.PurchasePrice = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
-                <label>قیمت فروش (ریال)<input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت فروش" value="@Labels.MoneyText(_form.SalePrice)" @oninput="e => _form.SalePrice = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
-                <label>قیمت فروش دوم (ریال)<input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت فروش دوم" value="@Labels.MoneyText(_form.SalePrice2)" @oninput="e => _form.SalePrice2 = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
-                <label>روش قیمت‌گذاری کالا<select class="form-select" @bind="_form.Valuation"><option value="">پیش‌فرض سراسری</option><option value="Average">میانگین</option><option value="Fifo">FIFO</option><option value="Lifo">LIFO</option></select></label>
-                <label>کد مالیاتی<input class="form-control" @bind="_form.TaxCode" /></label>
-                <label>کد واحد مالیاتی<input class="form-control" @bind="_form.TaxUnitCode" /></label>
-                <label>نرخ ارزش افزوده (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ ارزش افزوده" @bind="_form.VatRate" /><small class="field-hint">درصد بین ۰ تا ۱۰۰</small></label>
-                <label>ارزش افزوده فاکتور (ریال)<input class="form-control mono money-field" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="ارزش افزوده فاکتور" value="@Labels.MoneyText(_form.InvoiceVatValue)" @oninput="e => _form.InvoiceVatValue = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
-                <label>نرخ عوارض (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ عوارض" @bind="_form.DutyRate" /><small class="field-hint">درصد بین ۰ تا ۱۰۰</small></label>
-                <label>سایر مالیات‌ها (٪)<input class="form-control" type="number" min="0" max="100" step="0.01" data-label="سایر مالیات‌ها" @bind="_form.OtherTaxRate" /><small class="field-hint">درصد بین ۰ تا ۱۰۰</small></label>
-                <label>کد گمرکی<input class="form-control" @bind="_form.CustomsCode" /></label>
-                <label>کشور سازنده<input class="form-control" @bind="_form.CountryOfOrigin" /></label>
-            </div><label style="display:block;margin-top:10px"><input type="checkbox" @bind="_form.IsVatIncluded" /> قیمت شامل ارزش افزوده است</label>
-        }
-        else if (_tab == 2)
-        {
-            <div class="grid grid-2">
-                <label>انبار اختصاصی<select class="form-select" @bind="_form.WarehouseId"><option value="0">— انتخاب انبار —</option>@foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }</select></label>
-                <label>کد قفسه<input class="form-control" @bind="_form.ShelfCode" /></label>
-                <label>نقطه سفارش<input class="form-control" type="number" min="0" step="0.001" data-label="نقطه سفارش" @bind="_form.ReorderPoint" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
-                <label>حداکثر موجودی<input class="form-control" type="number" min="0" step="0.001" data-label="حداکثر موجودی" @bind="_form.MaxStock" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
-                <label>حداقل مقدار سفارش<input class="form-control" type="number" min="0" step="0.001" data-label="حداقل مقدار سفارش" @bind="_form.MinOrderQty" /><small class="field-hint">بر حسب واحد اصلی کالا (@(_form.Unit ?? "عدد"))</small></label>
-                <label>مدت اعتبار (روز)<input class="form-control" type="number" min="0" data-label="مدت اعتبار" @bind="_form.ShelfLifeDays" /><small class="field-hint">تعداد روز</small></label>
-            </div>
-            <div style="display:flex;gap:18px;flex-wrap:wrap;margin:14px 0"><label><input type="checkbox" @bind="_form.TrackBatch" /> رهگیری بچ</label><label><input type="checkbox" @bind="_form.TrackSerial" /> رهگیری سریال</label><label><input type="checkbox" @bind="_form.TrackExpiry" /> رهگیری انقضا</label></div>
-            <div class="alert-ok">موجودی اولیه و گردش‌های واقعی از طریق اسناد انبار ثبت می‌شوند؛ ورود موجودی افتتاحیه در فاز اسناد می‌آید.</div>
-        }
-        else if (_tab == 3)
-        {
-            @if (_attributeFields.Count == 0) { <div class="empty">برای گروه انتخاب‌شده ویژگی فعالی تعریف نشده است.</div> }
-            else
-            {
-                <div class="grid grid-2">
-                @foreach (var a in _attributeFields)
+                @switch (_tab)
                 {
-                    <label @key="a.AttributeId">@a.AttributeName @if (a.IsRequired) { <span style="color:#d33">*</span> } @if (!string.IsNullOrWhiteSpace(a.Unit)) { <small>(@a.Unit)</small> }
-                        @switch (a.ValueType)
+                    case 0:
+                        <div class="pw-field">
+                            <span class="pw-label">گروه کالا</span>
+                            <select class="form-select" @bind="_form.CategoryId" @bind:after="CategoryChangedAsync">
+                                <option value="0">بدون گروه —</option>
+                                @foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }
+                            </select>
+                            <span class="pw-hint">گروه، ویژگی‌های پیشنهادی و پیشوند کد خودکار را تعیین می‌کند.</span>
+                        </div>
+
+                        <div class="pw-field">
+                            <span class="pw-label">کد کالا <b class="req">*</b> <small>(حداکثر ۵۰ کاراکتر)</small></span>
+                            <input @ref="_codeInput" class="form-control mono pw-form-control" maxlength="50" data-label="کد کالا" data-fa-digits="off" @bind="_form.Code" />
+                            <div class="pw-code-line">
+                                <span>کد کامل کالا: <b class="mono" data-fa-digits="off">@FullCodePreview</b></span>
+                                <button type="button" class="pw-link-btn" @onclick="FocusCodeAsync">✎ ویرایش دستی کد کل</button>
+                            </div>
+                            @if (_autoCodeEnabled)
+                            {
+                                <span class="pw-hint">تولید خودکار کد از گروه در تنظیمات فعال است؛ اگر این فیلد را خالی بگذارید سیستم خودش کد می‌سازد.</span>
+                            }
+                        </div>
+
+                        <div class="pw-grid-2">
+                            <label class="pw-field">
+                                <span class="pw-label">نام کالا <b class="req">*</b></span>
+                                <input class="form-control pw-form-control" maxlength="200" data-required data-label="نام کالا" placeholder="مثلاً روغن موتور ۲۰W۵۰" @bind="_form.Name" />
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">نام لاتین</span>
+                                <input class="form-control pw-form-control" maxlength="200" @bind="_form.EnName" />
+                            </label>
+                        </div>
+
+                        <div class="pw-toggles">
+                            <label class="pw-switch">
+                                <input type="checkbox" @bind="_form.IsActive" />
+                                <span class="pw-switch-track" aria-hidden="true"></span>
+                                <span>کالا فعال است</span>
+                            </label>
+                            <label class="pw-switch">
+                                <input type="checkbox" @bind="_form.IsService" />
+                                <span class="pw-switch-track" aria-hidden="true"></span>
+                                <span>خدمات است (بدون موجودی انبار)</span>
+                            </label>
+                        </div>
+                        break;
+
+                    case 1:
+                        <div class="pw-grid-3">
+                            <label class="pw-field">
+                                <span class="pw-label">قیمت خرید (ریال)</span>
+                                <input class="form-control mono money-field pw-form-control" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت خرید" value="@Labels.MoneyText(_form.PurchasePrice)" @oninput="e => _form.PurchasePrice = ParseMoney(e)" />
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">قیمت فروش (ریال)</span>
+                                <input class="form-control mono money-field pw-form-control" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت فروش" value="@Labels.MoneyText(_form.SalePrice)" @oninput="e => _form.SalePrice = ParseMoney(e)" />
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">قیمت فروش عمده (ریال)</span>
+                                <input class="form-control mono money-field pw-form-control" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="قیمت فروش عمده" value="@Labels.MoneyText(_form.SalePrice2)" @oninput="e => _form.SalePrice2 = ParseMoney(e)" />
+                            </label>
+                        </div>
+
+                        <div class="pw-grid-4">
+                            <div class="pw-field">
+                                <span class="pw-label">مشمول ارزش افزوده</span>
+                                <label class="pw-switch">
+                                    <input type="checkbox" @bind="_form.IsVatIncluded" />
+                                    <span class="pw-switch-track" aria-hidden="true"></span>
+                                    <span>@(_form.IsVatIncluded ? "بله" : "خیر")</span>
+                                </label>
+                            </div>
+                            <label class="pw-field">
+                                <span class="pw-label">نرخ ارزش افزوده (%)</span>
+                                <input class="form-control pw-form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ ارزش افزوده" @bind="_form.VatRate" />
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">ارزش افزوده پیش‌فرض فاکتور خرید/فروش</span>
+                                <input class="form-control mono money-field pw-form-control" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="ارزش افزوده پیش‌فرض" value="@Labels.MoneyText(_form.InvoiceVatValue ?? 0m)" @oninput="e => _form.InvoiceVatValue = ParseMoney(e)" />
+                                <span class="pw-hint">مبلغ ریالی؛ در صورت خالی بودن از نرخ ارزش افزوده محاسبه می‌شود.</span>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">نرخ عوارض (%)</span>
+                                <input class="form-control pw-form-control" type="number" min="0" max="100" step="0.01" data-label="نرخ عوارض" @bind="_form.DutyRate" />
+                            </label>
+                        </div>
+
+                        <div class="pw-grid-3">
+                            <label class="pw-field">
+                                <span class="pw-label">سایر مالیات و عوارض (%)</span>
+                                <input class="form-control pw-form-control" type="number" min="0" max="100" step="0.01" data-label="سایر مالیات و عوارض" @bind="_form.OtherTaxRate" />
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">روش قیمت‌گذاری کالا</span>
+                                <select class="form-select" @bind="_form.Valuation">
+                                    <option value="">پیش‌فرض سراسری</option>
+                                    <option value="Average">میانگین موزون</option>
+                                    <option value="Fifo">FIFO (اولین ورود، اولین خروج)</option>
+                                    <option value="Lifo">LIFO (آخرین ورود، اولین خروج)</option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="pw-sum">
+                            <span>قیمت فروش <b>@Labels.MoneyText(_form.SalePrice)</b> ریال</span>
+                            <span class="pw-sum-sep" aria-hidden="true"></span>
+                            <span>مالیات و عوارض <b>@Labels.MoneyText(TaxAmount)</b> ریال</span>
+                            <span class="pw-sum-sep" aria-hidden="true"></span>
+                            <span>قیمت نهایی با مالیات <b>@Labels.MoneyText(FinalPrice)</b> ریال</span>
+                        </div>
+                        break;
+
+                    case 2:
+                        <div class="pw-info"><span aria-hidden="true">▥</span><span>اطلاعات بارکد، برند، مدل، شماره فنی کالا و شناسه‌های استاندارد مالیاتی و گمرکی.</span></div>
+
+                        <div class="pw-grid-2">
+                            <label class="pw-field">
+                                <span class="pw-label">بارکد کالا</span>
+                                <input class="form-control mono pw-form-control" maxlength="100" placeholder="مثلاً 6260123456789" data-fa-digits="off" @bind="_form.Barcode" />
+                                <span class="pw-hint">کد میله‌ای، شناسه اسکن یا بارکد بین‌المللی کالا</span>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">شماره فنی (Part Number)</span>
+                                <input class="form-control mono pw-form-control" maxlength="100" placeholder="مثلاً PN-9842-X" data-fa-digits="off" @bind="_form.PartNumber" />
+                                <span class="pw-hint">شماره فنی یا پارت‌نامبر اختصاصی قطعه/کالا</span>
+                            </label>
+                        </div>
+
+                        <div class="pw-grid-2">
+                            <label class="pw-field">
+                                <span class="pw-label">برند (شرکت سازنده)</span>
+                                <input class="form-control pw-form-control" maxlength="100" placeholder="مثلاً بوش، بهران، سامسونگ…" @bind="_form.Brand" />
+                                <span class="pw-hint">برند تجاری یا کالای تولیدکننده کالا</span>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">مدل کالا (Model)</span>
+                                <input class="form-control pw-form-control" maxlength="100" placeholder="مثلاً ۲۰۲۴ سوپر پلاس" @bind="_form.Model" />
+                                <span class="pw-hint">مدل، تیپ یا مشخصهٔ تولید محصول</span>
+                            </label>
+                        </div>
+
+                        <hr style="border:none;border-top:1px solid var(--line);margin:2px 0" />
+
+                        <div class="pw-grid-2">
+                            <label class="pw-field">
+                                <span class="pw-label">شناسه کالای مالیاتی (سامانه مودیان – ۱۳ رقم)</span>
+                                <input class="form-control mono pw-form-control" maxlength="20" data-fa-digits="off" @bind="_form.TaxCode" />
+                                <span class="pw-hint">شناسه یکتای اختصاص‌داده‌شده توسط سازمان امور مالیاتی</span>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">کد واحد سنجش مالیاتی</span>
+                                <input class="form-control mono pw-form-control" maxlength="20" data-fa-digits="off" @bind="_form.TaxUnitCode" />
+                                <span class="pw-hint">کد واحد سنجش بر اساس جدول استانداردهای سامانه مودیان</span>
+                            </label>
+                        </div>
+
+                        <div class="pw-grid-2">
+                            <label class="pw-field">
+                                <span class="pw-label">کد گمرکی / تعرفه (HS Code)</span>
+                                <input class="form-control mono pw-form-control" maxlength="30" placeholder="مثلاً 84713020" data-fa-digits="off" @bind="_form.CustomsCode" />
+                                <span class="pw-hint">شماره تعرفه ۸ رقمی گمرک</span>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">کشور سازنده</span>
+                                <input class="form-control pw-form-control" maxlength="80" placeholder="مثلاً ایران، آلمان، چین…" @bind="_form.CountryOfOrigin" />
+                                <span class="pw-hint">کشور مبدأ تولید برای امور گمرکی و بارنامه</span>
+                            </label>
+                        </div>
+                        break;
+
+                    case 3:
+                        <div class="pw-grid-3">
+                            <label class="pw-field">
+                                <span class="pw-label">انبار کالا <b class="req">*</b></span>
+                                <select class="form-select" @bind="_form.WarehouseId">
+                                    <option value="0">— انتخاب انبار (الزامی) —</option>
+                                    @foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }
+                                </select>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">محل قفسه / آدرس انبار</span>
+                                <input class="form-control pw-form-control" maxlength="50" placeholder="مثلاً A-12-3" data-fa-digits="off" @bind="_form.ShelfCode" />
+                            </label>
+                            <div class="pw-field">
+                                <span class="pw-label">روش قیمت‌گذاری مشترک</span>
+                                <div class="pw-panel" style="padding:9px 12px">
+                                    <span class="pw-hint" style="margin:0">@ValuationTitle — فقط از تنظیمات انبار و کالا تأثیر می‌گیرد.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pw-grid-3">
+                            <label class="pw-field">
+                                <span class="pw-label">تعداد اولیه (موجودی اول دوره)</span>
+                                <div class="pw-unit-wrap">
+                                    <input class="form-control pw-form-control" type="number" min="0" step="0.001" data-label="تعداد اولیه" @bind="_initialQty" disabled="@(_form.Id > 0)" />
+                                    <span class="pw-unit-suffix">@(_form.Unit ?? "عدد")</span>
+                                </div>
+                                <span class="pw-hint">@OpeningStockHint</span>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">نقطه سفارش</span>
+                                <div class="pw-unit-wrap">
+                                    <input class="form-control pw-form-control" type="number" min="0" step="0.001" data-label="نقطه سفارش" @bind="_form.ReorderPoint" />
+                                    <span class="pw-unit-suffix">@(_form.Unit ?? "عدد")</span>
+                                </div>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">حداکثر موجودی</span>
+                                <div class="pw-unit-wrap">
+                                    <input class="form-control pw-form-control" type="number" min="0" step="0.001" data-label="حداکثر موجودی" @bind="_form.MaxStock" />
+                                    <span class="pw-unit-suffix">@(_form.Unit ?? "عدد")</span>
+                                </div>
+                            </label>
+                        </div>
+
+                        <div class="pw-grid-3">
+                            <label class="pw-field">
+                                <span class="pw-label">حداقل مقدار سفارش</span>
+                                <input class="form-control pw-form-control" type="number" min="0" step="0.001" data-label="حداقل مقدار سفارش" @bind="_form.MinOrderQty" />
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">مدت اعتبار (روز)</span>
+                                <input class="form-control pw-form-control" type="number" min="0" data-label="مدت اعتبار" @bind="_form.ShelfLifeDays" />
+                            </label>
+                        </div>
+
+                        <div class="pw-panel">
+                            <span class="pw-panel-title">ردیابی موجودی</span>
+                            <div class="pw-toggles" style="padding-top:0">
+                                <label class="pw-switch">
+                                    <input type="checkbox" @bind="_form.TrackBatch" />
+                                    <span class="pw-switch-track" aria-hidden="true"></span>
+                                    <span>ردیابی شماره بچ / سری ساخت</span>
+                                </label>
+                                <label class="pw-switch">
+                                    <input type="checkbox" @bind="_form.TrackSerial" />
+                                    <span class="pw-switch-track" aria-hidden="true"></span>
+                                    <span>ردیابی شماره سریال</span>
+                                </label>
+                                <label class="pw-switch">
+                                    <input type="checkbox" @bind="_form.TrackExpiry" />
+                                    <span class="pw-switch-track" aria-hidden="true"></span>
+                                    <span>ردیابی تاریخ انقضا</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="pw-grid-4">
+                            <label class="pw-field">
+                                <span class="pw-label">وزن (کیلوگرم)</span>
+                                <div class="pw-unit-wrap">
+                                    <input class="form-control pw-form-control" type="number" min="0" step="0.001" data-label="وزن" @bind="_form.Weight" />
+                                    <span class="pw-unit-suffix">kg</span>
+                                </div>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">طول (سانتی‌متر)</span>
+                                <div class="pw-unit-wrap">
+                                    <input class="form-control pw-form-control" type="number" min="0" step="0.001" data-label="طول" @bind="_form.Length" />
+                                    <span class="pw-unit-suffix">cm</span>
+                                </div>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">عرض (سانتی‌متر)</span>
+                                <div class="pw-unit-wrap">
+                                    <input class="form-control pw-form-control" type="number" min="0" step="0.001" data-label="عرض" @bind="_form.Width" />
+                                    <span class="pw-unit-suffix">cm</span>
+                                </div>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">ارتفاع (سانتی‌متر)</span>
+                                <div class="pw-unit-wrap">
+                                    <input class="form-control pw-form-control" type="number" min="0" step="0.001" data-label="ارتفاع" @bind="_form.Height" />
+                                    <span class="pw-unit-suffix">cm</span>
+                                </div>
+                            </label>
+                        </div>
+                        break;
+
+                    case 4:
+                        <div class="pw-attr-head">
+                            <div class="pw-attr-title"><span aria-hidden="true">🧩</span> ویژگی‌های کالا <small>(انتخاب ویژگی، ثبت مقدار و تعیین الزام)</small></div>
+                            <div class="pw-attr-actions">
+                                <button type="button" class="pw-btn-primary" @onclick="OpenAttributeModal">＋ تعریف ویژگی جدید</button>
+                                <button type="button" class="pw-btn-outline" @onclick="ToggleAttributePicker">＋ افزودن سطر ویژگی</button>
+                            </div>
+                        </div>
+
+                        @if (_attrPickerOpen)
                         {
-                            case AttributeValueType.Text: <input class="form-control" @bind="a.TextValue" /> break;
-                            case AttributeValueType.Number: <input class="form-control" type="number" step="0.0001" @bind="a.NumberValue" /> break;
-                            case AttributeValueType.Boolean: <span style="display:block"><input type="checkbox" @bind="a.BoolValue" /> بله</span> break;
-                            case AttributeValueType.Date: <input class="form-control" type="date" @bind="a.DateValue" /> break;
-                            case AttributeValueType.List: <select class="form-select" @bind="a.OptionId"><option value="">— انتخاب کنید —</option>@foreach (var o in a.Options) { <option value="@o.Id">@o.Title</option> }</select> break;
+                            <div class="pw-picker">
+                                <span class="pw-picker-title">ویژگی موردنظر را برای افزودن انتخاب کنید</span>
+                                @if (AvailableAttributes.Count == 0)
+                                {
+                                    <span class="pw-hint">ویژگی تازه‌ای برای افزودن نیست؛ ابتدا «تعریف ویژگی جدید» را بزنید.</span>
+                                }
+                                else
+                                {
+                                    <div class="pw-picker-list">
+                                        @foreach (var a in AvailableAttributes)
+                                        {
+                                            <button type="button" class="pw-picker-item" @onclick="() => AddAttributeRow(a)">
+                                                <span aria-hidden="true">＋</span><span>@a.Name</span>
+                                                @if (!string.IsNullOrWhiteSpace(a.Unit)) { <small>(@a.Unit)</small> }
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                <button type="button" class="pw-link-btn" style="align-self:flex-start" @onclick="() => _attrPickerOpen = false">بستن</button>
+                            </div>
                         }
-                    </label>
+
+                        @if (_attributeFields.Count == 0)
+                        {
+                            <div class="pw-empty">
+                                <svg viewBox="0 0 72 48" width="86" height="58" fill="none" stroke="#a5b4fc" stroke-width="2.4" stroke-linecap="round">
+                                    <circle cx="14" cy="12" r="4" /><circle cx="14" cy="36" r="4" />
+                                    <path d="M18 12h20M18 36h20" />
+                                    <path d="M38 24h22" /><circle cx="46" cy="24" r="4" />
+                                </svg>
+                                <b>هنوز ویژگی‌ای برای این کالا افزوده نشده است</b>
+                                <p>می‌توانید با دکمهٔ «افزودن سطر ویژگی» از لیست مشخصات موجود انتخاب کنید یا با «تعریف ویژگی جدید» مشخصهٔ اختصاصی ایجاد کنید.</p>
+                                <div class="pw-empty-actions">
+                                    <button type="button" class="pw-btn-primary" @onclick="ToggleAttributePicker">＋ افزودن اولین سطر ویژگی</button>
+                                    <button type="button" class="pw-btn-outline" @onclick="OpenAttributeModal">＋ تعریف ویژگی جدید</button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="pw-attr-list">
+                                @foreach (var a in _attributeFields)
+                                {
+                                    <div class="pw-attr-row" @key="a.AttributeId">
+                                        <span class="pw-attr-name">
+                                            @a.AttributeName
+                                            @if (a.IsRequired) { <b class="req" style="color:#e11d48">*</b> }
+                                            @if (!string.IsNullOrWhiteSpace(a.Unit)) { <small>(@a.Unit)</small> }
+                                        </span>
+                                        <div>
+                                            @switch (a.ValueType)
+                                            {
+                                                case AttributeValueType.Text:
+                                                    <input class="form-control pw-form-control" maxlength="500" @bind="a.TextValue" />
+                                                    break;
+                                                case AttributeValueType.Number:
+                                                    <input class="form-control pw-form-control" type="number" step="0.0001" @bind="a.NumberValue" />
+                                                    break;
+                                                case AttributeValueType.Boolean:
+                                                    <label class="pw-switch"><input type="checkbox" @bind="a.BoolValue" /><span class="pw-switch-track" aria-hidden="true"></span><span>بله</span></label>
+                                                    break;
+                                                case AttributeValueType.Date:
+                                                    <input class="form-control pw-form-control" type="date" @bind="a.DateValue" />
+                                                    break;
+                                                case AttributeValueType.List:
+                                                    <select class="form-select" @bind="a.OptionId">
+                                                        <option value="">— انتخاب کنید —</option>
+                                                        @foreach (var o in a.Options) { <option value="@o.Id">@o.Title</option> }
+                                                    </select>
+                                                    break;
+                                            }
+                                        </div>
+                                        <button type="button" class="pw-attr-remove" title="حذف این سطر" aria-label="حذف ویژگی @a.AttributeName" @onclick="() => RemoveAttributeRow(a)">✕</button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        break;
+
+                    case 5:
+                        <div class="pw-info"><span aria-hidden="true">🧮</span><span>تعریف واحد اصلی، واحد فرعی و نسبت تبدیل میان آن‌ها برای اسناد انبار، فاکتور و گزارش‌ها.</span></div>
+                        <div class="pw-grid-3">
+                            <label class="pw-field">
+                                <span class="pw-label">واحد اصلی <b class="req">*</b></span>
+                                <input class="form-control pw-form-control" maxlength="20" data-required data-label="واحد اصلی" placeholder="عدد" @bind="_form.Unit" />
+                                <span class="pw-hint">واحد پایه نگهداری موجودی در انبار</span>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">واحد فرعی</span>
+                                <input class="form-control pw-form-control" maxlength="50" placeholder="مثلاً: کارتن، بسته، جعبه…" @bind="_form.SecondUnit" />
+                                <span class="pw-hint">واحد ثانویه برای فروش یا بسته‌بندی</span>
+                            </label>
+                            <label class="pw-field">
+                                <span class="pw-label">ضریب تبدیل</span>
+                                <input class="form-control pw-form-control" type="number" min="0" step="0.0001" data-label="ضریب تبدیل" placeholder="مثلاً ۱۲" @bind="_form.UnitFactor" />
+                                <span class="pw-hint">تعداد واحد اصلی در هر یک واحد فرعی</span>
+                            </label>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(_form.SecondUnit) && _form.UnitFactor is > 0)
+                        {
+                            <div class="pw-sum">
+                                <span>۱ @_form.SecondUnit = <b>@((_form.UnitFactor ?? 0m).ToString("N0"))</b> @(_form.Unit ?? "عدد")</span>
+                                <span class="pw-sum-sep" aria-hidden="true"></span>
+                                <span>موجودی انبار همیشه بر حسب <b>@(_form.Unit ?? "عدد")</b> نگه داشته می‌شود.</span>
+                            </div>
+                        }
+                        break;
+
+                    case 6:
+                        <label class="pw-field">
+                            <span class="pw-label">شرح کالا</span>
+                            <textarea class="form-control pw-form-control" rows="3" maxlength="4000" placeholder="توضیحاتی که در فاکتور و گزارش‌ها دیده می‌شود…" @bind="_form.Description"></textarea>
+                        </label>
+                        <label class="pw-field">
+                            <span class="pw-label">یادداشت داخلی</span>
+                            <textarea class="form-control pw-form-control" rows="2" maxlength="2000" @bind="_form.Note"></textarea>
+                        </label>
+
+                        <div class="pw-field">
+                            <span class="pw-label">📷 تصویر کالا</span>
+                            @if (!string.IsNullOrWhiteSpace(_form.ImageUrl))
+                            {
+                                <div class="pw-image-wrap">
+                                    <img class="pw-image" src="@ImageSrcFor(_form.ImageUrl)" alt="تصویر @(_form.Name)" />
+                                    <div class="pw-image-actions">
+                                        <label class="pw-btn-outline" for="pw-image-input">تغییر تصویر</label>
+                                        <button type="button" class="pw-btn-ghost" @onclick="RemoveImage">حذف تصویر</button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="pw-dropzone">
+                                    <svg viewBox="0 0 64 64" width="78" height="78" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+                                        <path d="M32 7 56 20v24L32 57 8 44V20z" /><path d="M32 7 56 20 32 32 8 20z" /><path d="M32 32v25" />
+                                    </svg>
+                                    <p>این کالا عکس ندارد؛ تا وقتی تصویری بارگذاری نشود همین تصویر پیش‌فرض در فهرست کالاها، فاکتور و گزارش‌ها نمایش داده می‌شود.</p>
+                                    <label class="pw-btn-primary" for="pw-image-input">⬆ انتخاب تصویر از سیستم</label>
+                                    <span class="pw-hint">فرمت‌های مجاز: JPG، PNG، WEBP · حداکثر ۵ مگابایت · تصویر به‌تناسب در فهرست نمایش داده می‌شود.</span>
+                                </div>
+                            }
+                            <InputFile id="pw-image-input" class="pw-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" OnChange="UploadProductImageAsync" />
+                            @if (_uploading) { <span class="pw-hint">در حال بارگذاری تصویر…</span> }
+                            @if (_uploadError is not null) { <span class="pw-hint" style="color:#e11d48">@_uploadError</span> }
+                        </div>
+                        break;
                 }
-                </div>
-            }
-        }
-        else
-        {
-            <div class="grid grid-2">
-                <label>وزن
-                    <span class="input-with-unit"><input class="form-control" type="number" min="0" step="0.001" data-label="وزن" @bind="_form.Weight" /><span class="input-with-unit-suffix">کیلوگرم</span></span>
-                </label>
-                <label>طول
-                    <span class="input-with-unit"><input class="form-control" type="number" min="0" step="0.001" data-label="طول" @bind="_form.Length" /><span class="input-with-unit-suffix">سانتی‌متر</span></span>
-                </label>
-                <label>عرض
-                    <span class="input-with-unit"><input class="form-control" type="number" min="0" step="0.001" data-label="عرض" @bind="_form.Width" /><span class="input-with-unit-suffix">سانتی‌متر</span></span>
-                </label>
-                <label>ارتفاع
-                    <span class="input-with-unit"><input class="form-control" type="number" min="0" step="0.001" data-label="ارتفاع" @bind="_form.Height" /><span class="input-with-unit-suffix">سانتی‌متر</span></span>
-                </label>
             </div>
-            <small class="field-hint">وزن به کیلوگرم و ابعاد به سانتی‌متر ثبت می‌شود؛ برای بارنامه و محاسبهٔ هزینهٔ حمل استفاده می‌شود.</small>
-            <label style="display:block;margin-top:10px">شرح<textarea class="form-control" rows="3" @bind="_form.Description"></textarea></label>
-            <label style="display:block;margin-top:10px">یادداشت<textarea class="form-control" rows="2" @bind="_form.Note"></textarea></label>
-        }
-        <div class="product-wizard-footer">
-            <div class="product-wizard-back">
-                @if (_tab > 0) { <button type="button" class="btn-ghost" @onclick="PreviousStep">← مرحله قبل</button> }
-                else { <span class="product-wizard-save-note">اطلاعات به‌صورت یکپارچه ذخیره می‌شود · <kbd>F1</kbd> ذخیره</span> }
-            </div>
-            <div class="product-wizard-actions">
-                <button type="button" class="btn-ghost" data-guard-reset @onclick="New">فرم تازه</button>
-                @if (_form.Id > 0) { <button type="button" class="btn-ghost product-delete-button" @onclick="DeleteAsync">حذف کالا</button> }
-                @if (_tab < Tabs.Length - 1)
-                {
-                    <button type="button" class="btn-main" data-shortcut="next" @onclick="NextStep">مرحله بعد <span aria-hidden="true">←</span></button>
-                }
-                else
-                {
-                    <button type="button" class="btn-main" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره نهایی کالا") <kbd>F1</kbd></button>
-                }
-            </div>
-        </div>
-            </div>
+
+            <footer class="pw-foot">
+                <button type="button" class="pw-btn-cancel" data-pw-cancel @onclick="CloseModalAsync">انصراف <span class="pw-kbd">Esc</span></button>
+                @if (_tab < Steps.Length - 1) { <button type="button" class="pw-btn-outline" data-shortcut="next" @onclick="NextStep">مرحله بعد</button> }
+                @if (_tab > 0) { <button type="button" class="pw-btn-outline" @onclick="PreviousStep">مرحله قبل</button> }
+                <span class="pw-spacer"></span>
+                @if (_form.Id > 0) { <button type="button" class="pw-btn-danger" title="حذف کالا" aria-label="حذف کالا" @onclick="DeleteAsync">🗑</button> }
+                <button type="button" class="pw-btn-save" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره کالا")</button>
+            </footer>
         </section>
     </div>
 }
+
+@if (_attrModalOpen)
+{
+    <div class="pw-backdrop" role="presentation" style="z-index:1300" @onclick="CloseAttributeModal">
+        <section class="pw-attr-modal" role="dialog" aria-modal="true" aria-label="تعریف ویژگی جدید برای کالا" @onclick:stopPropagation="true">
+            <header class="pw-head">
+                <button type="button" class="pw-close" aria-label="بستن" @onclick="CloseAttributeModal">✕</button>
+                <h2>تعریف ویژگی جدید برای کالا</h2>
+            </header>
+            <div class="pw-attr-modal-body">
+                @if (_attrError is not null) { <div class="alert-err">⚠️ @_attrError</div> }
+                <div class="pw-grid-2">
+                    <label class="pw-field">
+                        <span class="pw-label">نام ویژگی <b class="req">*</b></span>
+                        <input class="form-control pw-form-control" maxlength="120" placeholder="مثلاً: رنگ، سایز، جنس، ولتاژ، گارانتی…" @bind="_attrForm.Name" />
+                    </label>
+                    <label class="pw-field">
+                        <span class="pw-label">کد لاتین (اختیاری)</span>
+                        <input class="form-control mono pw-form-control" maxlength="30" placeholder="COLOR" data-fa-digits="off" @bind="_attrForm.Code" />
+                    </label>
+                </div>
+                <div class="pw-grid-2">
+                    <label class="pw-field">
+                        <span class="pw-label">نوع مقدار</span>
+                        <select class="form-select" @bind="_attrForm.ValueType">
+                            <option value="@AttributeValueType.Text">متن</option>
+                            <option value="@AttributeValueType.Number">عدد</option>
+                            <option value="@AttributeValueType.Boolean">بله / خیر</option>
+                            <option value="@AttributeValueType.Date">تاریخ</option>
+                            <option value="@AttributeValueType.List">لیست انتخابی</option>
+                        </select>
+                    </label>
+                    <label class="pw-field">
+                        <span class="pw-label">واحد سنجش (اختیاری)</span>
+                        <input class="form-control pw-form-control" maxlength="30" placeholder="سانتی‌متر، کیلوگرم، ماه…" @bind="_attrForm.Unit" />
+                    </label>
+                </div>
+                <div class="pw-grid-2">
+                    <label class="pw-field">
+                        <span class="pw-label">گروه کالای مرتبط</span>
+                        <select class="form-select" @bind="_attrForm.CategoryId">
+                            <option value="">همه گروه‌ها (مشترک/عمومی)</option>
+                            @foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }
+                        </select>
+                    </label>
+                    <div class="pw-field">
+                        <span class="pw-label">الزام پر کردن</span>
+                        <div class="pw-radio-row">
+                            <label class="pw-radio"><input type="radio" name="pw-attr-required" checked="@_attrForm.IsRequired" @onchange="() => _attrForm.IsRequired = true" /> دارد (الزامی)</label>
+                            <label class="pw-radio"><input type="radio" name="pw-attr-required" checked="@(!_attrForm.IsRequired)" @onchange="() => _attrForm.IsRequired = false" /> ندارد (اختیاری)</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <footer class="pw-foot">
+                <button type="button" class="pw-btn-cancel" @onclick="CloseAttributeModal">انصراف</button>
+                <span class="pw-spacer"></span>
+                <button type="button" class="pw-btn-primary" disabled="@_attrSaving" @onclick="SaveAttributeAsync">@(_attrSaving ? "در حال ذخیره…" : "ذخیره و افزودن به این کالا")</button>
+            </footer>
+        </section>
+    </div>
+}
+
 </TotallInventoryShell>
+
 @code {
-    private readonly string[] Tabs = ["اطلاعات اصلی", "قیمت و مالیات", "انبار و رهگیری", "ویژگی‌ها", "سایر اطلاعات"];
-    private readonly string[] StepDescriptions = [
-        "شناسه، نام، گروه‌بندی و واحد اندازه‌گیری کالا را وارد کنید.",
-        "قیمت‌های خرید و فروش و مشخصات مالیاتی را تنظیم کنید.",
-        "محل نگهداری، حدود سفارش و روش رهگیری کالا را تعیین کنید.",
-        "مقادیر ویژگی‌های اختصاصی گروه انتخاب‌شده را تکمیل کنید.",
-        "مشخصات فیزیکی و یادداشت‌های تکمیلی کالا را ثبت کنید."];
+    private sealed record WizardStep(string Title, string Icon);
+
+    private static readonly WizardStep[] Steps =
+    [
+        new("اطلاعات اصلی", "ℹ️"),
+        new("قیمت و مالیات", "💵"),
+        new("بارکد و کدهای کاربردی", "🏷️"),
+        new("انبار و موجودی", "📦"),
+        new("ویژگی‌ها", "🧩"),
+        new("ضریب مصرف", "🧮"),
+        new("شرح و تصویر", "🖼️")
+    ];
+
     private List<ProductDto> _products = new();
     private List<ProductCategoryDto> _categories = new();
     private List<WarehouseDto> _warehouses = new();
     private List<ProductAttributeValueDto> _attributeFields = new();
+    private List<ProductAttributeDto> _allAttributes = new();
     private ProductInput _form = new();
     private string _search = "";
     private int _filterCategory, _filterWarehouse, _tab, _pageSkip, _pageTake = 25, _totalCount;
@@ -199,12 +840,90 @@
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalCount / (double)_pageTake));
     private string? _error, _message;
     private decimal _currentStock;
+    private bool _syncing;
+
+    // ---- وضعیت‌های تازهٔ ویزارد ----
+    private decimal _initialQty;
+    private bool _autoCodeEnabled;
+    private bool _attrPickerOpen, _attrModalOpen, _attrSaving;
+    private bool _uploading;
+    private string? _uploadError, _attrError;
+    private ProductAttributeInput _attrForm = new() { ValueType = AttributeValueType.Text, IsActive = true };
+    private ElementReference _codeInput;
+
+    private string ModalTitle => _form.Id == 0 ? "تعریف کالای جدید" : $"ویرایش کالا · {_form.Code}";
+    private string FullCodePreview => string.IsNullOrWhiteSpace(_form.Code) ? "خودکار از گروه" : _form.Code;
+    private string ValuationTitle => _form.Valuation switch
+    {
+        ValuationMethod.Average => "میانگین موزون",
+        ValuationMethod.Fifo => "FIFO (اولین ورود، اولین خروج)",
+        ValuationMethod.Lifo => "LIFO (آخرین ورود، اولین خروج)",
+        _ => "پیش‌فرض سراسری"
+    };
+    private string OpeningStockHint => _form.Id > 0
+        ? "موجودی فعلی فقط از طریق اسناد انبار تغییر می‌کند."
+        : "اگر بزرگ‌تر از صفر باشد، هنگام ذخیره یک «رسید موجودی اول دوره» در همین انبار ساخته و قطعی می‌شود؛ صفر = بدون موجودی اولیه.";
+    private decimal TaxAmount
+    {
+        get
+        {
+            var rate = (_form.VatRate + _form.DutyRate + _form.OtherTaxRate) / 100m;
+            return Math.Round(_form.SalePrice * rate, 2);
+        }
+    }
+    private decimal FinalPrice => _form.SalePrice + TaxAmount;
+    private List<ProductAttributeDto> AvailableAttributes =>
+        _allAttributes.Where(a => _attributeFields.All(f => f.AttributeId != a.Id)).ToList();
+
+    private static string ImageSrcFor(string? imageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl)) return "";
+        if (imageUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return imageUrl;
+        var fileName = imageUrl.Split('/').Last();
+        return $"/tech-photos/{fileName}";
+    }
+
+    /// <summary>بازتاب کالاهای ERP به کاتالوگ قطعات تعمیرگاه تا در درخواست ایستگاه‌ها دیده شوند.</summary>
+    private async Task SyncToWorkshopAsync()
+    {
+        if (_syncing) return;
+        _syncing = true; _error = _message = null;
+        try
+        {
+            var (ok, error, result) = await Api.SyncErpProductsToWorkshopAsync();
+            if (!ok || result is null) { _error = error ?? "همگام‌سازی انجام نشد."; return; }
+            _message = $"همگام‌سازی انجام شد: {result.Created} کالای جدید، {result.Updated} به‌روزرسانی، {result.Linked} اتصال به قطعهٔ موجود"
+                + (result.Skipped > 0 ? $" و {result.Skipped} مورد رد‌شده." : ".");
+            if (result.Warnings.Count > 0) _error = string.Join(" • ", result.Warnings.Take(5));
+            await LoadProductsAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _syncing = false; }
+    }
+
     protected override async Task OnInitializedAsync()
     {
-        try { _categories = await Api.GetTotallCategoriesAsync(true); _warehouses = await Api.GetTotallWarehousesAsync(true); await LoadProductsAsync(); }
+        try
+        {
+            _categories = await Api.GetTotallCategoriesAsync(true);
+            _warehouses = await Api.GetTotallWarehousesAsync(true);
+            await LoadSettingsAsync();
+            await LoadProductsAsync();
+        }
         catch (Exception ex) { _error = ex.Message; }
         finally { _loading = false; }
     }
+
+    private async Task LoadSettingsAsync()
+    {
+        try
+        {
+            var settings = await Api.GetTotallSettingsAsync();
+            _autoCodeEnabled = settings?.AutoCodeFromCategory == true;
+        }
+        catch { _autoCodeEnabled = false; }
+    }
+
     private async Task LoadProductsAsync()
     {
         _loading = true;
@@ -227,9 +946,16 @@
         if (_modalOpen && !await JS.InvokeAsync<bool>("awFormGuard.confirmDiscard", _guardId, _form.Id == 0 ? "تعریف کالای جدید" : "ویرایش کالا"))
             return;
         _modalOpen = false;
+        _attrPickerOpen = false;
     }
     private static decimal ParseMoney(ChangeEventArgs e)
         => Labels.TryParseMoney(e.Value?.ToString(), out var value) ? value : 0m;
+
+    private async Task FocusCodeAsync()
+    {
+        try { await _codeInput.FocusAsync(); } catch { /* prerender */ }
+    }
+
     private void GoToStep(int target)
     {
         if (target > _tab && _tab == 0 && string.IsNullOrWhiteSpace(_form.Name))
@@ -237,8 +963,9 @@
             _error = "برای ادامه، نام کالا را در مرحلهٔ اطلاعات اصلی وارد کنید.";
             return;
         }
-        _tab = Math.Clamp(target, 0, Tabs.Length - 1);
+        _tab = Math.Clamp(target, 0, Steps.Length - 1);
         _error = null;
+        _attrPickerOpen = false;
     }
     private void NextStep() => GoToStep(_tab + 1);
     private void PreviousStep() { _tab = Math.Max(0, _tab - 1); _error = null; }
@@ -246,15 +973,22 @@
     private async Task New()
     {
         _form = new ProductInput { IsActive = true, Unit = "عدد", IsVatIncluded = true, VatRate = 10m };
-        _currentStock = 0; _tab = 0; _message = _error = null; _modalOpen = true; await LoadAttributesAsync();
+        _currentStock = 0; _initialQty = 0; _tab = 0; _message = _error = null; _uploadError = null;
+        _attrPickerOpen = _attrModalOpen = false;
+        _modalOpen = true;
+        await LoadSettingsAsync();
+        await LoadAttributesAsync();
     }
+
     private async Task EditAsync(int id)
     {
         try
         {
             var dto = await Api.GetTotallProductAsync(id);
             if (dto is null) return;
-            _form = new ProductInput { Id = dto.Id, Code = dto.Code, Name = dto.Name, EnName = dto.EnName,
+            _form = new ProductInput
+            {
+                Id = dto.Id, Code = dto.Code, Name = dto.Name, EnName = dto.EnName,
                 Unit = dto.Unit, SecondUnit = dto.SecondUnit, UnitFactor = dto.UnitFactor, Category = dto.Category,
                 CategoryId = dto.CategoryId, Barcode = dto.Barcode, Brand = dto.Brand, Model = dto.Model, PartNumber = dto.PartNumber,
                 IsActive = dto.IsActive, IsService = dto.IsService, PurchasePrice = dto.PurchasePrice, SalePrice = dto.SalePrice,
@@ -264,48 +998,192 @@
                 WarehouseId = dto.WarehouseId, ReorderPoint = dto.ReorderPoint, MaxStock = dto.MaxStock, MinOrderQty = dto.MinOrderQty,
                 ShelfCode = dto.ShelfCode, TrackBatch = dto.TrackBatch, TrackSerial = dto.TrackSerial, TrackExpiry = dto.TrackExpiry,
                 ShelfLifeDays = dto.ShelfLifeDays, Weight = dto.Weight, Length = dto.Length, Width = dto.Width, Height = dto.Height,
-                Description = dto.Description, Note = dto.Note, ImageUrl = dto.ImageUrl, Attributes = dto.Attributes };
-            _attributeFields = dto.AttributeDetails; _currentStock = dto.TotalStock; _tab = 0; _error = _message = null; _modalOpen = true;
+                Description = dto.Description, Note = dto.Note, ImageUrl = dto.ImageUrl, Attributes = dto.Attributes
+            };
+            _attributeFields = dto.AttributeDetails;
+            _allAttributes = await Api.GetTotallAttributesAsync(true);
+            _currentStock = dto.TotalStock; _initialQty = 0; _tab = 0;
+            _error = _message = null; _uploadError = null; _attrPickerOpen = false;
+            _modalOpen = true;
         }
         catch (Exception ex) { _error = ex.Message; }
     }
+
     private async Task CategoryChangedAsync()
     {
         _form.CategoryId = _form.CategoryId is > 0 ? _form.CategoryId : null;
         _form.Category = _categories.FirstOrDefault(c => c.Id == _form.CategoryId)?.Name;
         await LoadAttributesAsync();
     }
+
     private async Task LoadAttributesAsync()
     {
         var saved = _form.Attributes.ToDictionary(v => v.AttributeId);
         var defs = await Api.GetTotallAttributesAsync(true, _form.CategoryId);
+        _allAttributes = await Api.GetTotallAttributesAsync(true);
         _attributeFields = defs.Select(d =>
         {
             saved.TryGetValue(d.Id, out var v);
-            return new ProductAttributeValueDto { AttributeId = d.Id, AttributeName = d.Name, ValueType = d.ValueType,
+            return new ProductAttributeValueDto
+            {
+                AttributeId = d.Id, AttributeName = d.Name, ValueType = d.ValueType,
                 Unit = d.Unit, IsRequired = d.IsRequired, Options = d.Options,
-                OptionId = v?.OptionId, TextValue = v?.TextValue, NumberValue = v?.NumberValue, BoolValue = v?.BoolValue, DateValue = v?.DateValue };
+                OptionId = v?.OptionId, TextValue = v?.TextValue, NumberValue = v?.NumberValue, BoolValue = v?.BoolValue, DateValue = v?.DateValue
+            };
         }).ToList();
-        _form.Attributes = _attributeFields.Select(a => new ProductAttributeValueInput { AttributeId = a.AttributeId,
-            OptionId = a.OptionId, TextValue = a.TextValue, NumberValue = a.NumberValue, BoolValue = a.BoolValue, DateValue = a.DateValue }).ToList();
+        SyncAttributeInputs();
     }
+
+    private void SyncAttributeInputs()
+    {
+        _form.Attributes = _attributeFields.Select(a => new ProductAttributeValueInput
+        {
+            AttributeId = a.AttributeId, OptionId = a.OptionId, TextValue = a.TextValue,
+            NumberValue = a.NumberValue, BoolValue = a.BoolValue, DateValue = a.DateValue
+        }).ToList();
+    }
+
+    private void ToggleAttributePicker() => _attrPickerOpen = !_attrPickerOpen;
+
+    private void AddAttributeRow(ProductAttributeDto def)
+    {
+        if (_attributeFields.Any(f => f.AttributeId == def.Id)) return;
+        _attributeFields.Add(new ProductAttributeValueDto
+        {
+            AttributeId = def.Id, AttributeName = def.Name, ValueType = def.ValueType,
+            Unit = def.Unit, IsRequired = def.IsRequired, Options = def.Options
+        });
+        _attrPickerOpen = false;
+        SyncAttributeInputs();
+    }
+
+    private void RemoveAttributeRow(ProductAttributeValueDto row)
+    {
+        _attributeFields.Remove(row);
+        SyncAttributeInputs();
+    }
+
+    private void OpenAttributeModal()
+    {
+        _attrForm = new ProductAttributeInput
+        {
+            ValueType = AttributeValueType.Text,
+            IsActive = true,
+            CategoryId = _form.CategoryId is > 0 ? _form.CategoryId : null
+        };
+        _attrError = null;
+        _attrPickerOpen = false;
+        _attrModalOpen = true;
+    }
+
+    private void CloseAttributeModal() => _attrModalOpen = false;
+
+    private async Task SaveAttributeAsync()
+    {
+        _attrError = null;
+        if (string.IsNullOrWhiteSpace(_attrForm.Name)) { _attrError = "نام ویژگی الزامی است."; return; }
+        _attrSaving = true;
+        try
+        {
+            var (ok, error, saved) = await Api.SaveTotallAttributeAsync(_attrForm);
+            if (!ok || saved is null) { _attrError = error ?? "ویژگی ذخیره نشد."; return; }
+            _attrModalOpen = false;
+            AddAttributeRow(new ProductAttributeDto
+            {
+                Id = saved.Id, Name = saved.Name, Code = saved.Code, ValueType = saved.ValueType,
+                Unit = saved.Unit, CategoryId = saved.CategoryId, IsRequired = saved.IsRequired, Options = saved.Options
+            });
+            _allAttributes = await Api.GetTotallAttributesAsync(true);
+        }
+        catch (Exception ex) { _attrError = ex.Message; }
+        finally { _attrSaving = false; }
+    }
+
+    private async Task UploadProductImageAsync(InputFileChangeEventArgs e)
+    {
+        _uploadError = null;
+        var file = e.File;
+        if (file is null) return;
+        if (file.Size > 5 * 1024 * 1024) { _uploadError = "حجم عکس باید کمتر از ۵ مگابایت باشد."; return; }
+        _uploading = true;
+        try
+        {
+            var (ok, error, fileName) = await Api.UploadImageAsync(file);
+            if (!ok || string.IsNullOrWhiteSpace(fileName)) { _uploadError = error ?? "بارگذاری تصویر انجام نشد."; return; }
+            _form.ImageUrl = $"/uploads/images/{fileName}";
+        }
+        catch (Exception ex) { _uploadError = ex.Message; }
+        finally { _uploading = false; }
+    }
+
+    private void RemoveImage() => _form.ImageUrl = null;
+
     private async Task SaveAsync()
     {
         _error = _message = null;
+        if (string.IsNullOrWhiteSpace(_form.Name)) { _error = "نام کالا الزامی است."; _tab = 0; return; }
+        if (!_form.IsService && _form.WarehouseId is not > 0) { _error = "برای کالای انباری، انبار اختصاصی را انتخاب کنید."; _tab = 3; return; }
+        var isNew = _form.Id == 0;
+        var openingQty = _initialQty;
         _form.CategoryId = _form.CategoryId is > 0 ? _form.CategoryId : null;
-        _form.Attributes = _attributeFields.Select(a => new ProductAttributeValueInput { AttributeId = a.AttributeId,
-            OptionId = a.OptionId, TextValue = a.TextValue, NumberValue = a.NumberValue, BoolValue = a.BoolValue, DateValue = a.DateValue }).ToList();
+        SyncAttributeInputs();
         _saving = true;
         try
         {
             var (ok, error, product) = await Api.SaveTotallProductAsync(_form);
             if (!ok) { _error = error; return; }
-            _form.Id = product?.Id ?? _form.Id; _currentStock = product?.TotalStock ?? _currentStock;
-            _message = "کالا و ویژگی‌های آن ذخیره شد."; _modalOpen = false; await LoadProductsAsync();
+            _form.Id = product?.Id ?? _form.Id;
+            _currentStock = product?.TotalStock ?? _currentStock;
+            var note = "";
+            if (isNew && openingQty > 0 && !_form.IsService)
+                note = await CreateOpeningStockAsync(_form.Id, openingQty);
+            _message = "کالا و ویژگی‌های آن ذخیره شد." + note;
+            _modalOpen = false;
+            await LoadProductsAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _saving = false; }
     }
+
+    /// <summary>موجودی اول دوره را به‌صورت یک رسید انبار قطعی ثبت می‌کند تا موجودی از مسیر رسمی اسناد بیاید.</summary>
+    private async Task<string> CreateOpeningStockAsync(int productId, decimal quantity)
+    {
+        try
+        {
+            var types = await Api.GetTotallDocTypesAsync(true);
+            var candidates = types.Where(t => t.Nature == StockNature.Increase && !t.IsTransfer).ToList();
+            if (candidates.Count == 0)
+                return " موجودی اول دوره ثبت نشد: هیچ نوع سند «افزایشی» فعالی تعریف نشده است (صفحهٔ انواع سند).";
+            var type = candidates.FirstOrDefault(t => !t.RequiresParty);
+            if (type is null)
+                return $" موجودی اول دوره ثبت نشد: نوع سند «{candidates[0].Name}» طرف حساب الزامی دارد؛ از صفحهٔ انواع سند یک رسید بدون طرف حساب بسازید.";
+
+            var input = new InvDocInput
+            {
+                DocTypeId = type.Id,
+                WarehouseId = _form.WarehouseId ?? 0,
+                Date = DateTime.Today,
+                Description = "موجودی اول دوره · ثبت خودکار از فرم تعریف کالا",
+                Lines =
+                [
+                    new InvDocLineInput
+                    {
+                        RowNo = 1, ProductId = productId, Quantity = quantity,
+                        UnitPrice = _form.PurchasePrice, VatRate = _form.VatRate,
+                        IsVatIncluded = _form.IsVatIncluded
+                    }
+                ]
+            };
+            var (ok, error, doc) = await Api.SaveTotallDocumentAsync(input);
+            if (!ok || doc is null) return $" موجودی اول دوره ثبت نشد: {error}";
+            var (confirmed, confirmError, _) = await Api.RunTotallDocumentActionAsync(doc.Id, "confirm");
+            return confirmed
+                ? $" موجودی اول دوره به مقدار {quantity.ToString("N3")} در سند {doc.Number} ثبت و قطعی شد."
+                : $" سند موجودی اول دوره ({doc.Number}) ساخته شد ولی قطعی نشد: {confirmError}";
+        }
+        catch (Exception ex) { return " موجودی اول دوره ثبت نشد: " + ex.Message; }
+    }
+
     private async Task DeleteAsync()
     {
         var (ok, error) = await Api.DeleteTotallProductAsync(_form.Id);

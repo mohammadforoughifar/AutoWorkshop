@@ -211,9 +211,20 @@ public static class TotallInventoryProductEndpoints
             }
             await db.SaveChangesAsync();
             await tx.CommitAsync();
+            // کالای ERP همین لحظه به کاتالوگ قطعات تعمیرگاه بازتاب می‌شود تا در ایستگاه/انبار قابل انتخاب باشد.
+            await ErpCatalogSync.SyncProductAsync(db, entity.Id);
             var saved = await db.TotallProducts.AsNoTracking().FirstAsync(p => p.Id == entity.Id);
             return Results.Ok(await ToDtoAsync(db, saved));
         });
+
+        // انتقال/همگام‌سازی دستی همهٔ کالاهای ERP به کاتالوگ قطعات تعمیرگاه (پرکردن اولیه و اصلاح).
+        group.MapPost("/sync-to-workshop", async (WorkshopDbContext db) =>
+        {
+            var result = await ErpCatalogSync.SyncAllAsync(db);
+            return Results.Ok(result);
+        })
+        .WithSummary("Mirror every active ERP product into the workshop part catalog (Parts)")
+        .WithDescription("کالاهایی که در «تعریف کالا» ثبت می‌شوند منبع حقیقت‌اند؛ این عملیات آن‌ها را در جدول قطعات تعمیرگاه بازتاب می‌دهد تا در درخواست ایستگاه و بقیهٔ بخش‌ها دیده شوند.");
 
         group.MapDelete("/{id:int}", async (int id, WorkshopDbContext db) =>
         {
@@ -227,6 +238,7 @@ public static class TotallInventoryProductEndpoints
             db.TotallProductAttributeValues.RemoveRange(values);
             db.TotallProducts.Remove(product);
             await db.SaveChangesAsync();
+            await ErpCatalogSync.DeactivateMirrorAsync(db, id);
             return Results.Ok(new { ok = true });
         });
         return app;

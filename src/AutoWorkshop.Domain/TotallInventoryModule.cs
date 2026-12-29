@@ -284,6 +284,10 @@ public sealed class ProductCategoryDto : ProductCategoryInput
     public string? ParentName { get; set; }
     public string FullPath { get; set; } = "";
     public int Depth { get; set; }
+    /// <summary>تعداد زیرگروه‌های مستقیم؛ برای نمایش شمارنده در درخت.</summary>
+    public int ChildCount { get; set; }
+    /// <summary>تعداد کالاهای ثبت‌شده در همین گروه.</summary>
+    public int ProductCount { get; set; }
 }
 
 public class ProductAttributeInput

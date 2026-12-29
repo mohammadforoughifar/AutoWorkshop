@@ -1,6 +1,7 @@
 namespace AutoWorkshop.Domain;
 
-public enum ShortageDecision { PendingCustomer = 0, StayInWorkshop = 1, ReleaseTemporary = 2 }
+/// <summary>تصمیم مشتری در پروندهٔ کسری. CustomerDeclined = مشتری از تعمیر/خرید منصرف شد.</summary>
+public enum ShortageDecision { PendingCustomer = 0, StayInWorkshop = 1, ReleaseTemporary = 2, CustomerDeclined = 3 }
 
 public enum ShortageStatus
 {
@@ -9,7 +10,8 @@ public enum ShortageStatus
     PartArrived = 2,              // قطعه رسیده و آماده ادامه
     CustomerNotified = 3,         // به مشتری اطلاع داده شد (مسیر ترخیص)
     Resolved = 4,                 // تمام شد (تعمیر ادامه/تکمیل یا پرونده بسته شد)
-    Cancelled = 5
+    Cancelled = 5,
+    CustomerDeclined = 6          // مشتری منصرف شد: خرید لغو و از فهرست بازرگانی خارج می‌شود
 }
 
 /// <summary>
@@ -40,6 +42,8 @@ public class PartShortageCase
     public DateTime? CustomerNotifiedAt { get; set; }
     public string? SmsPhone { get; set; }
     public string? SmsText { get; set; }        // متن پیامک آماده (ارسال واقعی بعدا با پنل پیامک)
+    public DateTime? DeclinedAt { get; set; }      // زمان انصراف مشتری
+    public string? DeclineNote { get; set; }        // علت انصراف (اختیاری)
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ResolvedAt { get; set; }
 }

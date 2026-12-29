@@ -1,0 +1,418 @@
+@page "/purchasing"
+@attribute [Authorize(Roles = "Admin,Purchasing")]
+@rendermode InteractiveServer
+@using System.Globalization
+@inject WorkshopApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>درخواست‌های خرید بازرگانی | اتوپرو</PageTitle>
+
+<div class="pu-hero">
+    <div>
+        <span class="pu-kicker">کارتابل بازرگانی</span>
+        <h1>🛒 درخواست‌های خرید قطعه</h1>
+        <p>
+            هر سفارشی که در «پروندهٔ کسری» ثبت می‌شود، بلافاصله اینجا دیده می‌شود. دو نما دارید:
+            <b>تفکیکی</b> (هر خودرو / هر درخواست یک سطر، حتی اگر کالا تکراری باشد) و
+            <b>تجمیعی</b> (یک سطر برای هر کالا + تأمین‌کننده با جمع تعدادها و شمارهٔ همهٔ درخواست‌ها).
+        </p>
+    </div>
+    <div class="pu-hero-actions">
+        <button type="button" class="btn-ghost" @onclick="LoadAsync">↻ به‌روزرسانی</button>
+    </div>
+</div>
+
+@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_msg is not null) { <div class="alert-ok">@_msg</div> }
+
+<div class="pu-stats">
+    <div class="pu-stat"><b>@_rows.Count</b><small>سطر سفارش باز</small></div>
+    <div class="pu-stat"><b>@_rows.Sum(OrderQty)</b><small>مجموع قطعات سفارش‌شده</small></div>
+    <div class="pu-stat"><b>@GroupedRows.Count()</b><small>کالای یکتا (کالا + تأمین‌کننده)</small></div>
+    <div class="pu-stat is-late"><b>@_rows.Count(x => IsLate(x))</b><small>سطرهای گذشته از موعد</small></div>
+    <div class="pu-stat"><b>@_rows.Count(x => string.IsNullOrWhiteSpace(x.SupplierName))</b><small>بدون تأمین‌کننده</small></div>
+</div>
+
+<div class="pu-tabs" role="tablist">
+    <button type="button" class="pu-tab is-detail @(_view == "detail" ? "is-on" : null)" role="tab"
+            aria-selected="@(_view == "detail" ? "true" : "false")" @onclick="ShowDetail">
+        <span class="pu-tab-icon">🚗</span>
+        <span class="pu-tab-body">
+            <b>تفکیکی — هر خودرو</b>
+            <small>هر درخواست یک سطر مستقل؛ کالای تکراری در چند سطر تکرار می‌شود</small>
+        </span>
+        <span class="pu-tab-count">@_rows.Count</span>
+    </button>
+    <button type="button" class="pu-tab is-grouped @(_view == "grouped" ? "is-on" : null)" role="tab"
+            aria-selected="@(_view == "grouped" ? "true" : "false")" @onclick="ShowGrouped">
+        <span class="pu-tab-icon">📦</span>
+        <span class="pu-tab-body">
+            <b>تجمیعی — کالا</b>
+            <small>تعداد همهٔ درخواست‌ها جمع می‌شود و شمارهٔ درخواست‌ها در یک سطر می‌آید</small>
+        </span>
+        <span class="pu-tab-count">@GroupedRows.Count()</span>
+    </button>
+</div>
+
+<div class="pu-toolbar">
+    <div class="pu-search"><span>🔍</span>
+        <input class="form-control" placeholder="جست‌وجوی کالا، کد، پلاک، شمارهٔ درخواست یا تأمین‌کننده…" @bind="_search" @bind:event="oninput" />
+    </div>
+    <label class="pu-check"><input type="checkbox" @bind="_onlyLate" /> فقط تأخیری</label>
+    <label class="pu-check"><input type="checkbox" @bind="_onlyNoSupplier" /> فقط بدون تأمین‌کننده</label>
+    <label class="pu-check"><input type="checkbox" @bind="_includeClosed" @bind:after="LoadAsync" /> نمایش بسته‌شده‌ها</label>
+</div>
+
+@if (_rows.Count == 0)
+{
+    <div class="pu-empty">
+        <b>سفارش خریدی برای بازرگانی ثبت نشده است</b>
+        وقتی انباردار در «پروندهٔ کسری» دکمهٔ «ثبت سفارش و ارسال به بازرگانی» را بزند، سفارش همان‌جا ظاهر می‌شود.
+    </div>
+}
+else if (_view == "detail")
+{
+    <section class="pu-panel">
+        <div class="pu-panel-head">
+            <div class="pu-panel-title"><span class="pu-dot is-detail"></span>سطرهای سفارش (به تفکیک خودرو)</div>
+            <span class="pu-panel-note">@VisibleRows.Count() سطر · مرتب‌شده بر اساس موعد</span>
+        </div>
+        @if (!VisibleRows.Any())
+        {
+            <div class="pu-empty"><b>در این فیلتر سطری نیست</b> فیلترها را بردارید.</div>
+        }
+        else
+        {
+            <div style="overflow:auto">
+                <table class="pu-table">
+                    <thead><tr>
+                        <th>درخواست</th><th>کالا</th><th>تعداد</th><th>خودرو / پذیرش</th><th>تأمین‌کننده</th>
+                        <th>موعد (شمسی)</th><th>وضعیت</th><th>عملیات</th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var r in VisibleRows)
+                        {
+                            <tr class="@(IsLate(r) ? "is-late" : null)">
+                                <td><span class="pu-req">#@r.PartRequestId</span></td>
+                                <td>
+                                    <div class="pu-part"><b>@r.PartName</b><small class="mono">@r.PartCode</small></div>
+                                    <small class="pu-muted">@r.WorkStationName</small>
+                                </td>
+                                <td><span class="pu-qty">@OrderQty(r)</span></td>
+                                <td>
+                                    <span class="plate">@r.PlateNumber</span>
+                                    <div class="pu-muted">@r.VehicleTitle · @r.ReceptionNumber</div>
+                                    <div class="pu-muted">@r.OwnerName</div>
+                                </td>
+                                <td>@(string.IsNullOrWhiteSpace(r.SupplierName) ? "—" : r.SupplierName)</td>
+                                <td>
+                                    <b>@FaDate(r.ExpectedArrivalDate)</b>
+                                    <div class="pu-muted">@DueText(r)</div>
+                                </td>
+                                <td><span class="badge @Labels.ShortageCss(r.Status)">@Labels.ShortageStatus(r.Status)</span></td>
+                                <td><button type="button" class="pu-btn" @onclick="() => Edit(r)">✎ ویرایش سفارش</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <section class="pu-panel">
+        <div class="pu-panel-head">
+            <div class="pu-panel-title"><span class="pu-dot is-grouped"></span>تجمیع بر اساس کالا + تأمین‌کننده</div>
+            <span class="pu-panel-note">@VisibleGroups.Count() گروه · برای دیدن درخواست‌ها روی سطر کلیک کنید</span>
+        </div>
+        @if (!VisibleGroups.Any())
+        {
+            <div class="pu-empty"><b>در این فیلتر گروهی نیست</b> فیلترها را بردارید.</div>
+        }
+        else
+        {
+            <div style="overflow:auto">
+                <table class="pu-table">
+                    <thead><tr>
+                        <th>کالا</th><th>تأمین‌کننده</th><th>تعداد کل</th><th>تعداد درخواست</th>
+                        <th>شمارهٔ درخواست‌ها</th><th>خودروها</th><th>نزدیک‌ترین موعد</th><th></th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var g in VisibleGroups)
+                        {
+                            <tr class="pu-group-row" @onclick="() => Toggle(g.Key)">
+                                <td>
+                                    <div class="pu-part"><b>@g.First().PartName</b><small class="mono">@g.First().PartCode</small></div>
+                                </td>
+                                <td>@(string.IsNullOrWhiteSpace(g.First().SupplierName) ? "—" : g.First().SupplierName)</td>
+                                <td><span class="pu-qty is-total">@g.Sum(OrderQty)</span></td>
+                                <td><span class="pu-chip">@g.Count() درخواست</span></td>
+                                <td><div class="pu-req-list">@foreach (var r in g) { <span class="pu-req">#@r.PartRequestId</span> }</div></td>
+                                <td>
+                                    <div class="pu-plates">
+                                        @foreach (var p in g.Select(x => x.PlateNumber).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().Take(3))
+                                        { <span class="plate">@p</span> }
+                                        @if (g.Select(x => x.PlateNumber).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().Count() > 3)
+                                        { <span class="pu-muted">+@(g.Select(x => x.PlateNumber).Distinct().Count() - 3) خودرو</span> }
+                                    </div>
+                                </td>
+                                <td>
+                                    <b>@FaDate(g.Min(x => x.ExpectedArrivalDate))</b>
+                                    @if (g.Any(IsLate)) { <div><span class="badge badge-red">⏰ @g.Count(IsLate) سطر تأخیری</span></div> }
+                                </td>
+                                <td><span class="pu-toggle">@(_expanded.Contains(g.Key) ? "▲" : "▼")</span></td>
+                            </tr>
+                            @if (_expanded.Contains(g.Key))
+                            {
+                                <tr>
+                                    <td colspan="8" class="pu-sub">
+                                        <table class="pu-subtable">
+                                            <thead><tr><th>درخواست</th><th>خودرو / پذیرش</th><th>تعداد</th><th>موعد</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var r in g)
+                                                {
+                                                    <tr>
+                                                        <td><span class="pu-req">#@r.PartRequestId</span></td>
+                                                        <td><span class="plate">@r.PlateNumber</span> <span class="pu-muted">@r.VehicleTitle · @r.ReceptionNumber</span></td>
+                                                        <td><b>@OrderQty(r)</b></td>
+                                                        <td>@FaDate(r.ExpectedArrivalDate) <span class="pu-muted">@DueText(r)</span></td>
+                                                        <td><span class="badge @Labels.ShortageCss(r.Status)">@Labels.ShortageStatus(r.Status)</span></td>
+                                                        <td><button type="button" class="pu-btn" @onclick="() => Edit(r)" @onclick:stopPropagation="true">✎</button></td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+<TotallModal Open="_modalOpen" Title="ویرایش سفارش خرید" Subtitle="تأمین‌کننده، تعداد و موعد رسیدن (شمسی) را به‌روزرسانی کنید." VariantClass="pu-modal" OnClose="() => _modalOpen = false">
+    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_editing is not null)
+    {
+        <div class="pu-edit-head">
+            <b>@_editing.PartName</b> <span class="mono">@_editing.PartCode</span>
+            <div class="pu-muted">درخواست #@_editing.PartRequestId · <span class="plate">@_editing.PlateNumber</span> @_editing.VehicleTitle · پذیرش @_editing.ReceptionNumber</div>
+        </div>
+        <div class="pu-form">
+            <label class="pu-field"><span>تأمین‌کننده</span>
+                <input class="form-control" @bind="_formSupplier" /></label>
+            <label class="pu-field"><span>تعداد سفارش</span>
+                <input class="form-control" type="number" min="1" @bind="_formQty" /></label>
+            <label class="pu-field"><span>موعد رسیدن (شمسی)</span>
+                <JalaliDateInput Value="@_formExpected" ValueChanged="v => _formExpected = v" /></label>
+        </div>
+        <div class="pu-modal-foot">
+            <button type="button" class="btn-main" @onclick="SaveEditAsync" disabled="@_busy">ذخیره</button>
+            <button type="button" class="btn-ghost" @onclick="() => _modalOpen = false">انصراف</button>
+        </div>
+    }
+</TotallModal>
+
+<style>
+    .pu-hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: linear-gradient(135deg, #ecfdf5 0%, #f8fafc 55%, #f5f3ff 100%); border: 1px solid var(--line); border-radius: 18px; padding: 18px 22px; }
+    .pu-hero h1 { margin: 4px 0 6px; font-size: 22px; font-weight: 800; }
+    .pu-hero p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.95; max-width: 860px; }
+    .pu-kicker { font-size: 11.5px; font-weight: 700; color: #047857; background: #d1fae5; border-radius: 999px; padding: 3px 10px; }
+    .pu-hero-actions { display: flex; gap: 8px; }
+
+    .pu-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+    .pu-stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; display: flex; flex-direction: column; gap: 2px; }
+    .pu-stat b { font-size: 19px; font-weight: 800; }
+    .pu-stat small { font-size: 11.5px; color: var(--muted); }
+    .pu-stat.is-late b { color: #b91c1c; }
+
+    .pu-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+    .pu-tab { display: flex; align-items: center; gap: 14px; text-align: start; cursor: pointer; background: #fff; border: 1.5px solid var(--line); border-radius: 18px; padding: 15px 18px; transition: .18s; }
+    .pu-tab:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(15, 23, 42, .08); }
+    .pu-tab.is-detail.is-on { border-color: #5eead4; background: linear-gradient(135deg, #ecfdf5, #f8fafc); box-shadow: 0 0 0 3px rgba(13, 148, 136, .12); }
+    .pu-tab.is-grouped.is-on { border-color: #c4b5fd; background: linear-gradient(135deg, #f5f3ff, #f8faff); box-shadow: 0 0 0 3px rgba(124, 58, 237, .12); }
+    .pu-tab-icon { width: 46px; height: 46px; display: grid; place-items: center; font-size: 21px; border-radius: 14px; background: #f1f5f9; }
+    .pu-tab.is-detail .pu-tab-icon { background: #ccfbf1; color: #0f766e; }
+    .pu-tab.is-grouped .pu-tab-icon { background: #ede9fe; color: #6d28d9; }
+    .pu-tab.is-detail.is-on .pu-tab-icon { background: linear-gradient(135deg, #2dd4bf, #0d9488); color: #fff; }
+    .pu-tab.is-grouped.is-on .pu-tab-icon { background: linear-gradient(135deg, #a78bfa, #7c3aed); color: #fff; }
+    .pu-tab-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .pu-tab-body b { font-size: 14.5px; font-weight: 800; }
+    .pu-tab-body small { font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+    .pu-tab-count { margin-inline-start: auto; align-self: flex-start; font-size: 12.5px; font-weight: 800; color: #fff; background: #cbd5e1; border-radius: 999px; padding: 4px 12px; }
+    .pu-tab.is-detail.is-on .pu-tab-count { background: #0d9488; }
+    .pu-tab.is-grouped.is-on .pu-tab-count { background: #7c3aed; }
+
+    .pu-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .pu-search { position: relative; flex: 1 1 300px; }
+    .pu-search input { padding-inline-start: 34px; }
+    .pu-search span { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); opacity: .5; }
+    .pu-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: #334155; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+
+    .pu-panel { background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 28px rgba(15, 23, 42, .05); overflow: hidden; }
+    .pu-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 13px 18px; border-bottom: 1px solid var(--line); background: #f8fafc; }
+    .pu-panel-title { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 800; }
+    .pu-dot { width: 9px; height: 9px; border-radius: 50%; }
+    .pu-dot.is-detail { background: #0d9488; }
+    .pu-dot.is-grouped { background: #7c3aed; }
+    .pu-panel-note { font-size: 12px; color: var(--muted); }
+
+    .pu-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+    .pu-table thead th { text-align: start; font-size: 11.5px; font-weight: 700; color: #64748b; background: #fff; padding: 10px 13px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .pu-table tbody td { padding: 10px 13px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    .pu-table tbody tr:hover { background: #f8fafc; }
+    .pu-table tbody tr.is-late { background: #fff5f5; }
+    .pu-group-row { cursor: pointer; }
+    .pu-part { display: flex; flex-direction: column; }
+    .pu-part b { font-size: 13px; font-weight: 700; }
+    .pu-part small { font-size: 11px; color: #64748b; }
+    .pu-muted { color: #94a3b8; font-size: 11.5px; }
+    .pu-req { font-family: ui-monospace, monospace; font-size: 11.5px; font-weight: 700; color: #4338ca; background: #eef2ff; border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
+    .pu-req-list { display: flex; gap: 4px; flex-wrap: wrap; max-width: 220px; }
+    .pu-plates { display: flex; gap: 4px; flex-wrap: wrap; }
+    .pu-qty { display: inline-grid; place-items: center; min-width: 30px; height: 26px; border-radius: 9px; background: #ecfdf5; color: #047857; font-weight: 800; font-size: 13px; }
+    .pu-qty.is-total { background: linear-gradient(135deg, #a78bfa, #7c3aed); color: #fff; }
+    .pu-chip { font-size: 11.5px; font-weight: 700; color: #0f766e; background: #ccfbf1; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+    .pu-toggle { color: #7c3aed; font-size: 12px; }
+    .pu-btn { cursor: pointer; font-size: 11.5px; font-weight: 700; color: #334155; background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 4px 11px; white-space: nowrap; }
+    .pu-btn:hover { border-color: #a5b4fc; color: #4f46e5; background: #f5f3ff; }
+    .pu-sub { background: #f8fafc; padding: 0 !important; }
+    .pu-subtable { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .pu-subtable th { text-align: start; font-size: 11px; color: #64748b; padding: 7px 32px; }
+    .pu-subtable td { padding: 7px 32px; border-top: 1px solid #eef2f7; }
+    .pu-empty { background: #fff; border: 1px dashed var(--line); border-radius: 16px; padding: 32px 20px; text-align: center; color: var(--muted); font-size: 13px; }
+    .pu-empty b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 6px; }
+    .pu-edit-head { background: #f8fafc; border: 1px solid var(--line); border-radius: 13px; padding: 11px 14px; margin-bottom: 12px; font-size: 13px; }
+    .pu-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .pu-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 700; color: #334155; }
+    .pu-modal-foot { display: flex; gap: 10px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+    @@media (max-width: 1000px) {
+        .pu-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .pu-tabs, .pu-form { grid-template-columns: 1fr; }
+    }
+</style>
+
+@code {
+    private static readonly PersianCalendar Pc = new();
+    private List<ShortageDto> _rows = new();
+    private HashSet<string> _expanded = new();
+    private string _view = "detail", _search = "";
+    private bool _onlyLate, _onlyNoSupplier, _includeClosed, _busy, _modalOpen;
+    private ShortageDto? _editing;
+    private string _formSupplier = "";
+    private int _formQty = 1;
+    private DateTime? _formExpected;
+    private string? _error, _msg;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _error = null;
+            _rows = await Api.GetPurchasingRequestsAsync(_includeClosed);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static int OrderQty(ShortageDto s) => s.PurchasedQuantity > 0 ? s.PurchasedQuantity : s.MissingQuantity;
+
+    private static bool IsLate(ShortageDto s) => s.ExpectedArrivalDate is not null
+        && s.ExpectedArrivalDate.Value.Date < DateTime.UtcNow.Date
+        && s.Status == ShortageStatus.WaitingPurchase;
+
+    private static string FaDate(DateTime? value)
+    {
+        if (value is null) return "—";
+        var d = value.Value.Kind == DateTimeKind.Utc ? value.Value.ToLocalTime() : value.Value;
+        return $"{Pc.GetYear(d):0000}/{Pc.GetMonth(d):00}/{Pc.GetDayOfMonth(d):00}";
+    }
+
+    private static string DueText(ShortageDto s)
+    {
+        if (s.ExpectedArrivalDate is null) return "موعد ثبت نشده";
+        var days = (s.ExpectedArrivalDate.Value.Date - DateTime.UtcNow.Date).Days;
+        if (s.Status != ShortageStatus.WaitingPurchase) return Labels.ShortageStatus(s.Status);
+        if (days < 0) return $"{Math.Abs(days)} روز تأخیر";
+        return days == 0 ? "امروز" : $"{days} روز مانده";
+    }
+
+    private IEnumerable<ShortageDto> FilteredRows
+    {
+        get
+        {
+            var q = _rows.AsEnumerable();
+            var term = _search.Trim();
+            if (term.Length > 0)
+                q = q.Where(x => Contains(x.PartName, term) || Contains(x.PartCode, term) || Contains(x.PlateNumber, term)
+                    || Contains(x.SupplierName, term) || x.PartRequestId.ToString().Contains(term));
+            if (_onlyLate) q = q.Where(IsLate);
+            if (_onlyNoSupplier) q = q.Where(x => string.IsNullOrWhiteSpace(x.SupplierName));
+            return q.OrderBy(x => x.ExpectedArrivalDate ?? DateTime.MaxValue);
+        }
+    }
+
+    private IEnumerable<ShortageDto> VisibleRows => FilteredRows;
+
+    /// <summary>تجمیع بر اساس کالا + تأمین‌کننده (خواستهٔ بازرگانی: جمع تعدادها و شمارهٔ همهٔ درخواست‌ها در یک سطر).</summary>
+    private IEnumerable<IGrouping<string, ShortageDto>> GroupedRows => FilteredRows
+        .GroupBy(x => $"{x.PartId}|{(string.IsNullOrWhiteSpace(x.SupplierName) ? "-" : x.SupplierName.Trim())}")
+        .OrderByDescending(g => g.Sum(OrderQty));
+
+    private IEnumerable<IGrouping<string, ShortageDto>> VisibleGroups => GroupedRows;
+
+    private static bool Contains(string? value, string term)
+        => !string.IsNullOrWhiteSpace(value) && value.Contains(term, StringComparison.OrdinalIgnoreCase);
+
+    private void ShowDetail() => _view = "detail";
+    private void ShowGrouped() => _view = "grouped";
+
+    private void Toggle(string key)
+    {
+        if (!_expanded.Remove(key)) _expanded.Add(key);
+    }
+
+    private void Edit(ShortageDto row)
+    {
+        _editing = row;
+        _formSupplier = row.SupplierName ?? "";
+        _formQty = Math.Max(1, OrderQty(row));
+        _formExpected = row.ExpectedArrivalDate;
+        _error = _msg = null;
+        _modalOpen = true;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_editing is null) return;
+        _busy = true;
+        try
+        {
+            var (ok, err) = await Api.ShortageOrderAsync(_editing.Id, new ShortageOrderInput
+            { SupplierName = _formSupplier, ExpectedArrivalDate = _formExpected, Quantity = _formQty });
+            if (!ok) { _error = PrettyErr(err); return; }
+            _modalOpen = false;
+            _msg = "سفارش به‌روزرسانی شد.";
+            await LoadAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private static string PrettyErr(string? err)
+    {
+        if (string.IsNullOrWhiteSpace(err)) return "خطای نامشخص";
+        try
+        {
+            var d = System.Text.Json.JsonDocument.Parse(err);
+            if (d.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? err;
+        }
+        catch { }
+        return err;
+    }
+}

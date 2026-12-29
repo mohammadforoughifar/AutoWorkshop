@@ -16,12 +16,19 @@ public static class TotallInventoryCatalogEndpoints
             var rows = await query.OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
             var parentNames = rows.ToDictionary(c => c.Id, c => c.ParentId is int p ? rows.FirstOrDefault(x => x.Id == p)?.Name : null);
             var map = rows.ToDictionary(c => c.Id);
+            var childCounts = rows.Where(c => c.ParentId is > 0).GroupBy(c => c.ParentId!.Value)
+                .ToDictionary(g => g.Key, g => g.Count());
+            var productCounts = await db.TotallProducts.AsNoTracking().Where(p => p.CategoryId != null)
+                .GroupBy(p => p.CategoryId!.Value).Select(g => new { CategoryId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.CategoryId, x => x.Count);
             var result = rows.Select(c => new ProductCategoryDto
             {
                 Id = c.Id, Code = c.Code, Name = c.Name, ParentId = c.ParentId,
                 ParentName = parentNames[c.Id], Description = c.Description, IsActive = c.IsActive,
                 SortOrder = c.SortOrder, Valuation = c.Valuation, IsVatIncluded = c.IsVatIncluded, VatRate = c.VatRate,
-                Depth = GetDepth(c, map), FullPath = GetPath(c, map)
+                Depth = GetDepth(c, map), FullPath = GetPath(c, map),
+                ChildCount = childCounts.TryGetValue(c.Id, out var children) ? children : 0,
+                ProductCount = productCounts.TryGetValue(c.Id, out var products) ? products : 0
             }).ToList();
             return Results.Ok(result);
         });

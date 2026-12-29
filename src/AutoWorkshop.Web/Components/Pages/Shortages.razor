@@ -1,120 +1,291 @@
 @page "/shortages"
-@attribute [Authorize(Roles = "Admin,WarehouseKeeper,Receptionist,Technician")]
+@attribute [Authorize(Roles = "Admin,WarehouseKeeper,Receptionist,Technician,Purchasing")]
 @rendermode InteractiveServer
+@using System.Globalization
 @inject WorkshopApiClient Api
+@inject IJSRuntime JS
 
 <PageTitle>کسری قطعه و خرید | اتوپرو</PageTitle>
-<div class="page-head">
-    <div><h1>🧾 پرونده‌های کسری قطعه و خرید</h1><p>وقتی انبار کالا ندارد: از مشتری می‌پرسیم خودرو بماند یا موقت ترخیص شود؛ خرید ثبت می‌شود و به محض رسیدن قطعه، هشدار داخل برنامه و پیامک آماده فعال می‌شود.</p></div>
+
+<div class="sh-hero">
+    <div>
+        <span class="sh-kicker">گردش کسری · سفارش خرید</span>
+        <h1>🧾 پرونده‌های کسری قطعه و خرید</h1>
+        <p>
+            این فرم فقط <b>سفارش خرید</b> را ثبت می‌کند؛ به محض ثبت سفارش، درخواست به‌صورت خودکار در فهرست
+            <b>بازرگانی</b> ظاهر می‌شود. موعد رسیدن قطعه به تاریخ <b>شمسی</b> ثبت می‌گردد و اگر مشتری منصرف شود،
+            سفارش لغو و از فهرست خرید بازرگانی خارج می‌شود.
+        </p>
+    </div>
 </div>
 
 @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
 @if (_msg is not null) { <div class="alert-ok">@_msg</div> }
 
-<div class="grid grid-4" style="margin-bottom:16px">
-    <div class="card stat"><div class="icon">❓</div><div><div class="num">@_list.Count(x => x.Status == ShortageStatus.AwaitingCustomerDecision)</div><div class="lbl">منتظر تصمیم مشتری</div></div></div>
-    <div class="card stat"><div class="icon">🛒</div><div><div class="num">@_list.Count(x => x.Status == ShortageStatus.WaitingPurchase)</div><div class="lbl">در انتظار رسیدن خرید</div></div></div>
-    <div class="card stat"><div class="icon">🔴</div><div><div class="num">@_list.Count(x => x.IsOverdue)</div><div class="lbl">از موعد رسید گذشته</div></div></div>
-    <div class="card stat"><div class="icon">📦</div><div><div class="num">@_list.Count(x => x.Status == ShortageStatus.PartArrived)</div><div class="lbl">قطعه رسیده، آماده اقدام</div></div></div>
+<div class="sh-stats">
+    <button type="button" class="sh-stat @(_filter == "await" ? "is-on" : null)" @onclick='() => SetFilter("await")' >
+        <b>@_list.Count(x => x.Status == ShortageStatus.AwaitingCustomerDecision)</b><small>❓ منتظر تصمیم مشتری</small>
+    </button>
+    <button type="button" class="sh-stat @(_filter == "wait" ? "is-on" : null)" @onclick='() => SetFilter("wait")' >
+        <b>@_list.Count(x => x.Status == ShortageStatus.WaitingPurchase)</b><small>🛒 در انتظار رسیدن خرید</small>
+    </button>
+    <button type="button" class="sh-stat @(_filter == "late" ? "is-on" : null)" @onclick='() => SetFilter("late")' >
+        <b>@_list.Count(x => x.IsOverdue)</b><small>⏰ از موعد گذشته</small>
+    </button>
+    <button type="button" class="sh-stat @(_filter == "arrived" ? "is-on" : null)" @onclick='() => SetFilter("arrived")' >
+        <b>@_list.Count(x => x.Status == ShortageStatus.PartArrived)</b><small>📦 قطعه رسیده</small>
+    </button>
+    <button type="button" class="sh-stat @(_filter == "closed" ? "is-on" : null)" @onclick='() => SetFilter("closed")' >
+        <b>@_list.Count(x => x.Status is ShortageStatus.CustomerDeclined or ShortageStatus.Resolved or ShortageStatus.Cancelled)</b><small>🚫 منصرف / بسته‌شده</small>
+    </button>
 </div>
 
-@if (_list.Count == 0) { <div class="card empty">پرونده کسری بازی نیست. از جزئیات درخواست قطعه در انبار، «ثبت کسری و شروع خرید» را بزنید.</div> }
+@if (_list.Count == 0)
+{
+    <div class="sh-empty">
+        <b>پروندهٔ کسری بازی نیست</b>
+        از «صندوق درخواست قطعه» در بخش انبار، «ثبت کسری و شروع خرید» را بزنید.
+    </div>
+}
 else
 {
-    <div class="grid" style="grid-template-columns:1.25fr .75fr;align-items:start">
-        <div>
-            @foreach (var s in _list.Where(x => x.Status is not (ShortageStatus.Resolved or ShortageStatus.Cancelled)))
+    <div class="sh-layout">
+        <div class="sh-list">
+            @if (!VisibleCases.Any())
             {
-                <div class="req-group">
-                    <div class="req-group-head">
-                        <span class="plate">@s.PlateNumber</span><b>@s.VehicleTitle</b>
-                        <span>🔧 @s.WorkStationName</span><span>@s.ReceptionNumber</span>
+                <div class="sh-empty"><b>در این فیلتر موردی نیست</b> یکی از کاشی‌های بالا را انتخاب کنید.</div>
+            }
+            @foreach (var s in VisibleCases)
+            {
+                var isCancel = s.Status == ShortageStatus.CustomerDeclined;
+                <div class="sh-case @(_selected?.Id == s.Id ? "is-on" : null) @(isCancel ? "is-cancel" : null)"
+                     @onclick="() => Pick(s)">
+                    <div class="sh-case-head">
+                        <span class="plate">@s.PlateNumber</span>
+                        <b>@s.VehicleTitle</b>
+                        <span class="sh-req">درخواست #@s.PartRequestId</span>
+                        <span class="sh-req">@s.ReceptionNumber</span>
                         <span class="badge @Labels.ShortageCss(s.Status)" style="margin-inline-start:auto">@Labels.ShortageStatus(s.Status)</span>
-                        @if (s.IsOverdue) { <span class="badge badge-red">⏰ تأخیر در رسید</span> }
+                        @if (s.IsOverdue) { <span class="badge badge-red">⏰ تأخیر</span> }
                     </div>
-                    <div class="req-row" @onclick="() => _selected = s">
-                        <div style="flex:1"><b>@s.PartName</b> <span class="mono">@s.PartCode</span> · کسری: @s.MissingQuantity · موجودی: @s.CurrentStock
-                            <div style="font-size:12px;color:var(--muted)">تصمیم: @Labels.Decision(s.Decision) · @s.WaitingDays روز در انتظار · خرید: @s.ReceivedQuantity/@s.PurchasedQuantity</div></div>
-                        <span>مدیریت ←</span>
+                    <div class="sh-case-body">
+                        <div class="sh-case-main">
+                            <b>@s.PartName</b> <span class="mono">@s.PartCode</span>
+                            <div class="sh-case-meta">
+                                کسری: <b>@s.MissingQuantity</b> · موجودی: @s.CurrentStock ·
+                                تصمیم: @Labels.Decision(s.Decision) · @s.WaitingDays روز
+                            </div>
+                            <div class="sh-case-meta">
+                                🛒 @(string.IsNullOrWhiteSpace(s.SupplierName) ? "تأمین‌کننده ثبت نشده" : s.SupplierName)
+                                · موعد: @FaDate(s.ExpectedArrivalDate)
+                                · رسید: @s.ReceivedQuantity از @s.PurchasedQuantity
+                            </div>
+                            @if (isCancel)
+                            {
+                                <div class="sh-decline-note">🚫 مشتری منصرف شد — سفارش لغو و از فهرست بازرگانی خارج شد.@(string.IsNullOrWhiteSpace(s.DeclineNote) ? "" : " علت: " + s.DeclineNote)</div>
+                            }
+                        </div>
+                        <span class="sh-open">مدیریت ‹</span>
                     </div>
                 </div>
             }
         </div>
 
-        <div class="card">
-            <h3>🛠️ مدیریت پرونده کسری</h3>
-            @if (_selected is null) { <div class="empty">یک پرونده را از فهرست انتخاب کنید.</div> }
+        <div class="sh-side">
+            @if (_selected is null)
+            {
+                <div class="sh-empty"><b>یک پرونده را انتخاب کنید</b> تا فرم تصمیم مشتری، سفارش و رسید نمایش داده شود.</div>
+            }
             else
             {
                 var s = _selected;
-                <table class="table-w"><tbody>
-                    <tr><td>خودرو/مشتری</td><td><span class="plate">@s.PlateNumber</span> @s.VehicleTitle<div>@s.OwnerName <span class="mono">@s.OwnerMobile</span></div></td></tr>
-                    <tr><td>قطعه و کسری</td><td><b>@s.PartName</b> · کسری @s.MissingQuantity · موجودی @s.CurrentStock</td></tr>
-                    <tr><td>وضعیت</td><td><span class="badge @Labels.ShortageCss(s.Status)">@Labels.ShortageStatus(s.Status)</span></td></tr>
-                    <tr><td>تصمیم مشتری</td><td>@Labels.Decision(s.Decision) <div style="color:var(--muted);font-size:12px">@s.DecisionNote</div></td></tr>
-                    <tr><td>خرید</td><td>@(s.SupplierName ?? "—") · سفارش @s.PurchasedQuantity · رسید @s.ReceivedQuantity @(s.ExpectedArrivalDate is null ? "" : "· موعد: " + Labels.ToFa(s.ExpectedArrivalDate.Value))</td></tr>
+                <div class="sh-side-head">
+                    <b>🛠️ مدیریت پرونده @s.PlateNumber</b>
+                    <span class="badge @Labels.ShortageCss(s.Status)">@Labels.ShortageStatus(s.Status)</span>
+                </div>
+
+                <table class="table-w sh-detail"><tbody>
+                    <tr><td>خودرو / مشتری</td><td><span class="plate">@s.PlateNumber</span> @s.VehicleTitle<div class="sh-muted">@s.OwnerName <span class="mono">@s.OwnerMobile</span></div></td></tr>
+                    <tr><td>درخواست</td><td><span class="mono">#@s.PartRequestId</span> · @s.ReceptionNumber · 🔧 @s.WorkStationName</td></tr>
+                    <tr><td>قطعه و کسری</td><td><b>@s.PartName</b> <span class="mono">@s.PartCode</span> · کسری @s.MissingQuantity · موجودی @s.CurrentStock</td></tr>
+                    <tr><td>تصمیم مشتری</td><td>@Labels.Decision(s.Decision)<div class="sh-muted">@s.DecisionNote</div></td></tr>
+                    <tr><td>سفارش خرید</td><td>
+                        @(string.IsNullOrWhiteSpace(s.SupplierName) ? "—" : s.SupplierName) ·
+                        تعداد @s.PurchasedQuantity · رسید @s.ReceivedQuantity ·
+                        موعد: <b>@FaDate(s.ExpectedArrivalDate)</b>
+                        @if (s.PurchaseOrderedAt is not null) { <div class="sh-muted">ثبت سفارش: @FaDate(s.PurchaseOrderedAt)</div> }
+                    </td></tr>
                 </tbody></table>
 
-                @if (s.Decision == ShortageDecision.PendingCustomer)
-                {
-                    <div class="field" style="margin-top:12px"><label class="lbl">نتیجه تماس با مشتری (دلیل/توضیح)</label>
-                        <input class="form-control" @bind="_decisionNote" placeholder="مثلا: مشتری گفت خودرو می‌ماند" /></div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap">
-                        <button class="btn-main" @onclick="() => DecideAsync(ShortageDecision.StayInWorkshop)">🚗 مشتری گفت خودرو بماند</button>
-                        <button class="btn-ghost" @onclick="() => DecideAsync(ShortageDecision.ReleaseTemporary)">↗ ترخیص موقت خودرو</button>
-                    </div>
-                }
                 @if (s.Status is ShortageStatus.AwaitingCustomerDecision or ShortageStatus.WaitingPurchase)
                 {
-                    <h4 style="margin-top:16px;font-size:14px">🛒 سفارش خرید</h4>
-                    <div class="grid grid-3">
-                        <div class="field"><label class="lbl">تأمین‌کننده</label><input class="form-control" @bind="_supplier" /></div>
-                        <div class="field"><label class="lbl">تعداد سفارش</label><input class="form-control" type="number" @bind="_orderQty" /></div>
-                        <div class="field"><label class="lbl">موعد رسیدن</label><input class="form-control" type="date" @bind="_expected" /></div>
+                    <h4 class="sh-h4">📞 نتیجهٔ تماس با مشتری</h4>
+                    <input class="form-control" @bind="_decisionNote" placeholder="مثلاً: مشتری گفت خودرو بماند / گفت فعلاً منصرف شده" />
+                    <div class="sh-btn-row">
+                        <button class="btn-main" @onclick="() => DecideAsync(ShortageDecision.StayInWorkshop)">🚗 خودرو بماند</button>
+                        <button class="btn-ghost" @onclick="() => DecideAsync(ShortageDecision.ReleaseTemporary)">↗ ترخیص موقت</button>
+                        <button class="btn-danger-sh" @onclick="DeclineAsync" disabled="@_busy">🚫 مشتری منصرف شد</button>
                     </div>
-                    <button class="btn-main" @onclick="OrderAsync">ثبت/به‌روزرسانی سفارش خرید</button>
+                    <div class="sh-hint">
+                        با «مشتری منصرف شد» سفارش خرید لغو، درخواست قطعه بسته و پرونده از فهرست فعال بازرگانی حذف می‌شود
+                        (در تاریخچه باقی می‌ماند).
+                    </div>
+
+                    <h4 class="sh-h4">🛒 ثبت / ویرایش سفارش خرید</h4>
+                    <div class="sh-form3">
+                        <label class="sh-field"><span>تأمین‌کننده</span>
+                            <input class="form-control" @bind="_supplier" placeholder="مثلاً شرکت پخش یدک‌پارس" /></label>
+                        <label class="sh-field"><span>تعداد سفارش</span>
+                            <input class="form-control" type="number" min="1" @bind="_orderQty" /></label>
+                        <label class="sh-field"><span>موعد رسیدن (شمسی)</span>
+                            <JalaliDateInput Value="@_expected" ValueChanged="v => _expected = v" /></label>
+                    </div>
+                    <button class="btn-main" @onclick="OrderAsync" disabled="@_busy">ثبت سفارش و ارسال به بازرگانی</button>
                 }
+
                 @if (s.Status is ShortageStatus.WaitingPurchase or ShortageStatus.PartArrived)
                 {
-                    <h4 style="margin-top:16px;font-size:14px">📥 رسید خرید به انبار</h4>
-                    <div style="display:flex;gap:8px">
-                        <input class="form-control" type="number" style="max-width:130px" @bind="_receiveQty" />
-                        <button class="btn-main" @onclick="ReceiveAsync">ثبت رسید و افزایش موجودی</button>
+                    <h4 class="sh-h4">📥 رسید خرید به انبار</h4>
+                    <div class="sh-btn-row">
+                        <input class="form-control" type="number" min="1" style="max-width:130px" @bind="_receiveQty" />
+                        <button class="btn-main" @onclick="ReceiveAsync" disabled="@_busy">ثبت رسید و افزایش موجودی</button>
                     </div>
                 }
+
                 @if (s.Status == ShortageStatus.PartArrived)
                 {
                     @if (s.Decision == ShortageDecision.ReleaseTemporary)
                     {
                         <div class="alert-ok" style="margin-top:12px">📱 پیامک آماده برای @s.SmsPhone:<br />@s.SmsText</div>
-                        <button class="btn-main" @onclick="NotifyAsync">✔ ثبت «به مشتری اطلاع داده شد»</button>
+                        <button class="btn-main" style="margin-top:8px" @onclick="NotifyAsync">✔ ثبت «به مشتری اطلاع داده شد»</button>
                     }
                     else { <div class="alert-ok" style="margin-top:12px">خودرو به گردش تعمیر برگشته است؛ از ایستگاه کار را ادامه دهید.</div> }
-                    <button class="btn-ghost" style="margin-top:8px" @onclick="ResolveAsync">بستن پرونده کسری (تمام‌شده)</button>
+                    <button class="btn-ghost" style="margin-top:8px" @onclick="ResolveAsync">بستن پرونده کسری</button>
                 }
+
                 @if (s.Status == ShortageStatus.CustomerNotified)
-                { <button class="btn-ghost" @onclick="ResolveAsync">بستن پرونده کسری (تمام‌شده)</button> }
+                { <button class="btn-ghost" style="margin-top:12px" @onclick="ResolveAsync">بستن پرونده کسری</button> }
+
+                @if (s.Status == ShortageStatus.CustomerDeclined)
+                {
+                    <div class="sh-decline-box">
+                        <b>🚫 مشتری منصرف شد</b>
+                        <div>تاریخ انصراف: @FaDate(s.DeclinedAt) · علت: @(string.IsNullOrWhiteSpace(s.DeclineNote) ? "—" : s.DeclineNote)</div>
+                        <div class="sh-hint">سفارش خرید لغو شده است؛ اگر مشتری دوباره موافقت کرد، از صندوق درخواست قطعه یک درخواست تازه ثبت کنید.</div>
+                    </div>
+                }
             }
         </div>
     </div>
 }
 
+<style>
+    .sh-hero { background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 55%, #fff7ed 100%); border: 1px solid var(--line); border-radius: 18px; padding: 18px 22px; margin-bottom: 14px; }
+    .sh-hero h1 { margin: 4px 0 6px; font-size: 22px; font-weight: 800; }
+    .sh-hero p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.95; max-width: 900px; }
+    .sh-kicker { font-size: 11.5px; font-weight: 700; color: #4338ca; background: #eef2ff; border-radius: 999px; padding: 3px 10px; }
+
+    .sh-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+    .sh-stat { display: flex; flex-direction: column; gap: 2px; text-align: start; cursor: pointer; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 11px 14px; transition: .16s; }
+    .sh-stat b { font-size: 19px; font-weight: 800; }
+    .sh-stat small { font-size: 11.5px; color: var(--muted); }
+    .sh-stat:hover { border-color: #a5b4fc; transform: translateY(-1px); }
+    .sh-stat.is-on { border-color: #6366f1; background: linear-gradient(135deg, #eef2ff, #f8faff); box-shadow: 0 0 0 3px rgba(99, 102, 241, .12); }
+
+    .sh-layout { display: grid; grid-template-columns: 1.15fr .85fr; gap: 16px; align-items: start; }
+    .sh-list { display: flex; flex-direction: column; gap: 10px; }
+    .sh-case { background: #fff; border: 1.5px solid var(--line); border-radius: 16px; overflow: hidden; cursor: pointer; transition: .16s; }
+    .sh-case:hover { box-shadow: 0 10px 24px rgba(15, 23, 42, .07); transform: translateY(-1px); }
+    .sh-case.is-on { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, .12); }
+    .sh-case.is-cancel { opacity: .82; border-style: dashed; }
+    .sh-case-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; background: #f8fafc; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+    .sh-case-head b { font-weight: 800; }
+    .sh-req { font-size: 11.5px; color: #475569; background: #e2e8f0; border-radius: 999px; padding: 2px 9px; }
+    .sh-case-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+    .sh-case-main { min-width: 0; }
+    .sh-case-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .sh-open { font-size: 12.5px; font-weight: 700; color: #4f46e5; white-space: nowrap; }
+    .sh-decline-note { margin-top: 6px; font-size: 12px; font-weight: 600; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 6px 10px; }
+
+    .sh-side { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: 0 10px 26px rgba(15, 23, 42, .05); }
+    .sh-side-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+    .sh-side-head b { font-size: 14px; font-weight: 800; }
+    .sh-detail td { font-size: 12.5px; }
+    .sh-detail td:first-child { color: var(--muted); white-space: nowrap; width: 110px; }
+    .sh-muted { color: var(--muted); font-size: 11.5px; }
+    .sh-h4 { margin: 16px 0 8px; font-size: 13.5px; font-weight: 800; }
+    .sh-btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .sh-hint { margin-top: 8px; font-size: 11.5px; color: var(--muted); line-height: 1.8; }
+    .sh-form3 { display: grid; grid-template-columns: 1fr .6fr 1.15fr; gap: 10px; margin-bottom: 10px; }
+    .sh-form3 .totall-jalali-input input { min-width: 132px; font-size: 13px; text-align: center; }
+    .sh-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 700; color: #334155; }
+    .btn-danger-sh { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; font-size: 13px; padding: 10px 18px; border-radius: 12px; color: #b91c1c; background: #fff1f2; border: 1.5px solid #fecdd3; }
+    .btn-danger-sh:hover { background: #ffe4e6; }
+    .btn-danger-sh:disabled { opacity: .6; cursor: wait; }
+    .sh-decline-box { margin-top: 14px; border: 1px solid #fecaca; background: #fef2f2; border-radius: 13px; padding: 12px 14px; font-size: 12.5px; color: #b91c1c; line-height: 1.9; }
+    .sh-empty { background: #fff; border: 1px dashed var(--line); border-radius: 16px; padding: 32px 20px; text-align: center; color: var(--muted); font-size: 13px; }
+    .sh-empty b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 6px; }
+
+    @@media (max-width: 1000px) {
+        .sh-layout { grid-template-columns: 1fr; }
+        .sh-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .sh-form3 { grid-template-columns: 1fr; }
+    }
+</style>
+
 @code {
+    private static readonly PersianCalendar Pc = new();
     private List<ShortageDto> _list = new();
     private ShortageDto? _selected;
     private string _decisionNote = "", _supplier = "";
     private int _orderQty = 1, _receiveQty = 1;
     private DateTime? _expected;
     private string? _error, _msg;
+    private string _filter = "active";
+    private bool _busy;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private IEnumerable<ShortageDto> VisibleCases => _filter switch
+    {
+        "await" => _list.Where(x => x.Status == ShortageStatus.AwaitingCustomerDecision),
+        "wait" => _list.Where(x => x.Status == ShortageStatus.WaitingPurchase),
+        "late" => _list.Where(x => x.IsOverdue),
+        "arrived" => _list.Where(x => x.Status == ShortageStatus.PartArrived),
+        "closed" => _list.Where(x => x.Status is ShortageStatus.CustomerDeclined or ShortageStatus.Resolved or ShortageStatus.Cancelled),
+        _ => _list.Where(x => x.Status is not (ShortageStatus.CustomerDeclined or ShortageStatus.Resolved or ShortageStatus.Cancelled))
+    };
+
+    private void SetFilter(string filter) => _filter = filter;
+
+    private void Select(ShortageDto s)
+    {
+        _selected = s;
+        _supplier = s.SupplierName ?? "";
+        _expected = s.ExpectedArrivalDate;
+        _orderQty = Math.Max(1, s.PurchasedQuantity > 0 ? s.PurchasedQuantity : s.MissingQuantity);
+        _receiveQty = Math.Max(1, s.MissingQuantity - s.ReceivedQuantity);
+        _decisionNote = s.DecisionNote ?? "";
+    }
+
+    private void Pick(ShortageDto s)
+    {
+        _error = _msg = null;
+        Select(s);
+    }
 
     private async Task LoadAsync()
     {
         try
         {
-            _error = null; _list = await Api.GetShortagesAsync();
-            if (_selected is not null) _selected = _list.FirstOrDefault(x => x.Id == _selected.Id);
+            _error = null;
+            _list = await Api.GetShortagesAsync();
+            if (_selected is not null)
+            {
+                var fresh = _list.FirstOrDefault(x => x.Id == _selected.Id);
+                if (fresh is not null) Select(fresh);
+                else _selected = null;
+            }
         }
         catch (Exception ex) { _error = ex.Message; }
     }
@@ -122,32 +293,98 @@ else
     private async Task DecideAsync(ShortageDecision d)
     {
         if (_selected is null) return;
-        var (ok, err) = await Api.ShortageDecisionAsync(_selected.Id, d, _decisionNote);
-        if (!ok) { _error = PrettyErr(err); return; }
-        _msg = d == ShortageDecision.StayInWorkshop ? "خودرو در مجموعه می‌ماند و در صف «در انتظار قطعه» قرار گرفت." : "خودرو موقت ترخیص شد؛ سوابق کسری در پرونده خودرو می‌ماند.";
-        await LoadAsync();
+        _busy = true;
+        try
+        {
+            var (ok, err) = await Api.ShortageDecisionAsync(_selected.Id, d, _decisionNote);
+            if (!ok) { _error = PrettyErr(err); return; }
+            _msg = d == ShortageDecision.StayInWorkshop
+                ? "خودرو در مجموعه می‌ماند و در صف «در انتظار قطعه» قرار گرفت."
+                : "خودرو موقت ترخیص شد؛ سوابق کسری در پرونده خودرو می‌ماند.";
+            await LoadAsync();
+        }
+        finally { _busy = false; }
     }
+
+    private async Task DeclineAsync()
+    {
+        if (_selected is null) return;
+        if (!await JS.InvokeAsync<bool>("awFormGuard.confirmAction", "ثبت انصراف مشتری",
+                $"مشتری از خرید «{_selected.PartName}» منصرف شده است؟ سفارش خرید لغو و از فهرست بازرگانی حذف می‌شود.", "ثبت انصراف"))
+            return;
+        _busy = true;
+        try
+        {
+            var (ok, err) = await Api.ShortageDeclineAsync(_selected.Id, _decisionNote);
+            if (!ok) { _error = PrettyErr(err); return; }
+            _msg = "انصراف مشتری ثبت شد؛ سفارش خرید لغو و پرونده از فهرست بازرگانی خارج شد.";
+            await LoadAsync();
+        }
+        finally { _busy = false; }
+    }
+
     private async Task OrderAsync()
     {
         if (_selected is null) return;
-        var (ok, err) = await Api.ShortageOrderAsync(_selected.Id, new ShortageOrderInput { SupplierName = _supplier, ExpectedArrivalDate = _expected, Quantity = _orderQty });
-        if (!ok) { _error = PrettyErr(err); return; }
-        _msg = "سفارش خرید ثبت شد."; await LoadAsync();
+        _busy = true;
+        try
+        {
+            var (ok, err) = await Api.ShortageOrderAsync(_selected.Id, new ShortageOrderInput
+            { SupplierName = _supplier, ExpectedArrivalDate = _expected, Quantity = _orderQty });
+            if (!ok) { _error = PrettyErr(err); return; }
+            _msg = "سفارش خرید ثبت شد و در فهرست درخواست‌های بازرگانی قرار گرفت.";
+            await LoadAsync();
+        }
+        finally { _busy = false; }
     }
+
     private async Task ReceiveAsync()
     {
         if (_selected is null) return;
-        var (ok, err) = await Api.ShortageReceiveAsync(_selected.Id, _receiveQty);
-        if (!ok) { _error = PrettyErr(err); return; }
-        _msg = "رسید ثبت و موجودی زیاد شد. اگر کسری کامل رسید، هشدارها ساخته شده‌اند."; await LoadAsync();
+        _busy = true;
+        try
+        {
+            var (ok, err) = await Api.ShortageReceiveAsync(_selected.Id, _receiveQty);
+            if (!ok) { _error = PrettyErr(err); return; }
+            _msg = "رسید ثبت و موجودی زیاد شد.";
+            await LoadAsync();
+        }
+        finally { _busy = false; }
     }
-    private async Task NotifyAsync() { if (_selected is not null) { await Api.ShortageNotifyAsync(_selected.Id); _msg = "اطلاع به مشتری ثبت شد."; await LoadAsync(); } }
-    private async Task ResolveAsync() { if (_selected is not null) { await Api.ShortageResolveAsync(_selected.Id); _msg = "پرونده کسری بسته شد."; _selected = null; await LoadAsync(); } }
+
+    private async Task NotifyAsync()
+    {
+        if (_selected is null) return;
+        await Api.ShortageNotifyAsync(_selected.Id);
+        _msg = "اطلاع به مشتری ثبت شد.";
+        await LoadAsync();
+    }
+
+    private async Task ResolveAsync()
+    {
+        if (_selected is null) return;
+        await Api.ShortageResolveAsync(_selected.Id);
+        _msg = "پرونده کسری بسته شد.";
+        _selected = null;
+        await LoadAsync();
+    }
+
+    private static string FaDate(DateTime? value)
+    {
+        if (value is null) return "—";
+        var d = value.Value.Kind == DateTimeKind.Utc ? value.Value.ToLocalTime() : value.Value;
+        return $"{Pc.GetYear(d):0000}/{Pc.GetMonth(d):00}/{Pc.GetDayOfMonth(d):00}";
+    }
 
     private static string PrettyErr(string? err)
     {
         if (string.IsNullOrWhiteSpace(err)) return "خطای نامشخص";
-        try { var d = System.Text.Json.JsonDocument.Parse(err); if (d.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? err; } catch { }
+        try
+        {
+            var d = System.Text.Json.JsonDocument.Parse(err);
+            if (d.RootElement.TryGetProperty("message", out var m)) return m.GetString() ?? err;
+        }
+        catch { }
         return err;
     }
 }
