@@ -19,7 +19,7 @@
 
 <nav class="navmenu" aria-label="بخش‌های سامانه">
     <AuthorizeView>
-        <details class="nav-group" open>
+        <details class="nav-group" data-nav-key="home" open>
             <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="home" Tone="teal" Size="sm" /></span> میزکار</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
                 <NavLink class="navitem" href="" Match="NavLinkMatch.All"><span class="navicon"><IconChip Name="home" Tone="teal" Size="sm" /></span> داشبورد و برد گردش‌کار</NavLink>
@@ -29,7 +29,7 @@
     </AuthorizeView>
 
     <AuthorizeView Roles="Admin,Receptionist">
-        <details class="nav-group">
+        <details class="nav-group" data-nav-key="reception">
             <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="receipt" Tone="blue" Size="sm" /></span> پذیرش و مشتریان</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
                 <NavLink class="navitem" href="receptions/new"><span class="navicon"><IconChip Name="file" Tone="blue" Size="sm" /></span> پذیرش جدید + نمای سه‌بعدی</NavLink>
@@ -42,7 +42,7 @@
     </AuthorizeView>
 
     <AuthorizeView Roles="Admin,Technician,Receptionist" Context="workshopAuth">
-        <details class="nav-group">
+        <details class="nav-group" data-nav-key="workshop">
             <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="wrench" Tone="violet" Size="sm" /></span> عملیات تعمیرگاه</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
                 <AuthorizeView Roles="Admin,Technician"><NavLink class="navitem" href="stations"><span class="navicon"><IconChip Name="wrench" Tone="violet" Size="sm" /></span> ایستگاه‌های کاری</NavLink></AuthorizeView>
@@ -54,13 +54,13 @@
     </AuthorizeView>
 
     <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician,Purchasing" Context="inventoryAuth">
-        <details class="nav-group" open="@IsInventorySection">
+        <details class="nav-group" data-nav-key="inventory" open="@IsInventorySection">
             <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="box" Tone="amber" Size="sm" /></span> انبار و کالا</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
                 <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="part-requests"><span class="navicon"><IconChip Name="download" Tone="amber" Size="sm" /></span> صندوق درخواست قطعه</NavLink></AuthorizeView>
                 <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="inventory/attributes"><span class="navicon"><IconChip Name="tag" Tone="amber" Size="sm" /></span> ویژگی‌های قطعات AutoPro</NavLink></AuthorizeView>
                 <AuthorizeView Roles="Admin,WarehouseKeeper">
-                    <details class="nav-subgroup" open="@IsTotallSection">
+                    <details class="nav-subgroup" data-nav-key="totall" open="@IsTotallSection">
                         <summary class="nav-subgroup-toggle"><span class="totall-sidebar-label"><b class="totall-sidebar-mark">T</b> ERP توتال</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
                         <div class="nav-subgroup-items">
                             <NavLink class="navitem totall-nav-link" href="inv/products"><span class="totall-nav-number">01</span> تعریف کالا</NavLink>
@@ -83,7 +83,7 @@
     </AuthorizeView>
 
     <AuthorizeView Roles="Admin">
-        <details class="nav-group">
+        <details class="nav-group" data-nav-key="admin">
             <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="gear" Tone="slate" Size="sm" /></span> مدیریت سامانه</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
                 <NavLink class="navitem" href="reports"><span class="navicon"><IconChip Name="chart" Tone="green" Size="sm" /></span> گزارش‌های مدیریتی</NavLink>
