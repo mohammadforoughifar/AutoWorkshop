@@ -8,7 +8,12 @@
 <PageTitle>پذیرش جدید | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1><Icon Name="file" /> پذیرش خودرو</h1><p>ثبت کامل هنگام ورود: خودرو، مالک، وضعیت بدنه سه‌بعدی، ایرادها و اقلام همراه</p></div>
+    <div><h1><Icon Name="file" /> پذیرش خودرو
+            <PageHelp Title="پذیرش خودرو">
+                <li>خودرو، مالک، آسیب بدنه و ایرادها در یک مسیر سه‌مرحله‌ای ثبت می‌شود.</li>
+                <li>مراجعهٔ مجدد به پذیرش قبلی همان خودرو وصل می‌شود و سابقه حفظ می‌ماند.</li>
+            </PageHelp>
+        </h1></div>
 </div>
 
 <div class="steps-strip">
@@ -24,7 +29,7 @@
     <div class="alert-ok"><Icon Name="search" /> این پلاک قبلا سابقه دارد: <b>@_foundVehicle.Brand @_foundVehicle.Model</b> —
         مالک جاری: @_foundVehicle.CurrentOwnerName (@_foundVehicle.CurrentOwnerMobile) — @_foundVehicle.ReceptionCount پذیرش قبلی.
         <a href="/vehicles/@_foundVehicle.Id">مشاهده پرونده خودرو <Icon Name="arrow-left" /> </a>
-        <div style="font-size:12.5px">اگر مراجعه‌کننده با مالک جاری متفاوت باشد، هنگام ثبت، انتقال مالکیت به‌صورت خودکار ثبت می‌شود.</div>
+        <div style="font-size:12.5px">اگر مراجعه‌کننده متفاوت باشد، انتقال مالکیت خودکار ثبت می‌شود.</div>
     </div>
 }
 
@@ -37,7 +42,7 @@
                 <option value="Standard">پذیرش عادی / ایراد جدید</option>
                 <option value="Comeback">مراجعهٔ مجدد برای ایراد یا تعمیر قبلی</option>
             </select>
-            <div style="font-size:11.5px;color:var(--muted);margin-top:5px">برای هر مراجعه پرونده و شمارهٔ پذیرش تازه ساخته می‌شود؛ پذیرش قبلی دست‌نخورده می‌ماند.</div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:5px">برای هر مراجعه شمارهٔ پذیرش تازه ساخته می‌شود.</div>
         </div>
         @if (_model.Type == ReceptionType.Comeback)
         {
@@ -50,7 +55,7 @@
                     }
                 </select>
                 @if (_vehicleHistory.Count == 0)
-                { <div class="alert-err" style="margin-top:7px">برای این خودرو سابقه‌ای پیدا نشد. پلاک را بررسی کنید؛ مراجعهٔ مجدد باید به پذیرش قبلی همین خودرو وصل باشد.</div> }
+                { <div class="alert-err" style="margin-top:7px">برای این خودرو سابقه‌ای پیدا نشد؛ پلاک را بررسی کنید.</div> }
             </div>
         }
     </div>

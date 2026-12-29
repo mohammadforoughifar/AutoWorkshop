@@ -490,7 +490,12 @@
 
 <div class="page-head">
     <div>
-        <h1>تعریف کالا</h1>
+        <h1>تعریف کالا
+            <PageHelp Title="تعریف کالا">
+                <li>کاتالوگ کالاهای انبار توتال؛ هر کالا با کد یکتا و گروه مشخص ثبت می‌شود.</li>
+                <li>ویژگی‌ها، سازگاری خودرو و کالاهای جانشین در ویزارد ویرایش کالا تعریف می‌شوند.</li>
+            </PageHelp>
+        </h1>
         <p>کاتالوگ کالاهای انبار توتال · @_totalCount قلم کالا</p>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -507,8 +512,12 @@
     <section class="xio-card">
         <div class="xio-head">
             <div>
-                <h3><Icon Name="upload" /> ورود کالا از اکسل</h3>
-                <p>ستون‌ها همان سرصفحهٔ «نمونهٔ اکسل» است؛ کلید تطبیق «کد کالا» است (کد موجود = به‌روزرسانی، کد تازه = کالای جدید).</p>
+                <h3><Icon Name="upload" /> ورود کالا از اکسل
+                    <PageHelp Title="ورود از اکسل">
+                        <li>سرصفحه‌ها همان «نمونهٔ اکسل» است.</li>
+                        <li>کلید تطبیق «کد کالا» است: کد موجود به‌روزرسانی و کد تازه کالای جدید می‌شود.</li>
+                    </PageHelp>
+                </h3>
             </div>
             <button class="btn-ghost" type="button" @onclick="CloseExcelPanel"><Icon Name="x" Size="sm" /> بستن</button>
         </div>
@@ -802,7 +811,15 @@
         <section class="pw-modal" role="dialog" aria-modal="true" aria-labelledby="pw-title" data-product-wizard="1" @onclick:stopPropagation="true">
             <header class="pw-head">
                 <div class="pw-head-text">
-                    <h2 id="pw-title">@ModalTitle</h2>
+                    <h2 id="pw-title">@ModalTitle
+                        <PageHelp Title="راهنمای تعریف کالا">
+                            <li><b>گروه کالا</b> ویژگی‌های پیشنهادی و پیشوند کد خودکار را تعیین می‌کند.</li>
+                            <li>بارکد، برند، مدل، شمارهٔ فنی و شناسه‌های مالیاتی/گمرکی در مرحلهٔ سوم ثبت می‌شوند.</li>
+                            <li><b>انبار و موجودی</b>: موجودی اول دوره به‌صورت یک رسید انبار قطعی ثبت می‌شود تا از مسیر رسمی اسناد بیاید.</li>
+                            <li><b>ویژگی‌ها</b>: ویژگی نوع‌دار همین‌جا مقدار می‌گیرد؛ نوع تاریخ با تقویم شمسی وارد می‌شود.</li>
+                            <li><b>سازگاری و جانشین</b>: خودروهای سازگار و کالای جانشین را برای پیشنهاد هنگام کسری موجودی تعریف کنید.</li>
+                        </PageHelp>
+                    </h2>
                     <small>مرحلهٔ @Labels.Qty(_tab + 1) از @Labels.Qty(Steps.Length) · @Steps[_tab].Title</small>
                 </div>
                 <button type="button" class="pw-close" aria-label="بستن فرم" @onclick="CloseModalAsync"><Icon Name="x" Size="sm" /></button>
@@ -833,7 +850,7 @@
                                 <option value="0">بدون گروه —</option>
                                 @foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }
                             </select>
-                            <span class="pw-hint">گروه، ویژگی‌های پیشنهادی و پیشوند کد خودکار را تعیین می‌کند.</span>
+                            <span class="pw-hint">ویژگی‌ها و پیشوند کد خودکار از گروه می‌آید.</span>
                         </div>
 
                         <div class="pw-field">
@@ -845,7 +862,7 @@
                             </div>
                             @if (_autoCodeEnabled)
                             {
-                                <span class="pw-hint">تولید خودکار کد از گروه در تنظیمات فعال است؛ اگر این فیلد را خالی بگذارید سیستم خودش کد می‌سازد.</span>
+                                <span class="pw-hint">خالی بگذارید تا کد خودکار ساخته شود.</span>
                             }
                         </div>
                         </div>
@@ -907,7 +924,7 @@
                             <label class="pw-field">
                                 <span class="pw-label">ارزش افزوده پیش‌فرض فاکتور خرید/فروش</span>
                                 <input class="form-control mono money-field pw-form-control" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="ارزش افزوده پیش‌فرض" value="@Labels.MoneyText(_form.InvoiceVatValue ?? 0m)" @oninput="e => _form.InvoiceVatValue = ParseMoney(e)" />
-                                <span class="pw-hint">مبلغ ریالی؛ در صورت خالی بودن از نرخ ارزش افزوده محاسبه می‌شود.</span>
+                                <span class="pw-hint">خالی = محاسبه از نرخ ارزش افزوده.</span>
                             </label>
                             <label class="pw-field">
                                 <span class="pw-label">نرخ عوارض (%)</span>
@@ -941,18 +958,17 @@
                         break;
 
                     case 2:
-                        <div class="pw-info"><span aria-hidden="true">▥</span><span>اطلاعات بارکد، برند، مدل، شماره فنی کالا و شناسه‌های استاندارد مالیاتی و گمرکی.</span></div>
 
                         <div class="pw-grid-2">
                             <label class="pw-field">
                                 <span class="pw-label">بارکد کالا</span>
                                 <input class="form-control mono pw-form-control" maxlength="100" placeholder="مثلاً 6260123456789" data-fa-digits="off" @bind="_form.Barcode" />
-                                <span class="pw-hint">کد میله‌ای، شناسه اسکن یا بارکد بین‌المللی کالا</span>
+                                <span class="pw-hint">بارکد یا شناسهٔ اسکن</span>
                             </label>
                             <label class="pw-field">
                                 <span class="pw-label">شماره فنی (Part Number)</span>
                                 <input class="form-control mono pw-form-control" maxlength="100" placeholder="مثلاً PN-9842-X" data-fa-digits="off" @bind="_form.PartNumber" />
-                                <span class="pw-hint">شماره فنی یا پارت‌نامبر اختصاصی قطعه/کالا</span>
+                                <span class="pw-hint">شمارهٔ فنی قطعه</span>
                             </label>
                         </div>
 
@@ -960,12 +976,12 @@
                             <label class="pw-field">
                                 <span class="pw-label">برند (شرکت سازنده)</span>
                                 <input class="form-control pw-form-control" maxlength="100" placeholder="مثلاً بوش، بهران، سامسونگ…" @bind="_form.Brand" />
-                                <span class="pw-hint">برند تجاری یا کالای تولیدکننده کالا</span>
+                                <span class="pw-hint">برند تجاری</span>
                             </label>
                             <label class="pw-field">
                                 <span class="pw-label">مدل کالا (Model)</span>
                                 <input class="form-control pw-form-control" maxlength="100" placeholder="مثلاً ۲۰۲۴ سوپر پلاس" @bind="_form.Model" />
-                                <span class="pw-hint">مدل، تیپ یا مشخصهٔ تولید محصول</span>
+                                <span class="pw-hint">مدل یا تیپ</span>
                             </label>
                         </div>
 
@@ -975,12 +991,12 @@
                             <label class="pw-field">
                                 <span class="pw-label">شناسه کالای مالیاتی (سامانه مودیان – ۱۳ رقم)</span>
                                 <input class="form-control mono pw-form-control" maxlength="20" data-fa-digits="off" @bind="_form.TaxCode" />
-                                <span class="pw-hint">شناسه یکتای اختصاص‌داده‌شده توسط سازمان امور مالیاتی</span>
+                                <span class="pw-hint">شناسهٔ مالیاتی</span>
                             </label>
                             <label class="pw-field">
                                 <span class="pw-label">کد واحد سنجش مالیاتی</span>
                                 <input class="form-control mono pw-form-control" maxlength="20" data-fa-digits="off" @bind="_form.TaxUnitCode" />
-                                <span class="pw-hint">کد واحد سنجش بر اساس جدول استانداردهای سامانه مودیان</span>
+                                <span class="pw-hint">کد واحد سامانهٔ مودیان</span>
                             </label>
                         </div>
 
@@ -988,12 +1004,12 @@
                             <label class="pw-field">
                                 <span class="pw-label">کد گمرکی / تعرفه (HS Code)</span>
                                 <input class="form-control mono pw-form-control" maxlength="30" placeholder="مثلاً 84713020" data-fa-digits="off" @bind="_form.CustomsCode" />
-                                <span class="pw-hint">شماره تعرفه ۸ رقمی گمرک</span>
+                                <span class="pw-hint">تعرفهٔ ۸ رقمی گمرک</span>
                             </label>
                             <label class="pw-field">
                                 <span class="pw-label">کشور سازنده</span>
                                 <input class="form-control pw-form-control" maxlength="80" placeholder="مثلاً ایران، آلمان، چین…" @bind="_form.CountryOfOrigin" />
-                                <span class="pw-hint">کشور مبدأ تولید برای امور گمرکی و بارنامه</span>
+                                <span class="pw-hint">کشور مبدأ</span>
                             </label>
                         </div>
                         break;
@@ -1123,7 +1139,7 @@
                                 <span class="pw-picker-title">ویژگی موردنظر را برای افزودن انتخاب کنید</span>
                                 @if (AvailableAttributes.Count == 0)
                                 {
-                                    <span class="pw-hint">ویژگی تازه‌ای برای افزودن نیست؛ ابتدا «تعریف ویژگی جدید» را بزنید.</span>
+                                    <span class="pw-hint">ابتدا «تعریف ویژگی جدید» را بزنید.</span>
                                 }
                                 else
                                 {
@@ -1150,7 +1166,7 @@
                                     <path d="M38 24h22" /><circle cx="46" cy="24" r="4" />
                                 </svg>
                                 <b>هنوز ویژگی‌ای برای این کالا افزوده نشده است</b>
-                                <p>می‌توانید با دکمهٔ «افزودن سطر ویژگی» از لیست مشخصات موجود انتخاب کنید یا با «تعریف ویژگی جدید» مشخصهٔ اختصاصی ایجاد کنید.</p>
+                                <p>با «افزودن سطر ویژگی» از مشخصات موجود انتخاب کنید یا «تعریف ویژگی جدید» بسازید.</p>
                                 <div class="pw-empty-actions">
                                     <button type="button" class="pw-btn-primary" @onclick="ToggleAttributePicker">＋ افزودن اولین سطر ویژگی</button>
                                     <button type="button" class="pw-btn-outline" @onclick="OpenAttributeModal">＋ تعریف ویژگی جدید</button>
@@ -1199,22 +1215,21 @@
                         break;
 
                     case 5:
-                        <div class="pw-info"><span aria-hidden="true"><Icon Name="calculator" /></span><span>تعریف واحد اصلی، واحد فرعی و نسبت تبدیل میان آن‌ها برای اسناد انبار، فاکتور و گزارش‌ها.</span></div>
                         <div class="pw-grid-3">
                             <label class="pw-field">
                                 <span class="pw-label">واحد اصلی <b class="req">*</b></span>
                                 <input class="form-control pw-form-control" maxlength="20" data-required data-label="واحد اصلی" placeholder="عدد" @bind="_form.Unit" />
-                                <span class="pw-hint">واحد پایه نگهداری موجودی در انبار</span>
+                                <span class="pw-hint">واحد پایهٔ موجودی</span>
                             </label>
                             <label class="pw-field">
                                 <span class="pw-label">واحد فرعی</span>
                                 <input class="form-control pw-form-control" maxlength="50" placeholder="مثلاً: کارتن، بسته، جعبه…" @bind="_form.SecondUnit" />
-                                <span class="pw-hint">واحد ثانویه برای فروش یا بسته‌بندی</span>
+                                <span class="pw-hint">واحد بسته‌بندی</span>
                             </label>
                             <label class="pw-field">
                                 <span class="pw-label">ضریب تبدیل</span>
                                 <input class="form-control pw-form-control" type="number" min="0" step="0.0001" data-label="ضریب تبدیل" placeholder="مثلاً ۱۲" @bind="_form.UnitFactor" />
-                                <span class="pw-hint">تعداد واحد اصلی در هر یک واحد فرعی</span>
+                                <span class="pw-hint">تعداد واحد اصلی در هر واحد فرعی</span>
                             </label>
                         </div>
                         @if (!string.IsNullOrWhiteSpace(_form.SecondUnit) && _form.UnitFactor is > 0)
@@ -1229,7 +1244,6 @@
 
                     case 6:
                         var selectedKeys = VehicleKeys;
-                        <div class="pw-info"><span aria-hidden="true"><Icon Name="link" /></span><span>کالای مشترک بین چند خودرو: اگر این کالا روی چند مدل خودرو نصب می‌شود، همه را انتخاب کنید و در صورت لزوم کالای جانشین تعریف کنید تا هنگام کسری موجودی، انباردار گزینهٔ قابل‌مصرف ببیند.</span></div>
 
                         <div class="pw-field">
                             <span class="pw-label"><Icon Name="car" /> خودروهای سازگار <small class="pw-hint">(@Labels.Qty(selectedKeys.Count) انتخاب‌شده)</small></span>
@@ -1252,12 +1266,12 @@
                                     </div>
                                 }
                             </div>
-                            <span class="pw-hint">اگر هیچ خودرویی انتخاب نشود، کالا «عمومی» در نظر گرفته می‌شود.</span>
+                            <span class="pw-hint">بدون انتخاب = کالای عمومی</span>
                         </div>
 
                         <div class="pw-field">
                             <span class="pw-label"><Icon Name="refresh" /> کالاهای جانشین <small class="pw-hint">(@Labels.Qty(Substitutes.Count) مورد)</small></span>
-                            <span class="pw-hint">کالاهایی که در صورت نبود موجودی می‌توانند به‌جای این کالا تحویل داده شوند (مثلاً «بوش چرخ شاهین» به‌جای «بوش چرخ پراید»).</span>
+                            <span class="pw-hint">در صورت نبود موجودی، این کالاها پیشنهاد می‌شوند.</span>
 
                             @if (Substitutes.Count > 0)
                             {
@@ -1330,9 +1344,9 @@
                                     <svg viewBox="0 0 64 64" width="78" height="78" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
                                         <path d="M32 7 56 20v24L32 57 8 44V20z" /><path d="M32 7 56 20 32 32 8 20z" /><path d="M32 32v25" />
                                     </svg>
-                                    <p>این کالا عکس ندارد؛ تا وقتی تصویری بارگذاری نشود همین تصویر پیش‌فرض در فهرست کالاها، فاکتور و گزارش‌ها نمایش داده می‌شود.</p>
+                                    <p>برای این کالا تصویری ثبت نشده است.</p>
                                     <label class="pw-btn-primary" for="pw-image-input"><Icon Name="upload" /> انتخاب تصویر از سیستم</label>
-                                    <span class="pw-hint">فرمت‌های مجاز: JPG، PNG، WEBP · حداکثر ۵ مگابایت · تصویر به‌تناسب در فهرست نمایش داده می‌شود.</span>
+                                    <span class="pw-hint">JPG، PNG یا WEBP · حداکثر ۵ مگابایت</span>
                                 </div>
                             }
                             <InputFile id="pw-image-input" class="pw-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" OnChange="UploadProductImageAsync" />

@@ -6,7 +6,12 @@
 <PageTitle>ثبت رویدادها | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1><Icon Name="history" /> ثبت رویدادها (Audit Log)</h1><p>چه کسی، چه زمانی، چه کاری انجام داده است — شامل ورودهای ناموفق. فقط مدیر سیستم می‌بیند.</p></div>
+    <div><h1><Icon Name="history" /> ثبت رویدادها (Audit Log)
+            <PageHelp Title="ثبت رویدادها">
+                <li>هر عملیات کاربران، از جمله ورودهای ناموفق، اینجا ثبت می‌شود.</li>
+                <li>این صفحه فقط برای مدیر سیستم است.</li>
+            </PageHelp>
+        </h1></div>
     <button class="btn-ghost" @onclick="LoadAsync"><Icon Name="refresh" /> تازه‌سازی</button>
 </div>
 

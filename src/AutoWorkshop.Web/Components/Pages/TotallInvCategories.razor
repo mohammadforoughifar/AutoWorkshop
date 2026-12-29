@@ -119,8 +119,12 @@
 <div class="ct-wrap">
     <div class="ct-hero">
         <div>
-            <h1><Icon Name="tag" /> گروه‌های کالا</h1>
-            <p>ساختار درختی گروه‌ها را اینجا مدیریت کنید. روی هر سطر سه دکمهٔ آیکونی هست: <b>＋</b> افزودن زیرگروه (والد خودکار انتخاب می‌شود)، <b>✎</b> ویرایش و <b>⇅</b> جابه‌جایی/تغییر والد.</p>
+            <h1><Icon Name="tag" /> گروه‌های کالا
+                <PageHelp Title="گروه‌های کالا">
+                    <li><b>＋</b> افزودن زیرگروه؛ والد خودکار انتخاب می‌شود.</li>
+                    <li><b>✎</b> ویرایش و <b>⇅</b> جابه‌جایی یا تغییر والد.</li>
+                </PageHelp>
+            </h1>
         </div>
         <div class="ct-hero-actions">
             <button class="btn-ghost" @onclick="ExpandAll">بازکردن همه</button>
@@ -245,7 +249,7 @@
                 <span class="ct-chip children">جایگاه @(MoveIndex + 1) از @MoveSiblings.Count</span>
             </div>
         </div>
-        <div class="ct-move-note">با دکمه‌های بالا/پایین، ترتیب این گروه بین هم‌گروه‌های خودش تغییر می‌کند. برای انتقال به شاخهٔ دیگر، والد جدید را انتخاب و ثبت کنید.</div>
+        <div class="ct-move-note">برای انتقال به شاخهٔ دیگر، والد جدید را انتخاب و ثبت کنید.</div>
         <div class="ct-move-grid">
             <button class="btn-ghost" disabled="@(_moveBusy || MoveIndex <= 0)" @onclick="() => MoveOrderAsync(-1)">↑ انتقال به بالا</button>
             <button class="btn-ghost" disabled="@(_moveBusy || MoveIndex < 0 || MoveIndex >= MoveSiblings.Count - 1)" @onclick="() => MoveOrderAsync(1)">↓ انتقال به پایین</button>

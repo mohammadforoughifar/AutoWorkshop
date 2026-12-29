@@ -1,0 +1,28 @@
+@*
+    دکمهٔ «راهنما» برای سرصفحهٔ فرم‌ها.
+    توضیحات متنی بلند از بدنهٔ صفحه برداشته شده و فقط با یک کلیک روی همین دکمه دیده می‌شود.
+    بدون جاوااسکریپت کار می‌کند (details/summary) تا در صفحه‌های SSR هم باز شود.
+*@
+<span class="page-help @(Align == "start" ? "is-start" : null)">
+    <details class="page-help-details">
+        <summary class="page-help-btn" title="راهنما" aria-label="راهنمای این بخش">
+            <Icon Name="help" Size="sm" />
+            @if (!string.IsNullOrWhiteSpace(Label)) { <span>@Label</span> }
+        </summary>
+        <div class="page-help-card" role="note">
+            @if (!string.IsNullOrWhiteSpace(Title)) { <b class="page-help-title">@Title</b> }
+            <ul class="page-help-list">@ChildContent</ul>
+        </div>
+    </details>
+</span>
+
+@code {
+    /// <summary>عنوان کوتاه کارت راهنما؛ اگر خالی باشد فقط فهرست نمایش داده می‌شود.</summary>
+    [Parameter] public string? Title { get; set; }
+    /// <summary>برچسب کنار آیکون؛ اگر خالی باشد فقط دکمهٔ گرد «؟» دیده می‌شود.</summary>
+    [Parameter] public string? Label { get; set; }
+    /// <summary>«end» (پیش‌فرض) کارت را از سمت پایان می‌چسباند؛ «start» برای دکمه‌های سمت راست سرصفحه.</summary>
+    [Parameter] public string Align { get; set; } = "end";
+    /// <summary>هر آیتم راهنما یک <c>&lt;li&gt;</c> است.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -185,8 +185,13 @@
 <div class="tp-hero">
     <div>
         <span class="tp-hero-kicker">طرف‌حساب‌های انبار</span>
-        <h1>مشتریان و تأمین‌کنندگان</h1>
-        <p>هر طرف‌حساب در یکی از دو دسته تعریف می‌شود: مشتری (برای حوالهٔ فروش و برگشت از خرید) یا تأمین‌کننده (برای رسید خرید و برگشت به فروشنده). این فهرست مستقل از مشتریان AutoPro است و با آن‌ها همگام نمی‌شود.</p>
+        <h1>مشتریان و تأمین‌کنندگان
+            <PageHelp Title="طرف‌حساب‌ها">
+                <li><b>مشتری</b> در حوالهٔ فروش و برگشت از خرید انتخاب می‌شود.</li>
+                <li><b>تأمین‌کننده</b> در رسید خرید و برگشت به فروشنده انتخاب می‌شود.</li>
+                <li>این فهرست مستقل از مشتریان AutoPro است و با آن‌ها همگام نمی‌شود.</li>
+            </PageHelp>
+        </h1>
     </div>
     <div class="tp-hero-actions">
         <button type="button" class="btn-main tp-hero-new @(IsSupplier ? "is-supplier" : "is-customer")" @onclick="() => New(_tab)">＋ @NewButtonLabel</button>
@@ -327,11 +332,11 @@
         <span>
             @if (IsSupplier)
             {
-                <b>این طرف‌حساب «تأمین‌کننده» است.</b> <span>در فرم رسید خرید و برگشت به فروشنده انتخاب می‌شود و می‌تواند برایتأمین کالا الزامی باشد.</span>
+                <b>این طرف‌حساب «تأمین‌کننده» است.</b>
             }
             else
             {
-                <b>این طرف‌حساب «مشتری» است.</b> <span>در فرم حوالهٔ فروش و برگشت از خرید انتخاب می‌شود و خریدهای اعتباری به آن منتسب می‌گردد.</span>
+                <b>این طرف‌حساب «مشتری» است.</b>
             }
         </span>
     </div>
@@ -340,25 +345,21 @@
         <label class="tp-field" style="grid-column:1 / -1">
             <span>@NameHeader <b class="req">*</b></span>
             <input class="form-control" maxlength="180" data-required data-label="@NameHeader" placeholder="@NamePlaceholder" @bind="_form.Name" />
-            <span class="tp-hint">@(IsSupplier ? "نام شرکت، فروشگاه یا برند تأمین‌کننده را کامل بنویسید." : "نام شخص یا شرکت مشتری را کامل بنویسید.")</span>
         </label>
 
         <label class="tp-field">
             <span>@(IsSupplier ? "تلفن اصلی" : "موبایل اصلی")</span>
             <input class="form-control mono" maxlength="30" placeholder="@(IsSupplier ? "۰۲۱-۵۵۴۴۳۳۲۲" : "۰۹۱۲۱۲۳۴۵۶۷")" @bind="_form.Mobile" />
-            <span class="tp-hint">@(IsSupplier ? "شمارهٔ تماس دفتر یا انبار تأمین‌کننده." : "برای پیامک وضعیت سفارش و پیش‌فاکتور استفاده می‌شود.")</span>
         </label>
 
         <label class="tp-field">
             <span>تلفن دوم / داخلی</span>
             <input class="form-control mono" maxlength="30" @bind="_form.Phone" />
-            <span class="tp-hint">اختیاری؛ داخلی، واتس‌اپ یا شمارهٔ پاسخگویی دوم.</span>
         </label>
 
         <label class="tp-field">
             <span>شناسهٔ مالیاتی (کد ملی / اقتصادی)</span>
             <input class="form-control mono" maxlength="50" @bind="_form.TaxId" />
-            <span class="tp-hint">@(IsSupplier ? "برای رسید خرید رسمی و ثبت در سامانهٔ مودیان." : "برای صدور فاکتور رسمی و کسر مالیات.")</span>
         </label>
 
         <label class="tp-field">

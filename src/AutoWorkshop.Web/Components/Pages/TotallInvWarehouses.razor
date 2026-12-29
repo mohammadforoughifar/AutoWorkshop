@@ -7,7 +7,12 @@
 
 <PageTitle>مدیریت انبارها | انبار توتال</PageTitle>
 <TotallInventoryShell>
-<div class="page-head"><div><h1>مدیریت انبارها</h1><p>انبارهای ماژول توتال مستقل از انبارهای فعلی AutoPro نگه‌داری می‌شوند.</p></div><button class="btn-ghost" @onclick="New">＋ انبار تازه</button></div>
+<div class="page-head"><div><h1>مدیریت انبارها
+            <PageHelp Title="انبارها">
+                <li>انبارهای ماژول توتال مستقل از انبارهای AutoPro هستند.</li>
+                <li>هر کالا یک انبار پیش‌فرض دارد؛ انتقال بین انبارها با سند انجام می‌شود.</li>
+            </PageHelp>
+        </h1></div><button class="btn-ghost" @onclick="New">＋ انبار تازه</button></div>
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 

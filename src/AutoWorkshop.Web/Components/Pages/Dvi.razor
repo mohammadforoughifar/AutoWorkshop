@@ -9,8 +9,13 @@
 
 <div class="page-head">
     <div>
-        <h1><Icon Name="search" /> DVI و بازرسی فنی</h1>
-        <p>بازرسی DVI برای ثبت یافته‌های فنی این پذیرش است؛ چک‌لیست پایان کار هر ایستگاه جداگانه در صفحهٔ ایستگاه و پس از تعمیر تکمیل می‌شود.</p>
+        <h1><Icon Name="search" /> DVI و بازرسی فنی
+            <PageHelp Title="بازرسی DVI">
+                <li>یافته‌های فنی هر پذیرش اینجا ثبت می‌شود.</li>
+                <li>چک‌لیست پایان کار هر ایستگاه جداگانه و پس از تعمیر تکمیل می‌شود.</li>
+            </PageHelp>
+        </h1>
+        
         @if (_r is not null)
         {
             <p><span class="plate">@_r.PlateNumber</span> @_r.VehicleTitle · پذیرش @_r.ReceptionNumber</p>
@@ -29,7 +34,7 @@ else if (_dvi is null)
 {
     <div class="card" style="max-width:760px">
         <h3>شروع بازرسی DVI</h3>
-        <p style="color:var(--muted)">این بازرسی از چک‌لیست پایان کار ایستگاه‌ها جداست. هر تکنسین چک‌لیست ایستگاه خودش را بعد از انجام تعمیر تکمیل می‌کند.</p>
+        <p style="color:var(--muted)">این بازرسی از چک‌لیست پایان کار ایستگاه‌ها جداست.</p>
         <div class="grid grid-2">
             <div class="field"><label class="lbl">نام بازرس *</label><input class="form-control" @bind="_inspectorName" maxlength="120" /></div>
             <div class="field"><label class="lbl">یادداشت بازرسی</label><input class="form-control" @bind="_notes" maxlength="2000" /></div>
@@ -55,7 +60,7 @@ else
     <div class="grid job-layout" style="align-items:start">
         <div class="card">
             <h3><Icon Name="check-circle" /> چک‌لیست بازرسی</h3>
-            <p style="color:var(--muted);font-size:12.5px">چک‌لیست را با نام ایستگاه گروه‌بندی و ویرایش کنید. هر بند تازه‌ای که کارشناس ثبت کند، پس از ذخیره به انتهای همین چک‌لیست اضافه می‌شود؛ برای عکس از بخش پیوست استفاده کنید.</p>
+            <p style="color:var(--muted);font-size:12.5px">بند تازه پس از ذخیره به انتهای چک‌لیست اضافه می‌شود.</p>
             <div style="overflow-x:auto"><table class="table-w" style="min-width:1050px"><thead><tr><th>بخش / بند</th><th>نتیجه</th><th>یادداشت یافته</th><th>مارکر و عکس</th><th></th></tr></thead><tbody>
             @for (var i = 0; i < _items.Count; i++)
             {
@@ -100,7 +105,7 @@ else
 
             <div class="card">
                 <h3><Icon Name="receipt" /> پیگیری فنی و برآورد (اختیاری)</h3>
-                <p style="font-size:12px;color:var(--muted);margin-top:-6px">این ابزارها فقط وقتی لازم‌اند: «افزودن به برآورد» هزینهٔ تعمیر را برای مشتری پیش‌نویس می‌کند؛ «ردشده/موکول‌شده» تصمیم مشتری را ثبت می‌کند و امکان پیگیری بعدی می‌دهد.</p>
+                <p style="font-size:12px;color:var(--muted);margin-top:-6px">«افزودن به برآورد» پیش‌نویس هزینه برای مشتری می‌سازد؛ «ردشده/موکول‌شده» تصمیم مشتری را ثبت می‌کند.</p>
                 @if (SelectedItem is null) { <div class="empty">بندی انتخاب نشده است.</div> }
                 else
                 {

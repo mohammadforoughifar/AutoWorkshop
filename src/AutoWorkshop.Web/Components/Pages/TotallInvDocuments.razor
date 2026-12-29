@@ -8,7 +8,12 @@
 
 <PageTitle>اسناد انبار | انبار توتال</PageTitle>
 <TotallInventoryShell>
-<div class="page-head"><div><h1>اسناد انبار</h1><p>ثبت پیش‌نویس اسناد رسید، حواله و انتقال در دفتر مستقل توتال.</p></div><button class="btn-main" @onclick="New">＋ سند جدید</button></div>
+<div class="page-head"><div><h1>اسناد انبار
+            <PageHelp Title="اسناد انبار">
+                <li>پیش‌نویس رسید، حواله و انتقال در دفتر انبار توتال ثبت می‌شود.</li>
+                <li>سند پس از قطعی‌شدن در مانده و کاردکس اثر می‌گذارد.</li>
+            </PageHelp>
+        </h1></div><button class="btn-main" @onclick="New">＋ سند جدید</button></div>
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 <section class="card" style="margin-bottom:14px"><div class="grid grid-3" style="align-items:end">
@@ -34,7 +39,6 @@
      <header class="idoc-section-head">
       <div>
        <h3>شناسنامهٔ سند</h3>
-       <p>نوع سند و انبار، مبدأ و مقصد کالاها و اطلاعات تجاری سند را مشخص می‌کند.</p>
       </div>
      </header>
      <div class="idoc-meta">

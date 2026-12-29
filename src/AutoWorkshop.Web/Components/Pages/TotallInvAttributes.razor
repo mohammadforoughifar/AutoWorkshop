@@ -8,7 +8,12 @@
 <PageTitle>ویژگی‌های کالا | انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head">
-    <div><h1>ویژگی‌های کالا</h1><p>تعریف ویژگی‌های نوع‌دار، گزینه‌های مجاز و گروه مرتبط؛ مقادیر کالا در فرم کالا ثبت می‌شوند.</p></div>
+    <div><h1>ویژگی‌های کالا
+            <PageHelp Title="ویژگی‌های کالا">
+                <li>ویژگی نوع‌دار، گزینه‌های مجاز و گروه مرتبط را اینجا تعریف کنید.</li>
+                <li>مقدار هر ویژگی روی کالا در فرم تعریف کالا ثبت می‌شود.</li>
+            </PageHelp>
+        </h1></div>
     <button class="btn-ghost" @onclick="New">＋ ویژگی تازه</button>
 </div>
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }

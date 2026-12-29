@@ -7,7 +7,12 @@
 <PageTitle>کنترل کیفیت | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1><Icon Name="check-circle" /> کنترل کیفیت (QC)</h1><p>ثبت چک‌لیست پایان کار ایستگاه‌ها و بازرسی نهایی QC در این بخش انجام می‌شود. تا تأییدهای لازم کامل نشوند، خودرو آماده تحویل نمی‌شود.</p></div>
+    <div><h1><Icon Name="check-circle" /> کنترل کیفیت (QC)
+            <PageHelp Title="کنترل کیفیت">
+                <li>چک‌لیست پایان کار ایستگاه‌ها و بازرسی نهایی QC اینجا ثبت می‌شود.</li>
+                <li>تا تأیید همهٔ چک‌لیست‌ها، خودرو آمادهٔ تحویل نمی‌شود.</li>
+            </PageHelp>
+        </h1></div>
 </div>
 
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
@@ -17,7 +22,7 @@
     <Authorized>
         <div class="card" style="margin-bottom:16px">
             <h3><Icon Name="box" /> چک‌لیست پایان کار ایستگاه‌ها</h3>
-            <p style="font-size:12.5px;color:var(--muted)">چک‌لیست‌های تعریف‌شده توسط مدیر فقط در این بخش ثبت می‌شوند. تکنسین نتیجه و شرح موارد را پس از انجام کار ذخیره می‌کند؛ سپس از بخش ایستگاه کاری می‌تواند اتمام کار را تأیید کند.</p>
+            <p style="font-size:12.5px;color:var(--muted)">نتیجهٔ هر بند را ثبت کنید؛ تأیید اتمام کار در ایستگاه کاری انجام می‌شود.</p>
             @if (_checklistQueue.Count == 0)
             { <div class="empty">کار در حال انجامی با چک‌لیست ثبت‌شده برای ایستگاه شما پیدا نشد.</div> }
             else

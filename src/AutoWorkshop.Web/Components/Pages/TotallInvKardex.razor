@@ -13,12 +13,25 @@
 <style>
     /* ===================== کاردکس: سربرگ و ابزارها ===================== */
     .kx-actions { display:flex; gap:8px; flex-wrap:wrap; }
-    .kx-hero { border:1px dashed #c7d7ee; border-radius:16px; background:linear-gradient(180deg,#f7fbff,#fff); padding:26px 22px; text-align:center; }
-    .kx-hero h2 { margin:0 0 6px; font-size:17px; color:#1e3a5f; }
-    .kx-hero p { margin:0 auto 16px; max-width:560px; color:#64748b; font-size:12.5px; line-height:2; }
-    .kx-hero-steps { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
-    .kx-step { display:flex; align-items:center; gap:7px; background:#fff; border:1px solid #dbe6f3; border-radius:12px; padding:8px 12px; font-size:12px; font-weight:700; color:#334155; }
-    .kx-step b { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; background:#e8f1fb; color:#1d4f91; font-size:11px; }
+
+    /* ===================== نوار فیلتر داخل خود فرم ===================== */
+    .kx-filter { background:#fff; border:1px solid #e4eae7; border-radius:14px; padding:13px 15px 12px;
+                 box-shadow:0 5px 18px rgba(25,52,44,.045); margin-bottom:14px; }
+    .kx-filter-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,.9fr) auto;
+                      gap:10px; align-items:end; }
+    .kx-filter-field { display:flex; flex-direction:column; gap:5px; margin:0; min-width:0; }
+    .kx-filter-field > span { font-size:11.5px; font-weight:750; color:#6b7c8f; padding-inline-start:2px; }
+    .kx-filter-field .form-control, .kx-filter-field .form-select { height:42px; border-radius:11px; font-size:12.5px; }
+    .kx-filter-submit { display:flex; gap:8px; align-items:center; }
+    .kx-filter-submit .btn-main { height:42px; white-space:nowrap; }
+    .kx-presets { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px dashed #eef2f5; }
+    .kx-presets > span { font-size:11.5px; color:#8595a5; font-weight:700; }
+    .kx-presets button { border:1px solid #e4eae7; background:#fbfdfc; color:#4b6478; border-radius:999px;
+                         padding:5px 11px; font-family:inherit; font-size:11.5px; font-weight:700; cursor:pointer; }
+    .kx-presets button:hover { border-color:#bcd9cd; background:#f1f8f5; color:#0f766e; }
+    .kx-empty-state { padding:30px 16px; text-align:center; color:#8595a5; font-size:12.5px; }
+    @@media (max-width: 1100px) { .kx-filter-grid { grid-template-columns:1fr 1fr; } .kx-filter-submit { grid-column:1 / -1; } }
+    @@media (max-width: 640px) { .kx-filter-grid { grid-template-columns:1fr; } }
 
     /* ===================== کارت کالا و سوییچ حالت ===================== */
     .kx-product { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
@@ -91,9 +104,6 @@
     .kx-detail-box dt { color:#7b8a97; font-weight:600; }
     .kx-detail-box dd { margin:0; text-align:left; font-weight:800; font-variant-numeric:tabular-nums; direction:ltr; }
     @@media (max-width: 700px) { .kx-detail-grid { grid-template-columns:1fr; } }
-    .kx-filter-presets { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:12px; }
-    .kx-filter-presets > span { font-size:12px; color:#7b8a97; font-weight:700; }
-    .kx-filter-presets .btn-ghost { padding:5px 10px; font-size:11.5px; }
     @@media print {
         .kx-actions, .kx-modes, .totall-workspace-head { display:none !important; }
         .kx-scroll { max-height:none; overflow:visible; }
@@ -103,11 +113,15 @@
 
 <div class="page-head">
     <div>
-        <h1>کاردکس کالا</h1>
-        <p>گردش و ماندهٔ یک کالا در دفتر انبار. «کاردکس تعدادی» مقدار و «کاردکس ریالی» ارزش ریالی را جدا نشان می‌دهد تا اعداد مقدار و پول با هم قاطی نشوند.</p>
+        <h1>کاردکس کالا
+            <PageHelp Title="کاردکس کالا">
+                <li>کالا، انبار و بازهٔ شمسی را از نوار فیلتر همین صفحه انتخاب کنید؛ نتیجه بلافاصله در جدول می‌آید.</li>
+                <li><b>کاردکس تعدادی</b> مقدار و <b>کاردکس ریالی</b> ارزش را نشان می‌دهد؛ مقدار و پول با هم قاطی نمی‌شوند.</li>
+                <li>ماندهٔ ابتدای بازه از گردش‌های پیش از تاریخ شروع محاسبه می‌شود.</li>
+            </PageHelp>
+        </h1>
     </div>
     <div class="kx-actions">
-        <button class="btn-main" @onclick="OpenFilterModal"><Icon Name="search" Size="sm" /> انتخاب کالا و بازه</button>
         <button class="btn-ghost" disabled="@(_result is null)" @onclick="ExportCsvAsync"><Icon Name="download" Size="sm" /> خروجی CSV</button>
         <button class="btn-ghost" disabled="@(_result is null)" @onclick="PrintAsync"><Icon Name="file" Size="sm" /> چاپ</button>
     </div>
@@ -147,22 +161,54 @@
     </section>
 }
 
+<section class="kx-filter">
+    <div class="kx-filter-grid">
+        <label class="kx-filter-field">
+            <span>کالا</span>
+            <select class="form-select" value="@_productId" @onchange="OnProductChanged">
+                <option value="0">انتخاب کالا…</option>
+                @foreach (var p in _products) { <option value="@p.Id">@p.Code · @p.Name</option> }
+            </select>
+        </label>
+        <label class="kx-filter-field">
+            <span>انبار</span>
+            <select class="form-select" value="@_warehouseId" @onchange="OnWarehouseChanged">
+                <option value="0">همهٔ انبارها</option>
+                @foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }
+            </select>
+        </label>
+        <label class="kx-filter-field">
+            <span>از تاریخ</span>
+            <JalaliDateInput Value="@_from" ValueChanged="@(v => _from = v)" />
+        </label>
+        <label class="kx-filter-field">
+            <span>تا تاریخ</span>
+            <JalaliDateInput Value="@_to" ValueChanged="@(v => _to = v)" />
+        </label>
+        <div class="kx-filter-submit">
+            <button class="btn-main" disabled="@(_loading || _productId == 0)" @onclick="ApplyFiltersAsync">
+                <Icon Name="search" Size="sm" /> <span>نمایش کاردکس</span>
+            </button>
+        </div>
+    </div>
+    <div class="kx-presets">
+        <span>بازه:</span>
+        <button type="button" @onclick="() => ApplyPreset(7)">۷ روز</button>
+        <button type="button" @onclick="() => ApplyPreset(30)">۳۰ روز</button>
+        <button type="button" @onclick="() => ApplyPreset(90)">۳ ماه</button>
+        <button type="button" @onclick="ClearRangeAsync">همهٔ گردش</button>
+    </div>
+</section>
+
 @if (_loading)
 {
     <section class="card"><div class="empty">در حال محاسبهٔ کاردکس…</div></section>
 }
 else if (_result is null)
 {
-    <section class="kx-hero">
-        <h2>برای دیدن کاردکس، یک کالا و بازهٔ زمانی انتخاب کنید</h2>
-        <p>کاردکس تعدادی و ریالی از هم جدا محاسبه می‌شوند: مقدارها با واحد کالا و ارزش‌ها به ریال، هر کدام در نمای خودش.</p>
-        <div class="kx-hero-steps">
-            <span class="kx-step"><b>۱</b> کالا را انتخاب کنید</span>
-            <span class="kx-step"><b>۲</b> انبار و بازهٔ شمسی</span>
-            <span class="kx-step"><b>۳</b> نمای تعدادی یا ریالی</span>
-        </div>
-        <button class="btn-main" @onclick="OpenFilterModal"><Icon Name="search" Size="sm" /> انتخاب کالا و بازه</button>
-    </section>
+    <section class="card"><div class="kx-empty-state">
+        @(_productId == 0 ? "برای شروع، یک کالا انتخاب کنید." : "برای این بازه گردشی ثبت نشده است.")
+    </div></section>
 }
 else
 {
@@ -341,44 +387,6 @@ else
     </section>
 }
 
-<TotallModal Open="@_filterModalOpen" Title="تنظیم کاردکس" Subtitle="کالا، انبار و بازهٔ زمانی (تاریخ شمسی) را انتخاب کنید." ConfirmOnClose="false" OnClose="CloseFilterModal">
-    <div class="grid grid-2" style="align-items:end">
-        <label>
-            کالا *
-            <select class="form-select" @bind="_productId">
-                <option value="0">انتخاب کالا</option>
-                @foreach (var p in _products) { <option value="@p.Id">@p.Code · @p.Name</option> }
-            </select>
-        </label>
-        <label>
-            انبار
-            <select class="form-select" @bind="_warehouseId">
-                <option value="0">همهٔ انبارها</option>
-                @foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }
-            </select>
-        </label>
-        <label>
-            از تاریخ (شمسی)
-            <JalaliDateInput Value="@_from" ValueChanged="@(v => _from = v)" />
-        </label>
-        <label>
-            تا تاریخ (شمسی)
-            <JalaliDateInput Value="@_to" ValueChanged="@(v => _to = v)" />
-        </label>
-    </div>
-    <div class="kx-filter-presets">
-        <span>بازهٔ سریع:</span>
-        <button type="button" class="btn-ghost" @onclick="() => ApplyPreset(7)">۷ روز</button>
-        <button type="button" class="btn-ghost" @onclick="() => ApplyPreset(30)">۳۰ روز</button>
-        <button type="button" class="btn-ghost" @onclick="() => ApplyPreset(90)">۳ ماه</button>
-        <button type="button" class="btn-ghost" @onclick="ClearRange">همهٔ گردش</button>
-    </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-        <button class="btn-ghost" @onclick="CloseFilterModal">انصراف</button>
-        <button class="btn-main" disabled="@(_loading || _productId == 0)" @onclick="ApplyFiltersAsync">نمایش کاردکس</button>
-    </div>
-</TotallModal>
-
 <TotallModal Open="@(_selectedEntry is not null)" Title="@(_selectedEntry is null ? "جزئیات گردش" : $"سند {_selectedEntry.Number}")" Subtitle="جزئیات ردیف انتخاب‌شده؛ مقدار و ارزش جدا نمایش داده می‌شود." ConfirmOnClose="false" OnClose="CloseEntryDetails">
     @if (_selectedEntry is not null)
     {
@@ -431,7 +439,7 @@ else
     private int _productId, _warehouseId;
     private DateTime? _from, _to;
     private string? _error;
-    private bool _loading, _filterModalOpen, _diagnosing;
+    private bool _loading, _diagnosing;
     private KxMode _mode = KxMode.Qty;
 
     private int _inRows => _result?.Rows.Count(r => r.InQty > 0) ?? 0;
@@ -457,22 +465,38 @@ else
     }
 
     private void SetMode(KxMode mode) => _mode = mode;
-    private void OpenFilterModal() => _filterModalOpen = true;
-    private void CloseFilterModal() => _filterModalOpen = false;
 
-    private void ApplyPreset(int days)
+    private async Task OnProductChanged(ChangeEventArgs e)
+    {
+        _productId = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        if (_from is null && _to is null)
+        {
+            _to = DateTime.Today;
+            _from = DateTime.Today.AddDays(-29);
+        }
+        if (_productId > 0) await LoadAsync(); else _result = null;
+    }
+
+    private async Task OnWarehouseChanged(ChangeEventArgs e)
+    {
+        _warehouseId = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        if (_productId > 0) await LoadAsync();
+    }
+
+    private async Task ApplyPreset(int days)
     {
         _to = DateTime.Today;
         _from = DateTime.Today.AddDays(-(days - 1));
+        if (_productId > 0) await LoadAsync();
     }
 
-    private void ClearRange() { _from = null; _to = null; }
-
-    private async Task ApplyFiltersAsync()
+    private async Task ClearRangeAsync()
     {
-        _filterModalOpen = false;
-        await LoadAsync();
+        _from = null; _to = null;
+        if (_productId > 0) await LoadAsync();
     }
+
+    private async Task ApplyFiltersAsync() => await LoadAsync();
 
     private void ShowEntryDetails(Totall.TotallInvKardexRow row) => _selectedEntry = row;
     private void CloseEntryDetails() => _selectedEntry = null;

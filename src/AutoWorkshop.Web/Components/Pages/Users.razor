@@ -6,7 +6,12 @@
 <PageTitle>مدیریت کاربران | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1><Icon Name="user" /> ‍<Icon Name="briefcase" /> مدیریت کاربران و نقش‌ها</h1><p>فقط مدیر سیستم به این صفحه دسترسی دارد. رمزها به‌صورت هش‌شده (PBKDF2) ذخیره می‌شوند و هیچ‌وقت متن ساده نیستند.</p></div>
+    <div><h1><Icon Name="user" /> ‍<Icon Name="briefcase" /> مدیریت کاربران و نقش‌ها
+            <PageHelp Title="کاربران و نقش‌ها">
+                <li>فقط مدیر سیستم به این صفحه دسترسی دارد.</li>
+                <li>رمزها هش‌شده (PBKDF2) ذخیره می‌شوند و متن ساده جایی نگه‌داری نمی‌شود.</li>
+            </PageHelp>
+        </h1></div>
 </div>
 
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }

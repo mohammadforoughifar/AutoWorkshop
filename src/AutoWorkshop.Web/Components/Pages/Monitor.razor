@@ -10,10 +10,15 @@
 <PageTitle>مانیتورینگ زنده | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1><Icon Name="monitor" /> مانیتورینگ زنده تعمیرگاه <span class="live-dot @(_hubConnected ? "" : "off")"></span></h1>
+    <div><h1><Icon Name="monitor" /> مانیتورینگ زنده تعمیرگاه <span class="live-dot @(_hubConnected ? "" : "off")"></span>
+            <PageHelp Title="مانیتورینگ زنده">
+                <li>هر خودرو در ایستگاهی دیده می‌شود که الان رویش کار می‌شود.</li>
+                <li>اتصال با SignalR زنده است؛ نشانگر قرمز یعنی ارتباط قطع شده.</li>
+            </PageHelp>
+        </h1>
     <span class="badge @(_hubConnected ? "badge-green" : "badge-red")"><Icon Name="monitor-network" /> @(_hubConnected ? "زنده با SignalR" : "قطع — تلاش برای اتصال…")</span>
     @if (_lastEvent is not null) { <span class="badge badge-amber pop-once" @key="_eventSeq"><Icon Name="bolt" /> @_lastEvent</span> }
-    <p>هر خودرو زنده در همان ایستگاهی است که الان رویش کار می‌شود — نمای داخلی تعمیرگاه و پیش‌نمایش نمای مشتری.</p></div>
+    </div>
     <div style="display:flex;gap:8px;align-items:center">
         <span class="badge badge-slate">آخرین به‌روزرسانی: @_lastUpdate</span>
         <button class="btn-ghost" @onclick="LoadAsync"><Icon Name="refresh" /> تازه‌سازی</button>
@@ -141,7 +146,7 @@ else
                     }
                     @if (_selectedOrders.All(o => o.Services.Count == 0)) { <div style="color:var(--muted)">هنوز کاری ثبت نشده؛ به محض شروع تعمیر اینجا می‌بینید.</div> }
                 </div>
-                <div class="customer-note"><Icon Name="pin" /> این فقط یک دموی نمای مشتری است؛ در نسخه نهایی مشتری با یک لینک امن مخصوص خودش (بدون ورود به سیستم) همین صفحه را می‌بیند — بدون قیمت‌ها و جزئیات داخلی.</div>
+                <div class="customer-note"><Icon Name="pin" /> این یک دموی نمای مشتری است؛ مشتری با لینک امن خودش همین صفحه را بدون قیمت و جزئیات داخلی می‌بیند.</div>
             }
         </div>
     </div>

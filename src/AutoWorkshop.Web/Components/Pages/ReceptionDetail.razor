@@ -12,7 +12,13 @@ else if (_r is null) { <div class="empty">در حال بارگذاری…</div> 
 else
 {
     <div class="page-head">
-        <div><h1><Icon Name="receipt" /> پذیرش @_r.ReceptionNumber</h1>
+        <div><h1><Icon Name="receipt" /> پذیرش @_r.ReceptionNumber
+            <PageHelp Title="پروندهٔ پذیرش">
+                <li>وضعیت، خدمات، درخواست قطعه، برآورد و فاکتور همین پذیرش از این صفحه پیگیری می‌شود.</li>
+                <li>برگ پذیرش، پیش‌فاکتور و فاکتور از دکمه‌های سربرگ چاپ می‌شوند.</li>
+                <li>DVI و بازرسی در صفحهٔ جداگانه ثبت می‌شود.</li>
+            </PageHelp>
+        </h1>
         <p><span class="plate">@_r.PlateNumber</span> @_r.VehicleTitle · مالک: @_r.OwnerName <span class="mono">@_r.OwnerMobile</span></p></div>
         <div style="display:flex;gap:8px;align-items:center">
             <span class="badge @Labels.StatusCss(_r.Status)">@Labels.Status(_r.Status)</span>

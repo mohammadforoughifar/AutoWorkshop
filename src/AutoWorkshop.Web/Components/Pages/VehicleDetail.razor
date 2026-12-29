@@ -11,7 +11,12 @@ else
 {
     <div style="margin-bottom:12px"><BackButton Text="برگشت به صفحه قبل (پذیرش)" Fallback="/receptions" /></div>
     <div class="page-head">
-        <div><h1><Icon Name="car" /> @_v.Brand @_v.Model</h1><p><span class="plate">@_v.PlateNumber</span> &nbsp; VIN: <span class="mono">@_v.Vin</span> · سال @_v.ProductionYear · @_v.Color</p></div>
+        <div><h1><Icon Name="car" /> @_v.Brand @_v.Model
+            <PageHelp Title="پروندهٔ خودرو">
+                <li>تاریخچهٔ مالکیت، پذیرش‌ها، کسری‌ها و بازرسی‌های این خودرو یک‌جا دیده می‌شود.</li>
+                <li>برای مراجعهٔ مجدد، «پذیرش جدید برای این خودرو» را بزنید.</li>
+            </PageHelp>
+        </h1><p><span class="plate">@_v.PlateNumber</span> &nbsp; VIN: <span class="mono">@_v.Vin</span> · سال @_v.ProductionYear · @_v.Color</p></div>
         <a class="btn-main" href="/receptions/new">＋ پذیرش جدید برای این خودرو</a>
     </div>
 

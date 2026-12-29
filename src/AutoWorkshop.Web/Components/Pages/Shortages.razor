@@ -10,12 +10,13 @@
 <div class="sh-hero">
     <div>
         <span class="sh-kicker">گردش کسری · سفارش خرید</span>
-        <h1><Icon Name="receipt" /> پرونده‌های کسری قطعه و خرید</h1>
-        <p>
-            این فرم فقط <b>سفارش خرید</b> را ثبت می‌کند؛ به محض ثبت سفارش، درخواست به‌صورت خودکار در فهرست
-            <b>بازرگانی</b> ظاهر می‌شود. موعد رسیدن قطعه به تاریخ <b>شمسی</b> ثبت می‌گردد و اگر مشتری منصرف شود،
-            سفارش لغو و از فهرست خرید بازرگانی خارج می‌شود.
-        </p>
+        <h1><Icon Name="receipt" /> پرونده‌های کسری قطعه و خرید
+            <PageHelp Title="پروندهٔ کسری">
+                <li>با ثبت سفارش، درخواست خودکار در فهرست بازرگانی ظاهر می‌شود.</li>
+                <li>موعد رسیدن قطعه به تاریخ شمسی ثبت می‌شود.</li>
+                <li>«مشتری منصرف شد» سفارش خرید را لغو می‌کند؛ پرونده در تاریخچه می‌ماند.</li>
+            </PageHelp>
+        </h1>
     </div>
 </div>
 
@@ -126,10 +127,7 @@ else
                         <button class="btn-ghost" @onclick="() => DecideAsync(ShortageDecision.ReleaseTemporary)"><Icon Name="arrow-up-right" /> ترخیص موقت</button>
                         <button class="btn-danger-sh" @onclick="DeclineAsync" disabled="@_busy"><Icon Name="ban" /> مشتری منصرف شد</button>
                     </div>
-                    <div class="sh-hint">
-                        با «مشتری منصرف شد» سفارش خرید لغو، درخواست قطعه بسته و پرونده از فهرست فعال بازرگانی حذف می‌شود
-                        (در تاریخچه باقی می‌ماند).
-                    </div>
+                    <div class="sh-hint">با «مشتری منصرف شد» سفارش خرید لغو و پرونده از فهرست فعال حذف می‌شود.</div>
 
                     <h4 class="sh-h4"><Icon Name="cart" /> ثبت / ویرایش سفارش خرید</h4>
                     <div class="sh-form3">

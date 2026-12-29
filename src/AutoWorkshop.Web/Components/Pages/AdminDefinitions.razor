@@ -5,7 +5,12 @@
 
 <PageTitle>تعاریف و تنظیمات | اتوپرو</PageTitle>
 <div class="page-head">
-    <div><h1><Icon Name="gear" /> تعاریف و تنظیمات پایه</h1><p>اقلام همراه خودرو، ایستگاه‌های کاری و تکنسین‌ها از اینجا تعریف و مدیریت می‌شوند و بلافاصله در فرم‌ها دیده می‌شوند.</p></div>
+    <div><h1><Icon Name="gear" /> تعاریف و تنظیمات پایه
+            <PageHelp Title="تعاریف پایه">
+                <li>اقلام همراه، ایستگاه‌های کاری، تکنسین‌ها و الگوی چک‌لیست هر ایستگاه از اینجا تعریف می‌شود.</li>
+                <li>تغییر هر مورد بلافاصله در فرم‌های پذیرش و ایستگاه دیده می‌شود.</li>
+            </PageHelp>
+        </h1></div>
 </div>
 
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
@@ -68,7 +73,7 @@
 
 <div class="card" style="margin-top:16px">
     <h3><Icon Name="check-circle" /> الگوی چک‌لیست پایان کار هر ایستگاه</h3>
-    <p style="font-size:12.5px;color:var(--muted)">تکنسین بعد از انجام تعمیر و پیش از اتمام کار ایستگاه، این موارد را بررسی می‌کند. الگو هنگام ارجاع کار روی همان سفارش کپی می‌شود؛ ویرایش بعدی فقط روی سفارش‌های جدید اثر دارد.</p>
+    <p style="font-size:12.5px;color:var(--muted)">الگو هنگام ارجاع کار روی سفارش کپی می‌شود؛ ویرایش بعدی فقط روی سفارش‌های جدید اثر دارد.</p>
     <div class="grid grid-2" style="align-items:end">
         <div class="field"><label class="lbl">ایستگاه</label>
             <select class="form-select" value="@_checklistStationId" @onchange="ChangeChecklistStationAsync">

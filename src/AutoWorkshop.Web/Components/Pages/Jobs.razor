@@ -7,7 +7,12 @@
 <PageTitle>Job View و سود هر کار | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1><Icon Name="briefcase" /> Job View / مدیریت کار و سود</h1><p>اجرت و قطعات هر کار را جداگانه ببینید، سود برنامه‌ای و واقعی را مقایسه کنید و کارهای موکول‌شده را بدون تغییر انبار یا برآورد مشتری به کار فعال منتقل کنید.</p></div>
+    <div><h1><Icon Name="briefcase" /> Job View / مدیریت کار و سود
+            <PageHelp Title="کار و سود">
+                <li>اجرت و قطعات هر کار جدا محاسبه می‌شود؛ سود برنامه‌ای با سود واقعی مقایسه می‌شود.</li>
+                <li>کار موکول‌شده را می‌توان بدون تغییر انبار یا برآورد مشتری به کار فعال منتقل کرد.</li>
+            </PageHelp>
+        </h1></div>
     <button class="btn-main" @onclick="() => _showCreate = !_showCreate">@( _showCreate ? "بستن فرم" : "＋ کار جدید")</button>
 </div>
 
@@ -25,7 +30,7 @@
 {
     <div class="card" style="margin-bottom:16px;border-color:var(--teal)">
         <h3><Icon Name="plus" /> ساخت کار جدید</h3>
-        <p style="color:var(--muted);font-size:12.5px">می‌توانید از ردیف‌های برآورد، خدمات و درخواست‌های همان کار ایستگاه استفاده کنید یا ردیف دستی اجرت/قطعه اضافه کنید. ساخت کار موجودی را کم نمی‌کند و درخواست قطعه جدید نمی‌سازد.</p>
+        <p style="color:var(--muted);font-size:12.5px">ردیف‌ها از برآورد، خدمات و درخواست‌های همان ایستگاه می‌آیند؛ ساخت کار موجودی را کم نمی‌کند.</p>
         <div class="grid grid-3">
             <div class="field"><label class="lbl">پذیرش *</label>
                 <select class="form-select" value="@_formReceptionId" @onchange="OnFormReceptionChanged">
@@ -123,7 +128,7 @@
 
 <div class="card" style="margin-bottom:16px">
     <h3><Icon Name="search" /> خدمات DVI ردشده و موکول‌شده</h3>
-    <p style="color:var(--muted);font-size:12.5px">این خدمات از چک‌لیست بازرسی آمده‌اند و تغییر موجودی یا فاکتور نمی‌دهند. خدمت موکول‌شده را می‌توان به کار موکول‌شده Job View تبدیل کرد.</p>
+    <p style="color:var(--muted);font-size:12.5px">این خدمات از چک‌لیست بازرسی آمده‌اند و موجودی یا فاکتور را تغییر نمی‌دهند.</p>
     @if (_dviServices.Count == 0) { <div class="empty">خدمتی با این فیلتر نیست.</div> }
     else
     {
@@ -178,9 +183,9 @@
                 <div class="source-box"><b>برنامه‌ریزی‌شده</b><div>درآمد: @Labels.Money(job.PlannedRevenue)</div><div>هزینه: @Labels.Money(job.PlannedLaborCost + job.PlannedPartsCost)</div><div style="font-size:16px;color:var(--teal-dark)">سود: @Labels.Money(job.PlannedGrossProfit)</div></div>
                 <div class="source-box"><b>واقعی ثبت‌شده</b><div>درآمد: @Labels.Money(job.ActualRevenue)</div><div>هزینه: @Labels.Money(job.ActualLaborCost + job.ActualPartsCost)</div><div style="font-size:16px;color:var(--teal-dark)">سود: @Labels.Money(job.ActualGrossProfit)</div></div>
             </div>
-            <p style="font-size:11.5px;color:var(--muted)">مبالغ واقعی فقط از تعداد، فروش واحد و هزینه واحد واقعی همین ردیف‌ها محاسبه می‌شود. همگام‌سازی، مصرف انبار یا فاکتور را تغییر نمی‌دهد.</p>
+            <p style="font-size:11.5px;color:var(--muted)">مبالغ واقعی از همین ردیف‌ها محاسبه می‌شود؛ همگام‌سازی انبار یا فاکتور را تغییر نمی‌دهد.</p>
             @if (job.Lines.Any(l => l.LineType == WorkshopJobLineType.Labor && l.SourceServiceId is not null && l.UnitCostPrice == 0))
-            { <div class="alert-ok" style="font-size:12px">برای خدمات واردشده از ایستگاه، «هزینه نیروی کار» را در ستون هزینه واحد برنامه‌ای/واقعی تکمیل کنید؛ مبلغ خدمت موجود فقط درآمد خدمت/فاکتور است.</div> }
+            { <div class="alert-ok" style="font-size:12px">برای این خدمات، «هزینه نیروی کار» را در ستون هزینه واحد تکمیل کنید.</div> }
 
             @if (job.Lines.Any(l => l.SourceServiceId is not null || l.SourcePartRequestId is not null))
             { <button class="btn-ghost" style="margin-bottom:8px" @onclick="SyncSelectedAsync"><Icon Name="refresh" /> همگام‌سازی واقعی از ایستگاه/انبار</button> }
@@ -222,7 +227,7 @@
             }
             else
             {
-                <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><h4><Icon Name="arrow-right" /> انتقال کار موکول‌شده</h4><p style="font-size:12px;color:var(--muted)">یک snapshot فعال جدید برای همین پذیرش ساخته می‌شود؛ کار موکول‌شده و سابقهٔ آن حفظ می‌ماند.</p>
+                <div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:12px"><h4><Icon Name="arrow-right" /> انتقال کار موکول‌شده</h4><p style="font-size:12px;color:var(--muted)">یک snapshot فعال جدید ساخته می‌شود؛ کار موکول‌شده حفظ می‌ماند.</p>
                     <div class="grid grid-2"><div class="field"><label class="lbl">انتقال به کار ایستگاه (اختیاری)</label><select class="form-select" @bind="_targetWorkOrderId"><option value="0">— همان پذیرش، بدون لینک ایستگاه —</option>@foreach (var o in _targetOrders) { <option value="@o.Id">@o.WorkStationName · @Labels.WorkOrderStatus(o.Status)</option> }</select></div><div class="field"><label class="lbl">انتقال به برآورد (اختیاری)</label><select class="form-select" @bind="_targetEstimateId"><option value="0">— بدون لینک برآورد —</option>@foreach (var e in _targetEstimates) { <option value="@e.Id">نسخه @e.Revision · @e.Title</option> }</select></div></div>
                     <input class="form-control" style="margin-top:8px" @bind="_transferNote" maxlength="1000" placeholder="یادداشت انتقال" /><button class="btn-main" style="margin-top:8px" @onclick="TransferSelectedAsync">ساخت کار فعال از این کار موکول‌شده</button>
                 </div>

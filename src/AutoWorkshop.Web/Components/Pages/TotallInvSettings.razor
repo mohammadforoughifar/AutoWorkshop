@@ -25,7 +25,7 @@
     .set-panel { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
     .set-panel-head { padding: 16px 18px 13px; border-bottom: 1px solid #f0f5f2; display: flex; align-items: flex-start; gap: 12px; }
     .set-panel-icon { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; display: grid; place-items: center; background: #eff7f5; color: var(--teal-dark); }
-    .set-panel-head h2 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+    .set-panel-head h2 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--ink); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .set-panel-head p { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.8; }
     .set-body { padding: 6px 18px 18px; }
 
@@ -43,6 +43,10 @@
         background: #f4f8f6; border: 1px solid var(--line); border-radius: 11px;
     }
     .set-inline-note { font-size: 11px; color: var(--muted); }
+    .set-sample { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 13px;
+                  border-radius: 11px; background: #f7fbf9; border: 1px dashed #dcefe9; }
+    .set-sample span { font-size: 11.5px; color: #64748b; font-weight: 700; }
+    .set-sample b { margin-inline-start: auto; font-size: 13px; letter-spacing: .5px; color: #0f766e; }
 
     .set-switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; margin: 0; font-size: 12px; font-weight: 600; color: #334155; }
     .set-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
@@ -78,8 +82,13 @@
 
 <div class="page-head">
     <div>
-        <h1>تنظیمات انبار توتال</h1>
-        <p>قواعد ارزش‌گذاری، کدینگ و یکپارچگی — مستقل از تنظیمات موجودی تعمیرگاه AutoPro.</p>
+        <h1>تنظیمات انبار توتال
+            <PageHelp Title="تنظیمات انبار">
+                <li>قواعد ارزش‌گذاری، کدینگ و یکپارچگی، مستقل از تنظیمات موجودی AutoPro.</li>
+                <li>تغییر روش قیمت‌گذاری، دفتر و ماندهٔ اسناد قطعی را بازسازی می‌کند.</li>
+            </PageHelp>
+        </h1>
+        
     </div>
     <span class="badge @(_form.AllowNegativeStock ? "badge-amber" : "badge-green")">موجودی منفی: @(_form.AllowNegativeStock ? "مجاز" : "قفل")</span>
 </div>
@@ -112,15 +121,19 @@ else
                     <header class="set-panel-head">
                         <span class="set-panel-icon"><Icon Name="box" /></span>
                         <div>
-                            <h2>قواعد گردش و ارزش‌گذاری</h2>
-                            <p>پایهٔ محاسبهٔ بهای تمام‌شده و کنترل مانده در همهٔ اسناد قطعی توتال.</p>
+                            <h2>قواعد گردش و ارزش‌گذاری
+                                <PageHelp Title="ارزش‌گذاری">
+                                    <li><b>روش قیمت‌گذاری</b> مبنای خروج کالا است؛ تغییرش دفتر و ماندهٔ اسناد قطعی را بازسازی می‌کند.</li>
+                                    <li><b>موجودی منفی</b> اگر قفل باشد، خروج بیش از مانده رد می‌شود.</li>
+                                    <li>پیش از تغییر در محیط عملیاتی، نسخهٔ پشتیبان بگیرید.</li>
+                                </PageHelp>
+                            </h2>
                         </div>
                     </header>
                     <div class="set-body">
                         <div class="set-row">
                             <div class="set-row-text">
                                 <b>روش قیمت‌گذاری پیش‌فرض</b>
-                                <small>مبنای ارزش‌گذاری خروج کالا؛ تغییر آن دفتر و ماندهٔ همهٔ اسناد قطعی را با هم بازسازی می‌کند.</small>
                             </div>
                             <div class="set-row-field">
                                 <select class="form-select" @bind="_form.CostingMethod">
@@ -133,7 +146,6 @@ else
                         <div class="set-row">
                             <div class="set-row-text">
                                 <b>اجازهٔ موجودی منفی</b>
-                                <small>اگر قفل باشد، قطعی‌سازی خروج بیشتر از مانده رد می‌شود؛ برای انبارهای امانی می‌توانید آزاد کنید.</small>
                             </div>
                             <div class="set-row-field">
                                 <label class="set-switch">
@@ -142,10 +154,6 @@ else
                                     <span>@(_form.AllowNegativeStock ? "مجاز است" : "قفل است")</span>
                                 </label>
                             </div>
-                        </div>
-                        <div class="set-callout is-warn">
-                            <Icon Name="warning" Size="sm" />
-                            <span>تغییر «روش قیمت‌گذاری» در یک تراکنش، دفتر و ماندهٔ اسناد قطعی توتال را بازسازی می‌کند و ممکن است زمان‌بر باشد. پیش از تغییر در محیط عملیاتی، نسخهٔ پشتیبان بگیرید.</span>
                         </div>
                     </div>
                 </section>
@@ -156,15 +164,18 @@ else
                     <header class="set-panel-head">
                         <span class="set-panel-icon"><Icon Name="receipt" /></span>
                         <div>
-                            <h2>مالیات و عوارض</h2>
-                            <p>مقادیر پیش‌فرضی که هنگام تعریف کالا و ثبت سند به‌صورت خودکار پیشنهاد می‌شوند.</p>
+                            <h2>مالیات و عوارض
+                                <PageHelp Title="مالیات و عوارض">
+                                    <li>این نرخ‌ها هنگام تعریف کالای تازه پیشنهاد می‌شوند و در هر کالا قابل بازنویسی‌اند.</li>
+                                    <li>نرخ گمرکی برای کالاهای وارداتی است.</li>
+                                </PageHelp>
+                            </h2>
                         </div>
                     </header>
                     <div class="set-body">
                         <div class="set-row">
                             <div class="set-row-text">
                                 <b>مالیات بر ارزش افزوده</b>
-                                <small>نرخ پیش‌فرض مالیات؛ روی کالای تازه اعمال می‌شود و در هر کالا قابل بازنویسی است.</small>
                             </div>
                             <div class="set-row-field">
                                 <input class="form-control" type="number" min="0" max="100" step="0.01" @bind="_form.DefaultVatRate" />
@@ -174,16 +185,11 @@ else
                         <div class="set-row">
                             <div class="set-row-text">
                                 <b>عوارض گمرکی</b>
-                                <small>نرخ پیش‌فرض عوارض برای کالاهای وارداتی.</small>
                             </div>
                             <div class="set-row-field">
                                 <input class="form-control" type="number" min="0" max="100" step="0.01" @bind="_form.DefaultDutyRate" />
                                 <span class="set-suffix">٪</span>
                             </div>
-                        </div>
-                        <div class="set-callout is-info">
-                            <Icon Name="help" Size="sm" />
-                            <span>این نرخ‌ها ذخیره می‌شوند؛ به‌دلیل یکسان‌سازی فیلدهای مالیات سند، فعلاً در جمع مبلغ اسناد اعمال نمی‌شوند و فقط در تعریف کالا و فاکتور استفاده می‌شوند.</span>
                         </div>
                     </div>
                 </section>
@@ -194,15 +200,18 @@ else
                     <header class="set-panel-head">
                         <span class="set-panel-icon"><Icon Name="tag" /></span>
                         <div>
-                            <h2>ساختار کدینگ کالا</h2>
-                            <p>قالب تولید خودکار کد کالا بر پایهٔ کد گروه.</p>
+                            <h2>ساختار کدینگ کالا
+                                <PageHelp Title="ساختار کدینگ">
+                                    <li>کد نهایی از «کد گروه + جداکننده + شمارهٔ کالا» ساخته می‌شود.</li>
+                                    <li>اگر تولید خودکار فعال باشد، در فرم کالا کد پیشنهاد می‌شود و قابل ویرایش است.</li>
+                                </PageHelp>
+                            </h2>
                         </div>
                     </header>
                     <div class="set-body">
                         <div class="set-row">
                             <div class="set-row-text">
                                 <b>تولید خودکار کد از گروه</b>
-                                <small>اگر فعال باشد، هنگام تعریف کالا کد از پیشوند گروه ساخته می‌شود و می‌توانید دستی ویرایش کنید.</small>
                             </div>
                             <div class="set-row-field">
                                 <label class="set-switch">
@@ -213,28 +222,28 @@ else
                             </div>
                         </div>
                         <div class="set-row">
-                            <div class="set-row-text"><b>طول کد گروه</b><small>تعداد رقم‌های بخش گروه در کد نهایی (۱ تا ۶).</small></div>
+                            <div class="set-row-text"><b>طول کد گروه</b></div>
                             <div class="set-row-field">
                                 <input class="form-control" type="number" min="1" max="6" @bind="_form.CategoryCodeLength" />
                                 <span class="set-suffix">رقم</span>
                             </div>
                         </div>
                         <div class="set-row">
-                            <div class="set-row-text"><b>طول بخش کد کالا</b><small>تعداد رقم‌های شمارهٔ سریال کالا در کد نهایی (۱ تا ۱۰).</small></div>
+                            <div class="set-row-text"><b>طول بخش کد کالا</b></div>
                             <div class="set-row-field">
                                 <input class="form-control" type="number" min="1" max="10" @bind="_form.ProductCodeLength" />
                                 <span class="set-suffix">رقم</span>
                             </div>
                         </div>
                         <div class="set-row">
-                            <div class="set-row-text"><b>جداکنندهٔ بخش‌ها</b><small>مثلاً «-» یا «/»؛ خالی یعنی بدون جداکننده.</small></div>
+                            <div class="set-row-text"><b>جداکنندهٔ بخش‌ها</b></div>
                             <div class="set-row-field">
                                 <input class="form-control" maxlength="10" placeholder="خالی، -، / ..." @bind="_form.CodeDelimiter" />
                             </div>
                         </div>
-                        <div class="set-callout is-info">
-                            <Icon Name="help" Size="sm" />
-                            <span>نمونهٔ کد با تنظیمات فعلی: <b class="mono" data-fa-digits="off">@CodeSample</b></span>
+                        <div class="set-sample">
+                            <span>نمونهٔ کد با این تنظیمات</span>
+                            <b class="mono" data-fa-digits="off">@CodeSample</b>
                         </div>
                     </div>
                 </section>
@@ -245,8 +254,12 @@ else
                     <header class="set-panel-head">
                         <span class="set-panel-icon"><Icon Name="link" /></span>
                         <div>
-                            <h2>یکپارچگی AutoPro و توتال</h2>
-                            <p>پیش‌بررسی فقط‌خواندنی؛ کد/بارکد و مانده‌ها را مقایسه می‌کند و هیچ تغییری اعمال نمی‌کند.</p>
+                            <h2>یکپارچگی AutoPro و توتال
+                                <PageHelp Title="یکپارچگی AutoPro">
+                                    <li>کد، بارکد و مانده‌های کاتالوگ قدیم و توتال را مقایسه می‌کند.</li>
+                                    <li>گزارش فقط‌خواندنی است و هیچ داده‌ای تغییر نمی‌کند؛ مجوز cutover هم صادر نمی‌کند.</li>
+                                </PageHelp>
+                            </h2>
                         </div>
                         <button class="btn-ghost" style="margin-inline-start:auto" disabled="@_unificationLoading" @onclick="LoadUnificationDryRunAsync">
                             <Icon Name="refresh" Size="sm" /> <span>@(_unificationLoading ? "در حال بررسی…" : "اجرای پیش‌بررسی")</span>

@@ -10,8 +10,13 @@
     <header class="part-request-hero">
         <div>
             <span class="part-request-eyebrow">اتوپرو · کارتابل انبار</span>
-            <h1>درخواست‌های قطعه</h1>
-            <p>درخواست‌ها بر اساس خودروی پذیرش گروه‌بندی شده‌اند؛ هر سطر یک درخواست مستقل است. تحویل قطعی، حوالهٔ خروج توتال می‌سازد و به همین درخواست پیوند می‌خورد.</p>
+            <h1>درخواست‌های قطعه
+                <PageHelp Title="صندوق درخواست قطعه">
+                    <li>هر سطر یک درخواست مستقل است و بر اساس خودروی پذیرش گروه‌بندی شده.</li>
+                    <li>تحویل قطعی، حوالهٔ خروج توتال می‌سازد و به همین درخواست پیوند می‌خورد.</li>
+                    <li>اگر موجودی کافی نباشد، کالای جانشین/سازگار پیشنهاد می‌شود.</li>
+                </PageHelp>
+            </h1>
         </div>
         <div class="part-request-hero-note"><IconChip Name="@UiIcons.Clipboard" Tone="violet" Size="lg" Class="part-request-hero-icon" /><div><b>فرآیند</b><small>درخواست <Icon Name="arrow-left" /> تصمیم انبار <Icon Name="arrow-left" /> حوالهٔ توتال</small></div></div>
     </header>
@@ -182,7 +187,7 @@
                         <span><b>درخواست‌دهنده:</b> @(string.IsNullOrWhiteSpace(_actionRequest.RequestedByName) ? "—" : _actionRequest.RequestedByName)</span>
                         <span><b>تعداد درخواستی:</b> @_actionRequest.Quantity</span>
                     </div>
-                    <p>با ثبت، سند حواله در توتال قطعی می‌شود، موجودی همان انبار کسر و سند به این درخواست پیوند می‌خورد. کالا با کد/بارکد دقیق تطبیق داده می‌شود و واحد و تنظیمات رهگیری باید با کاتالوگ کارگاه یکسان باشد. <a href="/inv/doc-types">تعریف نوع سند حواله</a></p>
+                    <p class="pr-modal-note">با ثبت، حوالهٔ توتال قطعی و موجودی همان انبار کسر می‌شود. <a href="/inv/doc-types">نوع سند حواله</a></p>
                     @if (_warehouses.Count == 0) { <div class="alert-err">انبار فعالی در توتال ندارید؛ ابتدا از <a href="/inv/warehouses">تعریف انبارها</a> یک انبار فعال و پیش‌فرض انتخاب کنید.</div> }
                     <div class="part-request-delivery-fields">
                         <label>انبار خروج *<select class="form-select" @bind="_totallWarehouseId"><option value="0">انتخاب انبار</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name @(warehouse.IsDefault ? "· پیش‌فرض" : "")</option> }</select></label>
@@ -201,7 +206,7 @@
         <div class="part-request-modal-backdrop"><section class="part-request-bulk-modal" role="dialog" aria-modal="true">
             <div class="part-request-modal-icon"><Icon Name="check" /> </div><span class="part-request-eyebrow">تأیید گروهی</span>
             <h2>تأیید @(_bulkProgressTotal > 0 ? _bulkProgressTotal : PendingFilteredRequests.Count()) درخواست؟</h2>
-            <p>فقط موارد «در انتظار تصمیم» مطابق فیلتر فعلی تأیید می‌شوند. تأیید، موجودی را کم نمی‌کند؛ حوالهٔ توتال هنگام تحویل هر درخواست ثبت خواهد شد.</p>
+            <p>فقط موارد «در انتظار تصمیم» با فیلتر فعلی تأیید می‌شوند؛ موجودی کم نمی‌شود.</p>
             @if (_bulkProgressTotal > 0) { <div class="part-request-bulk-progress">در حال پردازش @_bulkProgress از @_bulkProgressTotal درخواست…</div> }
             <div class="part-request-modal-actions"><button type="button" class="btn-ghost" disabled="@_busy" @onclick="() => _showBulkApproveConfirm = false">بازگشت</button><button type="button" class="part-request-bulk-button" disabled="@_busy || !PendingFilteredRequests.Any()" @onclick="ApproveAllFilteredAsync">@(_busy ? "در حال تأیید…" : "تأیید همه")</button></div>
         </section></div>

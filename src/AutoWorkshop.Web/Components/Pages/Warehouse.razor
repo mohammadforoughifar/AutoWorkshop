@@ -7,7 +7,12 @@
 <PageTitle>انبار | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1><Icon Name="box" /> انبار حرفه‌ای</h1><p>مدیریت کالا و گزارش‌های انبار. رسیدگی به درخواست‌های قطعه در کارتابل یکپارچه و گروه‌بندی‌شده بر اساس خودرو انجام می‌شود.</p></div>
+    <div><h1><Icon Name="box" /> انبار حرفه‌ای
+            <PageHelp Title="انبار">
+                <li>مدیریت کالا و گزارش‌های انبار در این صفحه است.</li>
+                <li>رسیدگی به درخواست‌های قطعه در کارتابل یکپارچه و گروه‌بندی‌شده بر اساس خودرو انجام می‌شود.</li>
+            </PageHelp>
+        </h1></div>
 </div>
 
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
@@ -62,10 +67,10 @@
 
 <details class="card" style="margin-bottom:16px">
     <summary style="cursor:pointer;font-weight:800"><Icon Name="receipt" /> اسناد انبار (پیش‌نویس و کاردکس چندانباره)</summary>
-    <p style="color:var(--muted)">در تولید، قطعی‌سازی فقط پس از migration، ارزش‌گذاری و تطبیق مانده‌ها مجاز است؛ گزارش زیر فقط‌خواندنی است و خودش داده‌ای را تغییر نمی‌دهد.</p>
+    <p class="wh-note">گزارش فقط‌خواندنی است.</p>
     @if (_inventoryStocks.Any(s => s.Quantity > 0 && !s.IsOpeningValueReviewed))
     {
-        <div class="alert-err">ارزش افتتاحیهٔ مانده‌های قدیمی باید با تأیید مسئول انبار/مالی ثبت شود؛ قیمت خرید فعلی به‌طور خودکار جایگزین ارزش تاریخی نمی‌شود.</div>
+        <div class="alert-err">ارزش افتتاحیهٔ این مانده‌ها هنوز تأیید نشده است.</div>
         <table class="table-w"><thead><tr><th>کالا</th><th>انبار</th><th>تعداد افتتاحیه</th><th>بهای واحد تأییدشده</th><th></th></tr></thead><tbody>
         @foreach (var s in _inventoryStocks.Where(s => s.Quantity > 0 && !s.IsOpeningValueReviewed))
         {
@@ -160,7 +165,7 @@
 
 <details class="card" style="margin-bottom:16px">
     <summary style="cursor:pointer;font-weight:800"><Icon Name="chart" /> گزارش موجودی و کاردکس مقداری/ریالی</summary>
-    <p style="color:var(--muted)">گزارش فقط‌خواندنی است. در کاردکس، ماندهٔ قبل از تاریخ شروع جداگانه محاسبه می‌شود تا فیلتر بازه، گردش‌های پیشین را از مانده حذف نکند.</p>
+    <p class="wh-note">ماندهٔ قبل از تاریخ شروع جداگانه محاسبه می‌شود.</p>
     <div class="grid grid-4" style="margin-top:12px">
         <select class="form-select" @bind="_stockReportWarehouseId">
             <option value="">همهٔ انبارها</option>
@@ -231,7 +236,7 @@
     <summary style="cursor:pointer;font-weight:800"><Icon Name="calculator" /> بازسازی آزمایشی ارزش دفتر (فقط مدیر)</summary>
     <AuthorizeView Roles="Admin">
         <Authorized>
-            <p style="color:var(--muted)">ابتدا dry-run فقط‌خواندنی اجرا کنید. بازسازی بر اساس تاریخ سند، دفتر و ارزش مانده‌ها را تغییر می‌دهد، مقدار کالا را تغییر نمی‌دهد و فقط در صورت عبور کنترل‌ها و فعال‌بودن مجاز posting قابل اعمال است.</p>
+            <p class="wh-note">ابتدا پیش‌نمایش بگیرید؛ مقدار کالا تغییر نمی‌کند، فقط ارزش دفتر بازسازی می‌شود.</p>
             <div style="display:flex;gap:8px;align-items:center">
                 <button class="btn-main" @onclick="PreviewValuationRebuildAsync">پیش‌نمایش بازسازی</button>
                 @if (_valuationRebuild is { CanApply: true, Applied: false })
@@ -262,7 +267,7 @@
 
 <details class="card" style="margin-bottom:16px">
     <summary style="cursor:pointer;font-weight:800"><Icon Name="shield" /> پیش‌بررسی فنی cutover (بدون تغییر داده)</summary>
-    <p style="font-size:13px;color:var(--muted)">این بررسی فقط وضعیت فنی را می‌خواند؛ migration اجرا نمی‌کند و قطعی‌سازی را فعال نمی‌کند. حتی در صورت موفقیت، تأیید مسئول و پنجرهٔ عملیاتی لازم است.</p>
+    <p class="wh-note">فقط وضعیت فنی خوانده می‌شود؛ تأیید مسئول همچنان لازم است.</p>
     <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
         <button class="btn-main" @onclick="LoadInventoryCutoverReadinessAsync">اجرای پیش‌بررسی read-only</button>
         @if (_cutoverReadiness is not null)
@@ -296,7 +301,7 @@
     <div>
         <span class="part-request-eyebrow">کارتابل مستقل انبار</span>
         <h2>صندوق درخواست قطعه</h2>
-        <p>درخواست‌ها به تفکیک خودرو و در قالب جدول تک‌سطره نمایش داده می‌شوند؛ تأیید، رد، کسری و ساخت حوالهٔ خروج توتال از همان ردیف انجام می‌شود.</p>
+        <p>تأیید، رد، کسری و ساخت حوالهٔ خروج، از همان ردیف درخواست.</p>
         <div class="warehouse-request-summary"><span><b>@PendingCount</b> در انتظار تصمیم</span><span><b>@ApprovedCount</b> آمادهٔ حواله</span></div>
     </div>
     <a class="btn-main" href="/part-requests">بازکردن صندوق درخواست‌ها <Icon Name="arrow-left" /> </a>
