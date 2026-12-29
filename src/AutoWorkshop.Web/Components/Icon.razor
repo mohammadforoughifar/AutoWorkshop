@@ -1,0 +1,27 @@
+@* آیکن خطی ۲۴×۲۴ — inline SVG و همرنگ متن (currentColor). بدون CDN، بدون فونت آیکن. *@
+<svg class="@CssClass" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
+     @attributes="Extra">@((MarkupString)AutoWorkshop.Web.Services.IconPaths.Get(Name))</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "dot";
+
+    /// <summary>sm | md (پیش‌فرض) | lg | xl</summary>
+    [Parameter] public string? Size { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Extra { get; set; }
+
+    private string CssClass => string.Join(" ", new[]
+    {
+        "aw-icon",
+        (Size ?? "").ToLowerInvariant() switch
+        {
+            "sm" => "aw-icon-sm",
+            "lg" => "aw-icon-lg",
+            "xl" => "aw-icon-xl",
+            _ => ""
+        },
+        Class ?? ""
+    }.Where(part => !string.IsNullOrWhiteSpace(part)));
+}

@@ -9,7 +9,7 @@
 <PageTitle>اسناد انبار | انبار توتال</PageTitle>
 <TotallInventoryShell>
 <div class="page-head"><div><h1>اسناد انبار</h1><p>ثبت پیش‌نویس اسناد رسید، حواله و انتقال در دفتر مستقل توتال.</p></div><button class="btn-main" @onclick="New">＋ سند جدید</button></div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 <section class="card" style="margin-bottom:14px"><div class="grid grid-3" style="align-items:end">
  <label>جستجو<input class="form-control" @bind="_search" @bind:event="oninput" @bind:after="LoadAsync" placeholder="شماره یا شرح" /></label>
@@ -20,95 +20,285 @@
     <div class="totall-grid-toolbar"><h3>فهرست اسناد <span class="badge badge-slate">@_page.TotalCount</span></h3><span>صفحه @_pageNo از @TotalPages</span></div>
 
  @if(_page.Items.Count==0){<div class="empty">سندی یافت نشد.</div>}else{<div style="overflow:auto;max-height:75vh"><table class="table-w"><thead><tr><th>شماره / تاریخ</th><th>نوع و انبار</th><th>مبلغ</th><th>وضعیت</th><th></th></tr></thead><tbody>
- @foreach(var d in _page.Items){<tr @key="d.Id"><td><b>@d.Number</b><small style="display:block;color:var(--muted)">@JalaliDate(d.Date) · @d.LineCount ردیف</small></td><td><span class="totall-doc-type-icon">@d.DocTypeIcon</span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(d.DocTypeColor)"></span>@d.DocTypeName<small style="display:block;color:var(--muted)">@d.WarehouseName @(d.CounterWarehouseName is null?"":$" → {d.CounterWarehouseName}") @(d.PartyName is null?"":$" · {d.PartyName}")</small></td><td>@d.TotalValue.ToString("N2")</td><td>@StatusName(d.Status)</td><td><button class="btn-ghost" @onclick="()=>EditAsync(d.Id)">بازکردن</button></td></tr>}
+ @foreach(var d in _page.Items){<tr @key="d.Id"><td><b>@d.Number</b><small style="display:block;color:var(--muted)">@JalaliDate(d.Date) · @d.LineCount ردیف</small></td><td><span class="totall-doc-type-icon">@d.DocTypeIcon</span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(d.DocTypeColor)"></span>@d.DocTypeName<small style="display:block;color:var(--muted)">@d.WarehouseName @(d.CounterWarehouseName is null?"":$" · به {d.CounterWarehouseName}") @(d.PartyName is null?"":$" · {d.PartyName}")</small></td><td>@d.TotalValue.ToString("N0")</td><td>@StatusName(d.Status)</td><td><RowActionButton IconName="eye" Label="بازکردن سند" OnClick="@(()=>EditAsync(d.Id))" /></td></tr>}
  </tbody></table></div>}
 <div class="totall-pagination"><button class="btn-ghost" disabled="@(_pageNo <= 1)" @onclick="PreviousPageAsync">قبلی</button><span>نمایش @(_page.Items.Count == 0 ? 0 : (_pageNo - 1) * _pageSize + 1) تا @Math.Min(_pageNo * _pageSize, _page.TotalCount)</span><button class="btn-ghost" disabled="@(_pageNo >= TotalPages)" @onclick="NextPageAsync">بعدی</button></div>
 </section>
-<TotallModal Open="@_modalOpen" Title="@ModalTitle" VariantClass="totall-document-dialog" Subtitle="ثبت دقیق گردش انبار · کلیدهای میانبر: Enter حرکت، F2 ردیف تازه، F1 ثبت نهایی" OnClose="CloseModal">
- @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
- <div class="totall-doc-entry" data-totall-doc-entry>
-  <div class="totall-doc-entry-head"><div><strong>@(_form.Id == 0 ? "سند جدید · پیش‌نویس تا زمان ثبت نهایی" : $"سند {_form.Number} · {StatusName(_currentStatus)}")</strong><small>نوع سند و انبار را مشخص کنید، سپس کالاها و مقادیر را وارد کنید.</small></div><span class="totall-doc-created-at">زمان ثبت پایگاه داده: @(_createdAt is null ? "پس از اولین ذخیره ثبت می‌شود" : UtcDisplay(_createdAt.Value))</span></div>
-  @if (_form.Id > 0) { <div><span class="badge badge-slate">@StatusName(_currentStatus)</span></div> }
-  <div class="totall-doc-head-grid">
-   <label>نوع سند *<select class="form-select" data-required data-label="نوع سند" data-empty="0" @bind="_form.DocTypeId" @bind:after="TypeChanged"><option value="0">انتخاب کنید</option>@foreach(var t in _types.Where(x=>x.IsActive)){<option value="@t.Id">@t.Icon @t.Name</option>}</select>@if(_currentType is not null){<small><span class="totall-doc-type-icon">@_currentType.Icon</span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(_currentType.Color)"></span>@_currentType.NatureTitle</small>}</label>
-   <label>انبار مبدأ *<select class="form-select" data-required data-label="انبار مبدأ" data-empty="0" @bind="_form.WarehouseId" @bind:after="WarehouseChangedAsync"><option value="0">انتخاب کنید</option>@foreach(var w in _warehouses){<option value="@w.Id">@w.Name</option>}</select></label>
-   @if(_currentType?.IsTransfer==true){<label>انبار مقصد *<select class="form-select" data-required data-label="انبار مقصد" @bind="_form.CounterWarehouseId"><option value="">انتخاب کنید</option>@foreach(var w in _warehouses.Where(x=>x.Id!=_form.WarehouseId)){<option value="@w.Id">@w.Name</option>}</select></label>}
-   <label>طرف حساب@(_currentType?.RequiresParty==true ? " *" : " (اختیاری)")
-    <select class="form-select" data-label="طرف حساب" data-required="@(_currentType?.RequiresParty == true ? "true" : null)" @bind="_form.PartyId">
-     <option value="">@(ActivePartyCount == 0 ? "طرف‌حسابی تعریف نشده است" : "انتخاب کنید")</option>
-     @foreach(var p in PartyOptions){<option value="@p.Id">@p.Name · @(p.Type==Totall.TotallPartyType.Supplier?"تأمین‌کننده":"مشتری")</option>}
-    </select>
-    <small class="field-hint">@PartyHint</small>
-    @if (ActivePartyCount == 0) { <a class="btn-ghost totall-doc-party-add" href="/inv/parties" target="_blank" rel="noopener">＋ تعریف طرف‌حساب</a> }
-   </label>
-   <label>تاریخ سند شمسی *<JalaliDateInput Value="@_form.Date" ValueChanged="DocumentDateChanged" /></label>
-   <label>شماره مرجع<input class="form-control" maxlength="50" @bind="_form.RefNumber" placeholder="شماره فاکتور یا حوالهٔ مرجع" /></label>
-   <label style="grid-column:1/-1">شرح سند<textarea class="form-control" rows="2" maxlength="2000" @bind="_form.Description" placeholder="توضیحات تکمیلی (اختیاری)"></textarea></label>
+<TotallModal Open="@_modalOpen" Title="@ModalTitle" VariantClass="totall-document-dialog idoc-dialog" Subtitle="ثبت گردش انبار در دفتر مستقل توتال" OnClose="CloseModal">
+ <div class="idoc" data-totall-doc-entry>
+  @if (_error is not null) { <div class="alert-err idoc-alert"><Icon Name="warning" /> @_error</div> }
+
+  <div class="idoc-body">
+   <div class="idoc-main">
+    <section class="idoc-section">
+     <header class="idoc-section-head">
+      <div>
+       <h3>شناسنامهٔ سند</h3>
+       <p>نوع سند و انبار، مبدأ و مقصد کالاها و اطلاعات تجاری سند را مشخص می‌کند.</p>
+      </div>
+     </header>
+     <div class="idoc-meta">
+      <label class="idoc-field">
+       <span class="idoc-label">نوع سند <b class="idoc-req">*</b></span>
+       <select class="form-select" data-required data-label="نوع سند" data-empty="0" @bind="_form.DocTypeId" @bind:after="TypeChanged">
+        <option value="0">انتخاب کنید</option>
+        @foreach(var t in _types.Where(x=>x.IsActive)){<option value="@t.Id">@t.Icon @t.Name</option>}
+       </select>
+       @if(_currentType is not null)
+       {
+        <small class="idoc-hint"><span class="totall-doc-type-icon">@_currentType.Icon</span><span class="totall-doc-type-color-chip" style="background-color:@SafeColor(_currentType.Color)"></span>@_currentType.NatureTitle</small>
+       }
+      </label>
+      <label class="idoc-field">
+       <span class="idoc-label">انبار مبدأ <b class="idoc-req">*</b></span>
+       <select class="form-select" data-required data-label="انبار مبدأ" data-empty="0" @bind="_form.WarehouseId" @bind:after="WarehouseChangedAsync">
+        <option value="0">انتخاب کنید</option>
+        @foreach(var w in _warehouses){<option value="@w.Id">@w.Name</option>}
+       </select>
+      </label>
+      @if(_currentType?.IsTransfer==true)
+      {
+       <label class="idoc-field">
+        <span class="idoc-label">انبار مقصد <b class="idoc-req">*</b></span>
+        <select class="form-select" data-required data-label="انبار مقصد" @bind="_form.CounterWarehouseId">
+         <option value="">انتخاب کنید</option>
+         @foreach(var w in _warehouses.Where(x=>x.Id!=_form.WarehouseId)){<option value="@w.Id">@w.Name</option>}
+        </select>
+       </label>
+      }
+      <label class="idoc-field">
+       <span class="idoc-label">تاریخ سند <b class="idoc-req">*</b></span>
+       <JalaliDateInput Value="@_form.Date" ValueChanged="DocumentDateChanged" />
+      </label>
+      <div class="idoc-field">
+       <span class="idoc-label">طرف حساب @if(_currentType?.RequiresParty==true){<b class="idoc-req">*</b>}else{<small class="idoc-optional">اختیاری</small>}</span>
+       <select class="form-select" aria-label="طرف حساب" data-label="طرف حساب" data-required="@(_currentType?.RequiresParty == true ? "true" : null)" @bind="_form.PartyId">
+        <option value="">@(ActivePartyCount == 0 ? "طرف‌حسابی تعریف نشده است" : "انتخاب کنید")</option>
+        @foreach(var p in PartyOptions){<option value="@p.Id">@p.Name · @(p.Type==Totall.TotallPartyType.Supplier?"تأمین‌کننده":"مشتری")</option>}
+       </select>
+       <small class="idoc-hint">@PartyHint</small>
+       @if (ActivePartyCount == 0) { <a class="idoc-link" href="/inv/parties" target="_blank" rel="noopener">تعریف طرف‌حساب در تب تازه</a> }
+      </div>
+      <label class="idoc-field">
+       <span class="idoc-label">شماره مرجع</span>
+       <input class="form-control" maxlength="50" @bind="_form.RefNumber" placeholder="شماره فاکتور یا حوالهٔ مرجع" />
+      </label>
+      <label class="idoc-field idoc-field--wide">
+       <span class="idoc-label">شرح سند <small class="idoc-optional">اختیاری</small></span>
+       <textarea class="form-control" rows="2" maxlength="2000" @bind="_form.Description" placeholder="توضیح کوتاه دربارهٔ این سند"></textarea>
+      </label>
+     </div>
+    </section>
+
+    <section class="idoc-section idoc-section--lines">
+     <header class="idoc-section-head idoc-section-head--row">
+      <div>
+       <h3>ردیف‌های کالا <span class="idoc-count">@_form.Lines.Count</span></h3>
+       <p>کالا را انتخاب کنید؛ ویژگی‌ها، موجودی و رهگیری همان ردیف باز می‌شود.</p>
+       @if (_form.WarehouseId > 0)
+       {
+        <p class="idoc-scope">
+         کالاهای انبار «@WarehouseName(_form.WarehouseId)»: <b>@_products.Count</b> از @_allProducts.Count کالای فعال
+         @if (_loadingProductScope) { <span> · در حال بارگذاری…</span> }
+         else if (_showAllProducts) { <span> · نمایش همهٔ کالاها فعال است</span> }
+        </p>
+       }
+      </div>
+      <div class="idoc-section-tools">
+       @if (_form.WarehouseId > 0)
+       {
+        <label class="idoc-check" title="کالاهایی که هنوز در این انبار موجودی ندارند هم نمایش داده شوند">
+         <input type="checkbox" @bind="_showAllProducts" @bind:after="RefreshProductScopeAsync" />
+         <span>نمایش همهٔ کالاها</span>
+        </label>
+       }
+       <button type="button" class="btn-ghost idoc-add" data-doc-add-line @onclick="AddLine">＋ افزودن ردیف <span class="btn-key">(F2)</span></button>
+      </div>
+     </header>
+
+     @if (_form.WarehouseId > 0 && !_loadingProductScope && _products.Count == 0)
+     {
+      <div class="alert-err idoc-inline-alert"><Icon Name="warning" /> برای انبار «@WarehouseName(_form.WarehouseId)» کالایی پیدا نشد. ابتدا با سند رسید موجودی ثبت کنید یا گزینهٔ «نمایش همهٔ کالاها» را فعال کنید.</div>
+     }
+
+     @if (_form.Lines.Count == 0)
+     {
+      <div class="idoc-empty">
+       <span class="idoc-empty-icon"><Icon Name="box" Size="lg" /></span>
+       <strong>هنوز ردیفی اضافه نشده است</strong>
+       <small>برای شروع، اولین ردیف کالا را اضافه کنید.</small>
+       <button type="button" class="btn-ghost idoc-empty-add" @onclick="AddLine"><Icon Name="plus" Size="sm" /> افزودن ردیف</button>
+      </div>
+     }
+     else
+     {
+      <div class="idoc-lines">
+       <div class="idoc-line-head" aria-hidden="true">
+        <span></span>
+        <span>کالا</span>
+        <span>مقدار</span>
+        <span>مبلغ واحد (ریال)</span>
+        <span>تخفیف (ریال)</span>
+        <span>مالیات (٪)</span>
+        <span class="idoc-head-end">جمع ردیف</span>
+        <span></span>
+       </div>
+       @for(var i=0;i<_form.Lines.Count;i++)
+       {
+        var l=_form.Lines[i];
+        var product=_allProducts.FirstOrDefault(x=>x.Id==l.ProductId);
+        <article class="idoc-line" @key="l">
+         <div class="idoc-line-main">
+          <div class="idoc-line-no-cell"><span class="idoc-line-no">@ToPersianDigits((i+1).ToString())</span></div>
+          <div class="idoc-field idoc-field--product">
+           <span class="idoc-label">کالا <b class="idoc-req">*</b></span>
+           @if (_products.Count > 12)
+           {
+            <input class="form-control idoc-line-search" type="search" autocomplete="off" aria-label="جستجوی کالا در این ردیف" title="جستجوی کد یا نام کالا در این ردیف" placeholder="جستجو…" value="@LineSearchText(l)" @oninput="e => SetLineSearch(l, e.Value?.ToString())" />
+           }
+           <select class="form-select" aria-label="کالا" data-required data-label="کالا" data-empty="0" @bind="l.ProductId" @bind:after="()=>ProductChanged(l)">
+            <option value="0">@(_products.Count == 0 ? "کالایی برای این انبار نیست" : "انتخاب کالا")</option>
+            @foreach(var p in LineProducts(l)){<option value="@p.Id">@p.Code · @p.Name@(ProductSuffix(p))</option>}
+           </select>
+          </div>
+          <label class="idoc-field">
+           <span class="idoc-label">مقدار <b class="idoc-req">*</b></span>
+           <input class="form-control" type="number" min="1" step="1" data-required data-label="مقدار" @bind="l.Quantity" />
+           <small class="idoc-hint">@((product?.Unit) ?? "واحد کالا")</small>
+          </label>
+          <label class="idoc-field">
+           <span class="idoc-label">مبلغ واحد <small class="idoc-optional">ریال</small></span>
+           <input class="form-control mono" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="مبلغ واحد" value="@Labels.MoneyText(l.UnitPrice)" @oninput="e => l.UnitPrice = ParseMoney(e)" />
+           <small class="field-hint" data-money-hint>ورودی به ریال</small>
+          </label>
+          <label class="idoc-field">
+           <span class="idoc-label">تخفیف <small class="idoc-optional">ریال</small></span>
+           <input class="form-control mono" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="تخفیف" value="@Labels.MoneyText(l.Discount)" @oninput="e => l.Discount = ParseMoney(e)" />
+           <small class="field-hint" data-money-hint>ورودی به ریال</small>
+          </label>
+          <div class="idoc-field">
+           <span class="idoc-label">مالیات <small class="idoc-optional">٪</small></span>
+           <input class="form-control" type="number" min="0" max="100" step="1" aria-label="نرخ مالیات" @bind="l.VatRate" />
+           <label class="idoc-check idoc-check--tight"><input type="checkbox" @bind="l.IsVatIncluded" /><span>مشمول</span></label>
+          </div>
+          <div class="idoc-amount">
+           <span class="idoc-label">جمع ردیف</span>
+           <b>@Labels.Num(LineTotal(l))</b>
+           <small>ریال</small>
+          </div>
+          <div class="idoc-line-del"><RowActionButton IconName="trash" Label="حذف ردیف" Tone="danger" OnClick="@(()=>RemoveLine(l))" /></div>
+         </div>
+
+         @if(product is not null)
+         {
+          <div class="idoc-line-meta">
+           <span class="idoc-chip">@product.Unit</span>
+           @if(_form.WarehouseId > 0){<span class="idoc-chip idoc-chip--accent">موجودی این انبار: <b>@FaQty(WarehouseQuantity(product.Id))</b></span>}
+           <span class="idoc-chip">موجودی کل: <b>@product.TotalStock.ToString("N0")</b></span>
+           <span class="idoc-chip @(product.TrackBatch ? "idoc-chip--warn" : "")">@(product.TrackBatch ? "بچ لازم" : "بدون رهگیری بچ")</span>
+           <span class="idoc-chip @(product.TrackSerial ? "idoc-chip--warn" : "")">@(product.TrackSerial ? "سریال لازم" : "بدون رهگیری سریال")</span>
+           <span class="idoc-chip @(product.TrackExpiry ? "idoc-chip--warn" : "")">@(product.TrackExpiry ? "تاریخ انقضا لازم" : "بدون رهگیری انقضا")</span>
+          </div>
+
+          @if(product.AttributeDetails.Count>0)
+          {
+           <div class="idoc-attrs">
+            <div class="idoc-attrs-head">
+             <span>ویژگی‌های کالا</span>
+             <small>@product.AttributeDetails.Count ویژگی · @(product.AttributeDetails.Count(a => a.IsRequired)) الزامی</small>
+            </div>
+            <div class="idoc-attrs-grid">
+             @foreach(var a in product.AttributeDetails)
+             {
+              var v=FindAttribute(l,a.AttributeId);
+              <label class="idoc-field idoc-field--attr">
+               <span class="idoc-label">@a.AttributeName @if(a.IsRequired){<b class="idoc-req">*</b>} @if(!string.IsNullOrWhiteSpace(a.Unit)){<small class="idoc-optional">(@a.Unit)</small>}</span>
+               @if(a.ValueType==Totall.AttributeValueType.List){<select class="form-select" value="@v.OptionId" @onchange="e=>SetAttributeOption(l,a.AttributeId,e.Value?.ToString())"><option value="">انتخاب</option>@foreach(var option in a.Options){<option value="@option.Id">@option.Title</option>}</select>}
+               else if(a.ValueType==Totall.AttributeValueType.Boolean){<select class="form-select" value="@BoolText(v.BoolValue)" @onchange="e=>SetAttributeBool(l,a.AttributeId,e.Value?.ToString())"><option value="">انتخاب</option><option value="true">بله</option><option value="false">خیر</option></select>}
+               else if(a.ValueType==Totall.AttributeValueType.Number){<input class="form-control" type="number" step="1" value="@NumberInput(v.NumberValue)" @onchange="e=>SetAttributeNumber(l,a.AttributeId,e.Value?.ToString())" />}
+               else if(a.ValueType==Totall.AttributeValueType.Date){<input class="form-control" type="date" value="@DateInput(v.DateValue)" @onchange="e=>SetAttributeDate(l,a.AttributeId,e.Value?.ToString())" />}
+               else {<input class="form-control" value="@v.TextValue" @onchange="e=>SetAttributeText(l,a.AttributeId,e.Value?.ToString())" />}
+              </label>
+             }
+            </div>
+           </div>
+          }
+         }
+
+         <details class="idoc-more" open="@(product is not null && (product.TrackBatch || product.TrackSerial || product.TrackExpiry))">
+          <summary>
+           <span class="idoc-more-title">رهگیری و یادداشت ردیف</span>
+           <small>@TrackingSummary(product, l)</small>
+          </summary>
+          <div class="idoc-more-grid">
+           <label class="idoc-field">
+            <span class="idoc-label">شماره بچ</span>
+            <input class="form-control" maxlength="50" @bind="l.BatchNo" />
+           </label>
+           <label class="idoc-field">
+            <span class="idoc-label">شماره سریال</span>
+            <input class="form-control" maxlength="80" @bind="l.SerialNo" />
+           </label>
+           <label class="idoc-field">
+            <span class="idoc-label">تاریخ انقضا شمسی</span>
+            <JalaliDateInput Value="@l.ExpiryDate" ValueChanged="@(v=>l.ExpiryDate=v)" />
+           </label>
+           <label class="idoc-field idoc-field--wide">
+            <span class="idoc-label">توضیح ردیف <small class="idoc-optional">اختیاری</small></span>
+            <input class="form-control" maxlength="300" @bind="l.Description" />
+           </label>
+          </div>
+         </details>
+        </article>
+       }
+      </div>
+     }
+    </section>
+   </div>
+
+   <aside class="idoc-aside">
+    <div class="idoc-sum">
+     <div class="idoc-sum-head"><span>جمع سند</span><small>@_form.Lines.Count ردیف</small></div>
+     <div class="idoc-sum-rows">
+      <div class="idoc-sum-row"><span>مبلغ اقلام</span><b>@Labels.Num(LinesGross)</b></div>
+      <div class="idoc-sum-row"><span>تخفیف</span><b class="idoc-neg">@Labels.Num(LinesDiscount)</b></div>
+      <div class="idoc-sum-row"><span>مالیات بر ارزش افزوده</span><b>@Labels.Num(LinesVat)</b></div>
+     </div>
+     <div class="idoc-grand">
+      <small>قابل پرداخت</small>
+      <b>@Labels.Num(LinesTotal)</b>
+      <span>ریال · معادل @Labels.RialToToman(LinesTotal) تومان</span>
+     </div>
+    </div>
+    <div class="idoc-aside-block">
+     <div class="idoc-aside-top"><span class="idoc-aside-title">وضعیت سند</span><span class="idoc-status @StatusCss(_currentStatus)">@StatusName(_currentStatus)</span></div>
+     <p>@StatusNote(_currentStatus)</p>
+     <span class="idoc-stamp">@(_createdAt is null ? "پس از اولین ذخیره، زمان ثبت نمایش داده می‌شود." : $"زمان ثبت: {UtcDisplay(_createdAt.Value)}")</span>
+    </div>
+   </aside>
   </div>
-  <div class="totall-doc-lines-head">
-   <div><h3>ردیف‌های کالا <span class="badge badge-slate">@_form.Lines.Count</span></h3>
-    <small>ویژگی‌های تعریف‌شده برای هر کالا پس از انتخاب آن در همان ردیف باز می‌شوند.</small>
-    @if (_form.WarehouseId > 0)
+
+  <footer class="idoc-dock">
+   <div class="idoc-dock-info">
+    <span class="idoc-dock-total">جمع سند <b>@Labels.Rial(LinesTotal)</b></span>
+    <span class="idoc-dock-hint">ثبت نهایی گردش و ماندهٔ مستقل توتال را به‌روزرسانی می‌کند.</span>
+   </div>
+   <div class="idoc-dock-actions">
+    <button type="button" class="btn-ghost" @onclick="New">سند تازه</button>
+    @if(_currentStatus==Totall.InvDocStatus.Draft)
     {
-     <small class="totall-doc-scope-note">
-      کالاهای انبار «@WarehouseName(_form.WarehouseId)»: <b>@_products.Count</b> از @_allProducts.Count کالای فعال
-      @if (_loadingProductScope) { <span> · در حال بارگذاری…</span> }
-      else if (_showAllProducts) { <span> · نمایش همهٔ کالاها فعال است</span> }
-     </small>
+     @if(_form.Id>0){<button type="button" class="btn-ghost idoc-btn-danger" @onclick="DeleteAsync">حذف پیش‌نویس</button>}
+     <button type="button" class="btn-ghost" disabled="@_saving" @onclick="SaveAsync">ذخیرهٔ پیش‌نویس</button>
+     @if(_form.Id>0){<button type="button" class="btn-ghost" @onclick='()=>RunActionAsync("confirm")'>قطعی‌سازی</button>}
+     <button type="button" class="btn-main" data-doc-register disabled="@_saving" @onclick="RegisterAsync">ثبت نهایی <span class="btn-key">(F1)</span></button>
+    }
+    else if(_currentStatus==Totall.InvDocStatus.Confirmed)
+    {
+     <button type="button" class="btn-ghost" @onclick='()=>RunActionAsync("unconfirm")'>بازگشت به پیش‌نویس</button>
+     <button type="button" class="btn-ghost idoc-btn-danger" @onclick='()=>RunActionAsync("cancel")'>ابطال سند</button>
     }
    </div>
-   <div class="totall-doc-lines-actions">
-    @if (_form.WarehouseId > 0)
-    {
-     <label class="totall-doc-scope-toggle" title="کالاهایی که هنوز در این انبار موجودی ندارند هم نمایش داده شوند">
-      <input type="checkbox" @bind="_showAllProducts" @bind:after="RefreshProductScopeAsync" /> نمایش همهٔ کالاها
-     </label>
-    }
-    <button type="button" class="btn-ghost" data-doc-add-line @onclick="AddLine">＋ افزودن ردیف <kbd>F2</kbd></button>
-   </div>
-  </div>
-  @if (_form.WarehouseId > 0 && !_loadingProductScope && _products.Count == 0)
-  {
-   <div class="alert-err">⚠️ برای انبار «@WarehouseName(_form.WarehouseId)» کالایی پیدا نشد. ابتدا با سند رسید موجودی ثبت کنید یا گزینهٔ «نمایش همهٔ کالاها» را فعال کنید.</div>
-  }
-  <div class="totall-doc-lines">
-   @for(var i=0;i<_form.Lines.Count;i++) { var l=_form.Lines[i]; var product=_allProducts.FirstOrDefault(x=>x.Id==l.ProductId); <article class="totall-doc-line" @key="l">
-    <div class="totall-doc-line-top"><div class="totall-doc-line-title"><span class="badge badge-slate">ردیف @(i+1)</span><strong>@(product is null ? "انتخاب کالا" : $"{product.Code} · {product.Name}")</strong></div><button type="button" class="btn-ghost" aria-label="حذف ردیف" @onclick="()=>RemoveLine(l)">حذف ردیف ×</button></div>
-    <div class="totall-doc-line-grid">
-     <label class="doc-product-select">کالا *<select class="form-select" data-required data-label="کالا" data-empty="0" @bind="l.ProductId" @bind:after="()=>ProductChanged(l)"><option value="0">@(_products.Count == 0 ? "کالایی برای این انبار نیست" : "جستجو و انتخاب کالا")</option>@foreach(var p in _products){<option value="@p.Id">@p.Code · @p.Name@ProductSuffix(p)</option>}</select></label>
-     <label>مقدار *<input class="form-control" type="number" min="0.001" step="0.001" data-required data-label="مقدار" @bind="l.Quantity" /><small class="field-hint">@((product?.Unit) ?? "واحد کالا")</small></label>
-     <label>مبلغ واحد (ریال)<input class="form-control mono" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="مبلغ واحد" value="@Labels.MoneyText(l.UnitPrice)" @oninput="e => l.UnitPrice = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
-     <label>تخفیف (ریال)<input class="form-control mono" type="text" inputmode="numeric" autocomplete="off" data-money-input data-label="تخفیف" value="@Labels.MoneyText(l.Discount)" @oninput="e => l.Discount = ParseMoney(e)" /><small class="field-hint" data-money-hint>ورودی به ریال</small></label>
-     <label>نرخ VAT (%)<input class="form-control" type="number" min="0" max="100" step="0.01" @bind="l.VatRate" /></label>
-    </div>
-    @if(product is not null){
-     <div class="totall-doc-product-meta"><span>@product.Unit</span>@if(_form.WarehouseId > 0){<span><b>موجودی این انبار: @FaQty(WarehouseQuantity(product.Id))</b></span>}<span>موجودی کل: @product.TotalStock.ToString("N3")</span><span>@(product.TrackBatch?"بچ لازم":"بدون رهگیری بچ")</span><span>@(product.TrackSerial?"سریال لازم":"بدون رهگیری سریال")</span><span>@(product.TrackExpiry?"تاریخ انقضا لازم":"بدون رهگیری انقضا")</span></div>
-     @if(product.AttributeDetails.Count>0){<details class="totall-doc-product-specs" open><summary>ویژگی‌های کالا و مقادیر این ردیف (@product.AttributeDetails.Count)</summary><div class="totall-doc-spec-list">
-      @foreach(var a in product.AttributeDetails){var v=FindAttribute(l,a.AttributeId);<label class="totall-doc-spec">@a.AttributeName @if(a.IsRequired){<b>*</b>} @if(!string.IsNullOrWhiteSpace(a.Unit)){<small>(@a.Unit)</small>}
-       @if(a.ValueType==Totall.AttributeValueType.List){<select class="form-select" value="@v.OptionId" @onchange="e=>SetAttributeOption(l,a.AttributeId,e.Value?.ToString())"><option value="">انتخاب</option>@foreach(var option in a.Options){<option value="@option.Id">@option.Title</option>}</select>}
-       else if(a.ValueType==Totall.AttributeValueType.Boolean){<select class="form-select" value="@BoolText(v.BoolValue)" @onchange="e=>SetAttributeBool(l,a.AttributeId,e.Value?.ToString())"><option value="">انتخاب</option><option value="true">بله</option><option value="false">خیر</option></select>}
-       else if(a.ValueType==Totall.AttributeValueType.Number){<input class="form-control" type="number" step="any" value="@NumberInput(v.NumberValue)" @onchange="e=>SetAttributeNumber(l,a.AttributeId,e.Value?.ToString())" />}
-       else if(a.ValueType==Totall.AttributeValueType.Date){<input class="form-control" type="date" value="@DateInput(v.DateValue)" @onchange="e=>SetAttributeDate(l,a.AttributeId,e.Value?.ToString())" />}
-       else {<input class="form-control" value="@v.TextValue" @onchange="e=>SetAttributeText(l,a.AttributeId,e.Value?.ToString())" />}
-      </label>}
-     </div></details>}
-    }
-    <div class="totall-doc-tracking-grid"><span class="totall-doc-tracking-title">رهگیری و توضیحات ردیف</span>
-     <label>شماره بچ<input class="form-control" maxlength="50" @bind="l.BatchNo" /></label>
-     <label>شماره سریال<input class="form-control" maxlength="80" @bind="l.SerialNo" /></label>
-     <label>تاریخ انقضا شمسی<JalaliDateInput Value="@l.ExpiryDate" ValueChanged="@(v=>l.ExpiryDate=v)" /></label>
-     <label style="grid-column:1/-1">توضیح ردیف<input class="form-control" maxlength="300" @bind="l.Description" /></label>
-     <label><input type="checkbox" @bind="l.IsVatIncluded" /> VAT مشمول</label>
-    </div>
-   </article> }
-  </div>
-  <div class="totall-doc-summary"><div class="totall-doc-summary-card"><small>جمع مالیات (ریال)</small><b>@Labels.Rial(_form.Lines.Sum(VatPreview))</b><span class="field-hint">معادل @Labels.RialToToman(_form.Lines.Sum(VatPreview)) تومان</span></div><div class="totall-doc-summary-card"><small>جمع سند (ریال)</small><b>@Labels.Rial(_form.Lines.Sum(LineTotal))</b><span class="field-hint">معادل @Labels.RialToToman(_form.Lines.Sum(LineTotal)) تومان</span></div></div>
-  <footer class="totall-doc-footer"><span class="totall-doc-shortcuts">Enter حرکت بین فیلدها · F2 افزودن ردیف · F1 ثبت نهایی</span><div class="totall-doc-footer-actions">
-   @if(_currentStatus==Totall.InvDocStatus.Draft){<button type="button" class="btn-ghost" disabled="@_saving" @onclick="SaveAsync">ذخیرهٔ پیش‌نویس</button><button type="button" class="btn-main" data-doc-register disabled="@_saving" @onclick="RegisterAsync">ثبت نهایی <kbd>F1</kbd></button>@if(_form.Id>0){<button type="button" class="btn-ghost" @onclick='()=>RunActionAsync("confirm")'>قطعی‌سازی</button><button type="button" class="btn-ghost" @onclick="DeleteAsync">حذف پیش‌نویس</button>}}
-   else if(_currentStatus==Totall.InvDocStatus.Confirmed){<button type="button" class="btn-ghost" @onclick='()=>RunActionAsync("unconfirm")'>بازگشت به پیش‌نویس</button><button type="button" class="btn-ghost" @onclick='()=>RunActionAsync("cancel")'>ابطال سند</button>}
-   <button type="button" class="btn-ghost" @onclick="New">سند تازه</button>
-  </div></footer>
-  <small style="color:var(--muted)">ثبت نهایی گردش و ماندهٔ مستقل توتال را به‌روزرسانی می‌کند؛ ارتباطی با موجودی قطعات تعمیرگاه ندارد.</small>
+  </footer>
  </div>
 </TotallModal>
 </TotallInventoryShell>
@@ -117,7 +307,9 @@
  private List<Totall.InvDocTypeDto> _types=new(); private List<Totall.WarehouseDto> _warehouses=new(); private List<Totall.ProductDto> _products=new(); private List<Totall.TotallPartyDto> _parties=new(); private Totall.WarehousingSettingsDto _settings=new(); private Totall.InvDocPageResult _page=new();
  [SupplyParameterFromQuery(Name = "search")] public string? SearchFromQuery { get; set; }
  [SupplyParameterFromQuery(Name = "docType")] public int? DocTypeFromQuery { get; set; }
- private Totall.InvDocInput _form=new(); private Totall.InvDocStatus _currentStatus=Totall.InvDocStatus.Draft; private DateTime? _createdAt; private int _typeFilter, _statusFilter=-1, _pageNo=1, _pageSize=30; private bool _modalOpen; private string? _search,_error,_message; private bool _saving;
+ private Totall.InvDocInput _form=new();
+ // جستجوی کالا در هر ردیف (کلید = خود ردیف؛ با پاک‌شدن ردیف حذف می‌شود).
+ private readonly Dictionary<Totall.InvDocLineInput,string> _lineSearch=new(); private Totall.InvDocStatus _currentStatus=Totall.InvDocStatus.Draft; private DateTime? _createdAt; private int _typeFilter, _statusFilter=-1, _pageNo=1, _pageSize=30; private bool _modalOpen; private string? _search,_error,_message; private bool _saving;
  private Totall.InvDocTypeDto? _currentType=>_types.FirstOrDefault(x=>x.Id==_form.DocTypeId);
  // طرف‌حساب مرتبط با ماهیت سند اول فهرست می‌شود: رسید → تأمین‌کننده، حواله → مشتری.
  private IEnumerable<Totall.TotallPartyDto> PartyOptions => _currentType?.Nature switch
@@ -143,7 +335,49 @@
  private List<Totall.ProductDto> _allProducts=new(); private Dictionary<int,decimal> _warehouseStock=new(); private bool _showAllProducts,_loadingProductScope;
  private string WarehouseName(int id)=>_warehouses.FirstOrDefault(w=>w.Id==id)?.Name??"—";
  private decimal WarehouseQuantity(int productId)=>_warehouseStock.TryGetValue(productId,out var q)?q:0m;
- private static string FaQty(decimal value)=>Labels.FaDigits(value.ToString("N3",CultureInfo.InvariantCulture));
+ private string LineSearchText(Totall.InvDocLineInput line)=>_lineSearch.TryGetValue(line,out var text)?text:"";
+ private void SetLineSearch(Totall.InvDocLineInput line,string? value){_lineSearch[line]=value??"";}
+ private IEnumerable<Totall.ProductDto> LineProducts(Totall.InvDocLineInput line)
+ {
+  var text=LineSearchText(line).Trim();
+  if(text.Length==0)return _products;
+  return _products.Where(p=>p.Id==line.ProductId
+   ||p.Code.Contains(text,StringComparison.OrdinalIgnoreCase)
+   ||p.Name.Contains(text,StringComparison.OrdinalIgnoreCase));
+ }
+ private static string TrackingSummary(Totall.ProductDto? product,Totall.InvDocLineInput line)
+ {
+  var needed=new List<string>();
+  if(product?.TrackBatch==true)needed.Add("بچ");
+  if(product?.TrackSerial==true)needed.Add("سریال");
+  if(product?.TrackExpiry==true)needed.Add("انقضا");
+  var filled=new List<string>();
+  if(!string.IsNullOrWhiteSpace(line.BatchNo))filled.Add("بچ");
+  if(!string.IsNullOrWhiteSpace(line.SerialNo))filled.Add("سریال");
+  if(line.ExpiryDate is not null)filled.Add("انقضا");
+  if(!string.IsNullOrWhiteSpace(line.Description))filled.Add("یادداشت");
+  if(filled.Count>0)return $"تکمیل‌شده: {string.Join("، ",filled)}";
+  return needed.Count>0?$"نیازمند: {string.Join("، ",needed)}":"اختیاری";
+ }
+ private decimal LinesGross=>_form.Lines.Sum(l=>l.Quantity*l.UnitPrice);
+ private decimal LinesDiscount=>_form.Lines.Sum(EffectiveDiscount);
+ private decimal LinesVat=>_form.Lines.Sum(VatPreview);
+ private decimal LinesTotal=>_form.Lines.Sum(LineTotal);
+ private static string StatusCss(Totall.InvDocStatus status)=>status switch
+ {
+  Totall.InvDocStatus.Draft=>"idoc-status--draft",
+  Totall.InvDocStatus.Confirmed=>"idoc-status--confirmed",
+  Totall.InvDocStatus.Cancelled=>"idoc-status--cancelled",
+  _=>"idoc-status--draft"
+ };
+ private static string StatusNote(Totall.InvDocStatus status)=>status switch
+ {
+  Totall.InvDocStatus.Draft=>"این سند پیش‌نویس است؛ تا «ثبت نهایی» در گردش موجودی اثری ندارد.",
+  Totall.InvDocStatus.Confirmed=>"سند قطعی شده و گردش موجودی بر اساس آن ثبت شده است.",
+  Totall.InvDocStatus.Cancelled=>"سند باطل است و گردش آن بازسازی شده است.",
+  _=>""
+ };
+ private static string FaQty(decimal value)=>Labels.FaDigits(value.ToString("N0",CultureInfo.InvariantCulture));
  private string ProductSuffix(Totall.ProductDto p)
  {
   if(_form.WarehouseId<=0)return "";
@@ -175,23 +409,23 @@
   foreach(var item in _allProducts.Where(p=>used.Contains(p.Id)))if(scope.All(x=>x.Id!=item.Id))scope.Add(item);
   _products=scope;
  }
- private void New(){_form=new(){Date=DateTime.Today};_createdAt=null;_currentStatus=Totall.InvDocStatus.Draft;_error=_message=null;_modalOpen=true;_showAllProducts=false;_warehouseStock=new();_products=_allProducts;}
+ private void New(){_lineSearch.Clear();_form=new(){Date=DateTime.Today};_createdAt=null;_currentStatus=Totall.InvDocStatus.Draft;_error=_message=null;_modalOpen=true;_showAllProducts=false;_warehouseStock=new();_products=_allProducts;}
  private Task DocumentDateChanged(DateTime? value){if(value.HasValue)_form.Date=value.Value;return Task.CompletedTask;}
  private void TypeChanged(){ }
  private async Task PreviousPageAsync(){if(_pageNo>1){_pageNo--;await LoadAsync();}}
  private async Task NextPageAsync(){if(_pageNo<TotalPages){_pageNo++;await LoadAsync();}}
  private void AddLine()=>_form.Lines.Add(new Totall.InvDocLineInput{RowNo=_form.Lines.Count+1,Quantity=1,VatRate=_settings.DefaultVatRate});
- private void RemoveLine(Totall.InvDocLineInput line){_form.Lines.Remove(line);for(var i=0;i<_form.Lines.Count;i++)_form.Lines[i].RowNo=i+1;}
+ private void RemoveLine(Totall.InvDocLineInput line){_lineSearch.Remove(line);_form.Lines.Remove(line);for(var i=0;i<_form.Lines.Count;i++)_form.Lines[i].RowNo=i+1;}
  private void ProductChanged(Totall.InvDocLineInput line){var p=_products.FirstOrDefault(x=>x.Id==line.ProductId);if(p is null)return;line.IsVatIncluded=p.IsVatIncluded;line.VatRate=p.VatRate>0?p.VatRate:_settings.DefaultVatRate;line.Attributes=p.AttributeDetails.Select(a=>new Totall.ProductAttributeValueInput{AttributeId=a.AttributeId,OptionId=a.OptionId,TextValue=a.TextValue,NumberValue=a.NumberValue,BoolValue=a.BoolValue,DateValue=a.DateValue}).ToList();}
  private static Totall.ProductAttributeValueInput FindAttribute(Totall.InvDocLineInput line,int id){var item=line.Attributes.FirstOrDefault(a=>a.AttributeId==id);if(item is not null)return item;item=new(){AttributeId=id};line.Attributes.Add(item);return item;}
  private static void SetAttributeOption(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.OptionId=int.TryParse(raw,out var n)?n:null;}
  private static void SetAttributeBool(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.BoolValue=bool.TryParse(raw,out var b)?b:null;}
- private static void SetAttributeNumber(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.NumberValue=decimal.TryParse(raw,System.Globalization.NumberStyles.Any,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:null;}
+ private static void SetAttributeNumber(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.NumberValue=decimal.TryParse(raw,System.Globalization.NumberStyles.Any,System.Globalization.CultureInfo.InvariantCulture,out var n)?Labels.Whole(n):null;}
  private static void SetAttributeDate(Totall.InvDocLineInput line,int id,string? raw){var v=FindAttribute(line,id);v.DateValue=DateTime.TryParse(raw,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var d)?d:null;}
  private static void SetAttributeText(Totall.InvDocLineInput line,int id,string? raw){FindAttribute(line,id).TextValue=raw;}
  private static string BoolText(bool? value)=>value?.ToString().ToLowerInvariant()??"";
  private static string DateInput(DateTime? value)=>value?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)??"";
- private static string NumberInput(decimal? value)=>value?.ToString(CultureInfo.InvariantCulture)??"";
+ private static string NumberInput(decimal? value)=>value.HasValue?Labels.WholeText(value.Value):"";
  private static string UtcDisplay(DateTime value)=>DateTime.SpecifyKind(value,DateTimeKind.Utc).ToString("yyyy/MM/dd HH:mm 'UTC'",CultureInfo.InvariantCulture);
  private static readonly PersianCalendar JalaliCalendar=new();
  private static string JalaliDate(DateTime date)=>ToPersianDigits($"{JalaliCalendar.GetYear(date):0000}/{JalaliCalendar.GetMonth(date):00}/{JalaliCalendar.GetDayOfMonth(date):00}");
@@ -200,8 +434,8 @@
  private static decimal EffectiveDiscount(Totall.InvDocLineInput line)=>line.Discount;
  private static decimal VatPreview(Totall.InvDocLineInput line)=>line.IsVatIncluded&&line.VatRate>0?Math.Round(Math.Max(0,line.Quantity*line.UnitPrice-EffectiveDiscount(line))*line.VatRate/100m,0):0m;
  private static decimal LineTotal(Totall.InvDocLineInput line)=>Math.Max(0,line.Quantity*line.UnitPrice-EffectiveDiscount(line))+VatPreview(line);
- private async Task EditAsync(int id){try{var d=await Api.GetTotallDocumentAsync(id);if(d is null)return;_error=_message=null;_modalOpen=true;_createdAt=d.CreatedAt;_form=new(){Id=d.Id,Number=d.Number,DocTypeId=d.DocTypeId,WarehouseId=d.WarehouseId,CounterWarehouseId=d.CounterWarehouseId,PartyId=d.PartyId,Date=d.Date,RefNumber=d.RefNumber,Description=d.Description,Lines=d.Lines.Select(l=>new Totall.InvDocLineInput{Id=l.Id,RowNo=l.RowNo,ProductId=l.ProductId,PartRequestId=l.PartRequestId,Quantity=l.Quantity,UnitPrice=l.UnitPrice,Discount=l.Discount,IsVatIncluded=l.IsVatIncluded,VatRate=l.VatRate,BatchNo=l.BatchNo,SerialNo=l.SerialNo,ExpiryDate=l.ExpiryDate,Description=l.Description,Attributes=l.Attributes}).ToList()};_currentStatus=d.Status;await RefreshProductScopeAsync();}catch(Exception ex){_error=ex.Message;}}
- private async Task SaveAsync(){_saving=true;_error=_message=null;try{var (ok,err,d)=await Api.SaveTotallDocumentAsync(_form);if(!ok){_error=err;return;}if(d is not null){_form.Id=d.Id;_form.Number=d.Number;_currentStatus=d.Status;_form.Lines=d.Lines.Select(l=>new Totall.InvDocLineInput{Id=l.Id,RowNo=l.RowNo,ProductId=l.ProductId,PartRequestId=l.PartRequestId,Quantity=l.Quantity,UnitPrice=l.UnitPrice,Discount=l.Discount,IsVatIncluded=l.IsVatIncluded,VatRate=l.VatRate,BatchNo=l.BatchNo,SerialNo=l.SerialNo,ExpiryDate=l.ExpiryDate,Description=l.Description,Attributes=l.Attributes}).ToList();_createdAt=d.CreatedAt;}_message="پیش‌نویس ذخیره شد.";await LoadAsync();}catch(Exception ex){_error=ex.Message;}finally{_saving=false;}}
+ private async Task EditAsync(int id){try{var d=await Api.GetTotallDocumentAsync(id);if(d is null)return;_error=_message=null;_lineSearch.Clear();_modalOpen=true;_createdAt=d.CreatedAt;_form=new(){Id=d.Id,Number=d.Number,DocTypeId=d.DocTypeId,WarehouseId=d.WarehouseId,CounterWarehouseId=d.CounterWarehouseId,PartyId=d.PartyId,Date=d.Date,RefNumber=d.RefNumber,Description=d.Description,Lines=d.Lines.Select(l=>new Totall.InvDocLineInput{Id=l.Id,RowNo=l.RowNo,ProductId=l.ProductId,PartRequestId=l.PartRequestId,Quantity=l.Quantity,UnitPrice=l.UnitPrice,Discount=l.Discount,IsVatIncluded=l.IsVatIncluded,VatRate=l.VatRate,BatchNo=l.BatchNo,SerialNo=l.SerialNo,ExpiryDate=l.ExpiryDate,Description=l.Description,Attributes=l.Attributes}).ToList()};_currentStatus=d.Status;await RefreshProductScopeAsync();}catch(Exception ex){_error=ex.Message;}}
+ private async Task SaveAsync(){_saving=true;_error=_message=null;foreach(var r in _form.Lines){r.Quantity=Labels.Whole(r.Quantity);r.UnitPrice=Labels.Whole(r.UnitPrice);r.Discount=Labels.Whole(r.Discount);r.DiscountInput=Labels.Whole(r.DiscountInput);r.VatRate=Labels.Whole(r.VatRate);}try{var (ok,err,d)=await Api.SaveTotallDocumentAsync(_form);if(!ok){_error=err;return;}if(d is not null){_form.Id=d.Id;_form.Number=d.Number;_currentStatus=d.Status;_form.Lines=d.Lines.Select(l=>new Totall.InvDocLineInput{Id=l.Id,RowNo=l.RowNo,ProductId=l.ProductId,PartRequestId=l.PartRequestId,Quantity=l.Quantity,UnitPrice=l.UnitPrice,Discount=l.Discount,IsVatIncluded=l.IsVatIncluded,VatRate=l.VatRate,BatchNo=l.BatchNo,SerialNo=l.SerialNo,ExpiryDate=l.ExpiryDate,Description=l.Description,Attributes=l.Attributes}).ToList();_createdAt=d.CreatedAt;}_message="پیش‌نویس ذخیره شد.";await LoadAsync();}catch(Exception ex){_error=ex.Message;}finally{_saving=false;}}
  private async Task RegisterAsync(){await SaveAsync();if(_error is not null||_form.Id<=0)return;await RunActionAsync("confirm");}
  private async Task DeleteAsync(){if(!await JS.InvokeAsync<bool>("awFormGuard.confirmAction","حذف پیش‌نویس","این پیش‌نویس و ردیف‌هایش حذف می‌شود. ادامه می‌دهید؟","حذف پیش‌نویس"))return;var(ok,err)=await Api.DeleteTotallDocumentAsync(_form.Id);if(!ok){_error=err;return;}_modalOpen=false;New();_modalOpen=false;_message="پیش‌نویس حذف شد.";await LoadAsync();}
  private async Task RunActionAsync(string action){var prompt=action switch{"confirm"=>"سند قطعی و گردش موجودی بازسازی شود؟","unconfirm"=>"سند به پیش‌نویس برگردد و گردش موجودی بازسازی شود؟",_=>"سند باطل و گردش موجودی بازسازی شود؟"};if(!await JS.InvokeAsync<bool>("awFormGuard.confirmAction","تأیید عملیات سند",prompt,"تأیید و ادامه"))return;_error=_message=null;var(ok,err,doc)=await Api.RunTotallDocumentActionAsync(_form.Id,action);if(!ok){_error=err;return;}if(doc is not null){_currentStatus=doc.Status;_form.Number=doc.Number;}_message=action switch{"confirm"=>"سند قطعی شد و کاردکس بازسازی شد.","unconfirm"=>"سند به پیش‌نویس برگشت و کاردکس بازسازی شد.",_=>"سند باطل شد و کاردکس بازسازی شد."};await LoadAsync();}

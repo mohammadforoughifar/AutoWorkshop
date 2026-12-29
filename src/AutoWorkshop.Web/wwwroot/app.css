@@ -357,6 +357,8 @@ input[type=range] { width: 100%; accent-color: var(--teal); }
 .car-chip.selected { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(13,148,136,.18); }
 .car-chip-top { display: flex; justify-content: space-between; align-items: center; }
 .car-emoji { font-size: 19px; }
+/* ایموجی خودرو در «مانیتورینگ زنده» — استک فونت ایموجی تا در هر سیستمی رندر شود */
+.live-road-car, .car-emoji, .road-car { font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif; }
 .car-chip.working { border-color: #86efac; background: linear-gradient(180deg, #f0fdf4, #fff); }
 .car-chip.status-ReadyForDelivery { border-color: #fbbf24; background: linear-gradient(180deg, #fffbeb, #fff); box-shadow: 0 0 0 3px rgba(245,158,11,.18), 0 8px 22px rgba(245,158,11,.18); }
 .car-chip.status-WaitingForPart { border-color: #fca5a5; background: #fff7f7; }
@@ -1463,20 +1465,19 @@ input[type=range] { width: 100%; accent-color: var(--teal); }
 .aw-confirm-ok:hover { filter: brightness(1.06); }
 .aw-confirm-hint { display: block; margin-top: 12px; font-size: 10.5px; color: #94a3b8; }
 
-kbd {
+/* کلید میان‌بر روی دکمه‌ها: به‌جای چیپ kbd، فقط یک پرانتز کم‌رنگ کنار برچسب */
+.btn-key {
     display: inline-block;
-    min-width: 20px;
-    padding: 1px 6px;
-    border-radius: 6px;
-    background: #0f172a;
-    color: #f8fafc;
-    font-family: 'Vazirmatn', Tahoma, sans-serif;
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 1.7;
-    box-shadow: 0 2px 0 rgba(15, 23, 42, .28);
+    margin-inline-start: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: .2px;
+    opacity: .68;
+    direction: ltr;
+    unicode-bidi: isolate;
 }
-.totall-doc-shortcuts kbd, .btn-main kbd, .btn-ghost kbd { margin-inline-start: 5px; }
+.btn-main .btn-key, .btn-ghost .btn-key { opacity: .78; }
 
 .totall-doc-lines-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .totall-doc-scope-note { display: block; margin-top: 4px; color: var(--teal-dark); font-weight: 600; }
@@ -1509,17 +1510,314 @@ kbd {
 .totall-diag-fix code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-family: inherit; direction: ltr; display: inline-block; }
 .totall-doc-party-add { display: inline-block; margin-top: 6px; padding: 6px 12px; font-size: 11.5px; }
 
-/* ---------- آیکن‌های ایموجی: نمایش رنگی و بدون مربّع تُخالی ---------- */
-/* چرا: گلیف‌های متنی مثل ▦/⌕/▣ در فونت پروژه گلیف ندارند و به‌صورت مربّع نامفهوم دیده می‌شدند. */
-.station-selector-icon,
-.station-search-icon,
-.station-autocomplete-item-icon,
-.part-request-hero-icon,
-.part-request-search-box > span,
-.totall-jalali-toggle {
-    font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Vazirmatn', Tahoma, sans-serif;
-    font-variant-emoji: emoji;
-    line-height: 1;
+
+/* ---------- پک آیکن خطی (جای ایموجی) — ۲۴×۲۴، stroke، بدون CDN ---------- */
+.aw-icon {
+    width: 17px; height: 17px; flex: 0 0 auto; fill: none;
+    stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+    vertical-align: -3px;
+}
+.aw-icon-sm { width: 14px; height: 14px; vertical-align: -2px; }
+.aw-icon-lg { width: 20px; height: 20px; vertical-align: -4px; }
+.aw-icon-xl { width: 26px; height: 26px; vertical-align: -5px; }
+
+/* چیپ نرم: آیکن داخل مربع گرد با تینت ملایم همان رنگ تم */
+.aw-chip {
+    display: inline-grid; place-items: center; flex: 0 0 auto;
+    width: 28px; height: 28px; border-radius: 9px;
+    background: var(--aw-soft, #f1f5f9); color: var(--aw-tone, #475569);
+}
+.aw-chip > .aw-icon { width: 17px; height: 17px; vertical-align: 0; stroke: var(--aw-tone, #475569); }
+.aw-chip-sm { width: 23px; height: 23px; border-radius: 8px; }
+.aw-chip-sm > .aw-icon { width: 14px; height: 14px; }
+.aw-chip-lg { width: 34px; height: 34px; border-radius: 11px; }
+.aw-chip-lg > .aw-icon { width: 20px; height: 20px; }
+
+.aw-chip-teal   { --aw-tone: var(--teal);   --aw-soft: #e6fffb; }
+.aw-chip-blue   { --aw-tone: var(--blue);   --aw-soft: #eff6ff; }
+.aw-chip-amber  { --aw-tone: #b45309;       --aw-soft: #fffbeb; }
+.aw-chip-violet { --aw-tone: var(--violet); --aw-soft: #f5f3ff; }
+.aw-chip-red    { --aw-tone: #dc2626;       --aw-soft: #fef2f2; }
+.aw-chip-green  { --aw-tone: var(--green);  --aw-soft: #f0fdf4; }
+.aw-chip-slate  { --aw-tone: #475569;       --aw-soft: #f1f5f9; }
+
+/* روی سایدبار/زمینهٔ تیره: چیپ شیشه‌ای و آیکن با تینت روشن همان رنگ */
+.sidebar .aw-chip, .navitem .aw-chip, .aw-on-dark .aw-chip { background: rgba(255, 255, 255, .10); }
+.sidebar .aw-chip-teal,   .navitem .aw-chip-teal,   .aw-on-dark .aw-chip-teal   { --aw-tone: #5eead4; }
+.sidebar .aw-chip-blue,   .navitem .aw-chip-blue,   .aw-on-dark .aw-chip-blue   { --aw-tone: #93c5fd; }
+.sidebar .aw-chip-amber,  .navitem .aw-chip-amber,  .aw-on-dark .aw-chip-amber  { --aw-tone: #fcd34d; }
+.sidebar .aw-chip-violet, .navitem .aw-chip-violet, .aw-on-dark .aw-chip-violet { --aw-tone: #c4b5fd; }
+.sidebar .aw-chip-red,    .navitem .aw-chip-red,    .aw-on-dark .aw-chip-red    { --aw-tone: #fca5a5; }
+.sidebar .aw-chip-green,  .navitem .aw-chip-green,  .aw-on-dark .aw-chip-green  { --aw-tone: #86efac; }
+.sidebar .aw-chip-slate,  .navitem .aw-chip-slate,  .aw-on-dark .aw-chip-slate  { --aw-tone: #cbd5e1; }
+.navitem.active .aw-chip { background: rgba(255, 255, 255, .20); }
+.navitem.active .aw-chip > .aw-icon { stroke: #fff; }
+
+/* نوار کناری: چیپ جای گلیف متنی */
+.navmenu .navitem > .navicon { width: 26px; flex: 0 0 26px; display: inline-flex; justify-content: center; }
+.navmenu .navicon > .aw-chip { width: 26px; height: 26px; border-radius: 8px; }
+.navmenu .navicon > .aw-chip > .aw-icon { width: 15px; height: 15px; }
+.navmenu .nav-group-icon { width: 26px; display: inline-flex; justify-content: center; }
+.navmenu .nav-group-icon > .aw-chip { width: 24px; height: 24px; border-radius: 8px; }
+.navmenu .nav-group-icon > .aw-chip > .aw-icon { width: 14px; height: 14px; }
+.navmenu .nav-chevron { font-size: 0; display: inline-flex; }
+/* آیکن‌های داخل عنوان‌ها، دکمه‌ها و جدول‌ها کمی خنثی‌تر از متن */
+h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; }
+
+/* چیپ آیکن کارت‌های آماری (همان اندازهٔ قبلی، رنگ از پالت تم) */
+.aw-chip.icon { width: 46px; height: 46px; border-radius: 14px; padding: 0; background: var(--aw-soft); color: var(--aw-tone); }
+.aw-chip.icon > .aw-icon { width: 22px; height: 22px; }
+.dashboard-stats .aw-chip.icon { width: 40px; height: 40px; border-radius: 12px; }
+.dashboard-stats .aw-chip.icon > .aw-icon { width: 20px; height: 20px; }
+
+/* ردیف خدمت انجام‌شده در ایستگاه: ویرایش/حذف همان ردیف */
+.station-service-row { align-items: center; cursor: default; }
+.station-service-edit { flex: 1; display: grid; gap: 8px; }
+.station-service-actions { display: flex; gap: 6px; align-items: center; flex: 0 0 auto; flex-wrap: wrap; }
+.station-service-actions .btn-ghost, .station-service-actions .btn-danger-soft { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; font-size: 12px; }
+.station-service-confirm { font-size: 11.5px; font-weight: 700; color: #b91c1c; }
+.station-service-feedback { display: flex; align-items: center; gap: 6px; margin: 6px 0 10px; }
+
+/* ── دکمهٔ آیکونی ردیف‌ها: ویرایش/حذف بدون متن (آیکون در چیپ نرم) ───────────── */
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--muted);cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
+.icon-btn:hover{background:#f1f5f9;color:var(--ink);border-color:#cbd5e1}
+.icon-btn:focus-visible{outline:2px solid #0f766e;outline-offset:2px}
+.icon-btn:disabled{opacity:.45;cursor:not-allowed}
+.icon-btn-danger{color:var(--red);border-color:rgba(239,68,68,.3)}
+.icon-btn-danger:hover{background:rgba(239,68,68,.09);color:var(--red);border-color:rgba(239,68,68,.5)}
+.icon-btn-danger-strong{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.55)}
+.icon-btn-success{color:var(--green);border-color:rgba(22,163,74,.28)}
+.icon-btn-success:hover{background:rgba(22,163,74,.09);color:#15803d;border-color:rgba(22,163,74,.5)}
+.icon-btn-warn{color:#b45309;border-color:rgba(245,158,11,.4)}
+.icon-btn-warn:hover{background:rgba(245,158,11,.12);color:#92400e;border-color:rgba(245,158,11,.6)}
+.icon-btn .aw-icon{pointer-events:none}
+.row-actions{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   فرم سند انبار — بازطراحی /inv/documents
+   دامنه: فقط همین فرم؛ همهٔ کلاس‌ها با پیشوند idoc- تا صفحات دیگر تغییر نکنند.
+   ساختار: ۱) سرصفحهٔ سند ۲) شناسنامه ۳) جدول ردیف‌ها ۴) ستون جمع‌بندی ۵) نوار عملیات
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.idoc-dialog.totall-standard-modal { width:min(1520px,calc(100vw - 40px)); max-height:94vh; border-radius:16px; }
+.idoc-dialog .totall-standard-modal-head { padding:14px 22px; background:#fcfdfc; border-bottom:1px solid #e7edeb; }
+.idoc-dialog .totall-standard-modal-kicker { font-size:10px; letter-spacing:.08em; color:#0f766e; }
+.idoc-dialog .totall-standard-modal-head h2 { margin:2px 0 0; font-size:17px; font-weight:800; letter-spacing:-.01em; }
+.idoc-dialog .totall-standard-modal-head p { margin:3px 0 0; font-size:11.5px; color:#7b8a83; }
+.idoc-dialog .totall-standard-modal-body { padding:0; background:#f7f9f8; }
+
+.idoc {
+    --i-ink:#0f172a; --i-ink-2:#1f3a31; --i-soft:#54645d; --i-muted:#7b8a83; --i-faint:#94a3b8;
+    --i-line:#e3e9e6; --i-line-soft:#eef2f0; --i-line-strong:#d3ded8;
+    --i-surface:#fff; --i-canvas:#f7f9f8;
+    --i-accent:#0f766e; --i-accent-2:#0d9488; --i-accent-soft:#eff7f4; --i-accent-line:#c9e3d9;
+    --i-danger:#b42318; --i-warn-bg:#fffbeb; --i-warn-line:#fde68a; --i-warn-ink:#92400e;
+    --i-radius:12px; --i-radius-sm:9px;
+    /* شبکهٔ مشترک ردیف‌ها: شماره | کالا | مقدار | مبلغ واحد | تخفیف | مالیات | جمع | حذف */
+    --i-cols:28px minmax(0,1.55fr) 84px minmax(112px,.9fr) minmax(106px,.85fr) 80px 116px 36px;
+    display:flex; flex-direction:column; min-height:100%;
+    color:var(--i-ink); background:var(--i-canvas);
+}
+.idoc *,
+.idoc *::before,
+.idoc *::after { box-sizing:border-box; }
+
+/* ── هشدارها و نشان وضعیت ───────────────────────────────────────────────── */
+.idoc-alert { margin:14px 22px 0; }
+.idoc-alert .alert-err { margin-bottom:0; }
+.idoc-status { padding:3px 10px; border-radius:999px; font-size:10.5px; font-weight:800; border:1px solid transparent; white-space:nowrap; }
+.idoc-status--draft { background:#f1f5f3; border-color:#e2e8e5; color:#475569; }
+.idoc-status--confirmed { background:#ecfdf5; border-color:#bbf7d0; color:#15803d; }
+.idoc-status--cancelled { background:#fef2f2; border-color:#fecaca; color:var(--i-danger); }
+
+/* ── بدنهٔ دوستونی ─────────────────────────────────────────────────────── */
+.idoc-body { display:grid; grid-template-columns:minmax(0,1fr) 288px; align-items:start; gap:18px; padding:18px 22px 0; }
+.idoc-main { display:flex; flex-direction:column; gap:16px; min-width:0; }
+
+.idoc-section { background:var(--i-surface); border:1px solid var(--i-line); border-radius:var(--i-radius); box-shadow:0 1px 2px rgba(15,23,42,.03); }
+.idoc-section-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:13px 16px 12px; border-bottom:1px solid var(--i-line-soft); }
+.idoc-section-head h3 { display:flex; align-items:center; gap:8px; margin:0; font-size:13.5px; font-weight:800; letter-spacing:-.01em; }
+.idoc-section-head p { margin:3px 0 0; font-size:11.5px; color:var(--i-muted); line-height:1.7; }
+.idoc-count { min-width:20px; height:20px; padding:0 6px; display:inline-grid; place-items:center; border-radius:6px; background:#f1f5f3; border:1px solid var(--i-line); font-size:10.5px; font-weight:800; color:#475569; }
+
+/* ── فیلدها ────────────────────────────────────────────────────────────── */
+.idoc-field { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.idoc-field--wide { grid-column:1/-1; }
+.idoc-label { display:flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; color:#5b6b64; }
+.idoc-optional { font-size:10px; font-weight:500; color:var(--i-faint); }
+.idoc-req { color:var(--i-danger); font-weight:800; }
+.idoc-hint { font-size:10.5px; color:#8a9a93; line-height:1.65; }
+.idoc-link { align-self:flex-start; font-size:11px; font-weight:700; color:var(--i-accent); text-decoration:none; border-bottom:1px dashed #a7cfc1; }
+.idoc-link:hover { color:#0b5b55; }
+
+.idoc .form-control,
+.idoc .form-select { min-height:40px; padding:9px 11px; font-size:13px; color:var(--i-ink); background:#fff; border:1px solid var(--i-line-strong); border-radius:var(--i-radius-sm); transition:border-color .14s ease, box-shadow .14s ease; }
+.idoc .form-control:hover,
+.idoc .form-select:hover { border-color:#b9cbc1; }
+.idoc .form-control:focus,
+.idoc .form-select:focus { outline:none; border-color:var(--i-accent-2); box-shadow:0 0 0 3px rgba(15,118,110,.13); }
+.idoc textarea.form-control { min-height:58px; line-height:1.75; resize:vertical; }
+.idoc .form-control::placeholder { color:#a8b5ae; }
+.idoc .form-control.mono { direction:ltr; text-align:right; font-variant-numeric:tabular-nums; }
+
+.idoc-meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(196px,1fr)); gap:14px 16px; padding:16px; }
+
+/* ── بخش ردیف‌ها ───────────────────────────────────────────────────────── */
+.idoc-section--lines .idoc-section-head { align-items:center; }
+.idoc-section-tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.idoc-check { display:inline-flex; align-items:center; gap:7px; font-size:11.5px; font-weight:600; color:#4b5b54; cursor:pointer; user-select:none; }
+.idoc-check input { width:15px; height:15px; accent-color:var(--i-accent); cursor:pointer; }
+.idoc-check--tight { gap:5px; font-size:10.5px; color:#70837a; }
+.idoc-check--tight input { width:13px; height:13px; }
+.idoc-add { padding:8px 13px; font-size:12px; border-radius:10px; white-space:nowrap; }
+.idoc-add .btn-key { margin-inline-start:6px; }
+.idoc-scope { margin-top:5px !important; color:var(--i-accent) !important; font-weight:600; }
+.idoc-inline-alert { margin:14px 16px; }
+
+.idoc-lines { display:flex; flex-direction:column; }
+
+/* سرستون جدول (فقط دسکتاپ) */
+.idoc-line-head,
+.idoc-line-main { display:grid; grid-template-columns:var(--i-cols); gap:12px; align-items:start; }
+.idoc-line-head { display:none; padding:8px 16px; background:#fafcfb; border-top:1px solid var(--i-line-soft); font-size:10.5px; font-weight:700; color:#93a29b; }
+.idoc-line-head > span { min-width:0; }
+.idoc-head-end { text-align:start; }
+
+.idoc-line { padding:12px 16px 13px; border-top:1px solid var(--i-line-soft); transition:background .14s ease, box-shadow .14s ease; }
+.idoc-line:first-of-type { border-top:0; }
+.idoc-line-head + .idoc-line { border-top:0; }
+.idoc-line:hover { background:#fcfdfd; }
+.idoc-line:focus-within { background:#fbfdfc; box-shadow:inset 0 0 0 1px rgba(15,118,110,.18); border-radius:10px; }
+
+.idoc-line-no-cell { display:flex; align-items:center; justify-content:center; min-height:40px; }
+.idoc-line-no { min-width:24px; height:24px; padding:0 6px; display:inline-grid; place-items:center; border-radius:7px; background:var(--i-accent-soft); color:var(--i-accent); font-size:11px; font-weight:800; font-variant-numeric:tabular-nums; }
+
+.idoc-field--product { display:grid; grid-template-columns:128px minmax(0,1fr); gap:8px; align-items:center; }
+.idoc-field--product .idoc-label { grid-column:1/-1; }
+.idoc-line-search { min-height:40px !important; padding:8px 9px !important; font-size:11.5px !important; background:#fbfcfb !important; }
+
+.idoc-amount { display:flex; align-items:center; gap:5px; min-height:40px; }
+.idoc-amount b { font-size:13.5px; font-weight:800; letter-spacing:-.01em; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.idoc-amount small { font-size:10px; color:var(--i-faint); }
+.idoc-line-del { display:flex; align-items:center; justify-content:flex-end; min-height:40px; }
+
+/* در دسکتاپ برچسب‌های تکراری هر ردیف پنهان می‌شوند (سرستون جای آن‌ها را می‌گیرد)
+   و برای صفحه‌خوان‌ها باقی می‌مانند. */
+@media (min-width:861px) {
+    .idoc-line-head { display:grid; }
+    .idoc-line-main .idoc-field .idoc-label,
+    .idoc-line-main .idoc-amount .idoc-label { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
+
+.idoc-line-meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.idoc-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border:1px solid #e7ecea; border-radius:7px; background:#fafcfb; color:#5b6b64; font-size:10.5px; }
+.idoc-chip b { font-weight:800; color:#2c443b; font-variant-numeric:tabular-nums; }
+.idoc-chip--accent { background:var(--i-accent-soft); border-color:var(--i-accent-line); color:#0e6a5f; }
+.idoc-chip--warn { background:var(--i-warn-bg); border-color:var(--i-warn-line); color:var(--i-warn-ink); }
+
+/* ویژگی‌های پویا */
+.idoc-attrs { margin-top:11px; border:1px solid var(--i-line); border-radius:10px; background:#fbfcfb; }
+.idoc-attrs-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 12px; border-bottom:1px solid var(--i-line-soft); font-size:11px; font-weight:800; color:#4b5b54; }
+.idoc-attrs-head small { font-weight:500; font-size:10.5px; color:#8a9a93; }
+.idoc-attrs-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(148px,1fr)); gap:10px 12px; padding:12px; }
+.idoc-field--attr .form-control,
+.idoc-field--attr .form-select { min-height:34px; font-size:12px; padding:6px 9px; }
+
+/* رهگیری و یادداشت ردیف */
+.idoc-more { margin-top:11px; border:1px dashed #d7e2dc; border-radius:10px; background:#fdfefd; transition:border-color .14s ease, background .14s ease; }
+.idoc-more[open] { border-style:solid; border-color:var(--i-line); background:#fff; }
+.idoc-more > summary { display:flex; align-items:center; gap:9px; padding:9px 12px; cursor:pointer; list-style:none; }
+.idoc-more > summary::-webkit-details-marker { display:none; }
+.idoc-more > summary::before { content:""; width:6px; height:6px; flex:0 0 6px; border-inline-start:1.6px solid #8a9a93; border-bottom:1.6px solid #8a9a93; transform:rotate(-45deg); transition:transform .16s ease; }
+.idoc-more[open] > summary::before { transform:rotate(42deg); }
+.idoc-more > summary:hover::before { border-color:var(--i-accent); }
+.idoc-more-title { font-size:11.5px; font-weight:800; color:#46564f; }
+.idoc-more > summary small { font-size:10.5px; color:#8a9a93; }
+.idoc-more-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(178px,1fr)); gap:12px; padding:0 12px 12px; }
+
+/* حالت خالی */
+.idoc-empty { display:flex; flex-direction:column; align-items:center; gap:5px; margin:16px; padding:26px 18px; border:1px dashed #cfdbd5; border-radius:12px; background:#fbfcfb; text-align:center; }
+.idoc-empty-icon { width:44px; height:44px; display:grid; place-items:center; margin-bottom:4px; border-radius:12px; background:var(--i-accent-soft); color:var(--i-accent); }
+.idoc-empty strong { font-size:13px; }
+.idoc-empty small { font-size:11.5px; color:var(--i-muted); }
+.idoc-empty .idoc-empty-add { margin-top:10px; display:inline-flex; align-items:center; gap:6px; padding:9px 16px; font-size:12.5px; border-radius:10px; color:var(--i-accent); border-color:var(--i-accent-line); background:var(--i-accent-soft); }
+.idoc-empty .idoc-empty-add:hover { background:#e6f3ee; border-color:#a9d3c5; }
+
+/* ── ستون جمع‌بندی ─────────────────────────────────────────────────────── */
+.idoc-aside { position:sticky; top:14px; display:flex; flex-direction:column; gap:11px; }
+.idoc-sum { border:1px solid var(--i-line); border-radius:var(--i-radius); background:#fff; overflow:hidden; }
+.idoc-sum-head { display:flex; align-items:center; justify-content:space-between; padding:11px 14px; border-bottom:1px solid var(--i-line-soft); font-size:12px; font-weight:800; color:var(--i-ink-2); }
+.idoc-sum-head small { font-size:10.5px; font-weight:500; color:#8a9a93; }
+.idoc-sum-rows { display:flex; flex-direction:column; gap:8px; padding:11px 14px; }
+.idoc-sum-row { display:flex; align-items:baseline; justify-content:space-between; gap:10px; font-size:11.5px; color:var(--i-soft); }
+.idoc-sum-row b { font-size:12.5px; font-weight:700; color:var(--i-ink-2); font-variant-numeric:tabular-nums; }
+.idoc-neg { color:var(--i-danger) !important; }
+.idoc-grand { padding:12px 14px 14px; border-top:1px solid var(--i-line-soft); background:#f8fbf9; }
+.idoc-grand small { display:block; font-size:10.5px; font-weight:600; color:var(--i-muted); }
+.idoc-grand b { display:block; margin:2px 0 1px; font-size:22px; font-weight:800; letter-spacing:-.02em; color:#0b3b31; font-variant-numeric:tabular-nums; }
+.idoc-grand span { font-size:10.5px; color:var(--i-muted); }
+.idoc-aside-block { padding:11px 13px; border:1px solid var(--i-line); border-radius:11px; background:#fff; }
+.idoc-aside-title { display:block; margin-bottom:6px; font-size:10.5px; font-weight:800; letter-spacing:.04em; color:var(--i-muted); }
+.idoc-aside-block p { margin:0; font-size:11px; line-height:1.8; color:var(--i-soft); }
+.idoc-aside-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.idoc-aside-top .idoc-aside-title { margin-bottom:0; }
+.idoc-stamp { display:block; margin-top:7px; padding-top:7px; border-top:1px dashed var(--i-line); font-size:10px; color:var(--i-faint); }
+
+/* ── نوار عملیات پایین ────────────────────────────────────────────────── */
+.idoc-dock { position:sticky; bottom:0; z-index:6; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-top:16px; padding:12px 22px; background:#fff; border-top:1px solid var(--i-line); box-shadow:0 -8px 22px -18px rgba(15,23,42,.45); }
+.idoc-dock-info { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.idoc-dock-total { font-size:11.5px; color:#5b6b64; }
+.idoc-dock-total b { font-size:14px; font-weight:800; color:#0b3b31; font-variant-numeric:tabular-nums; }
+.idoc-dock-hint { font-size:10.5px; color:var(--i-faint); }
+.idoc-dock-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.idoc-dock-actions .btn-ghost { padding:9px 14px; font-size:12.5px; border-radius:10px; border-width:1px; }
+.idoc-dock-actions .btn-main { display:inline-flex; align-items:center; gap:6px; padding:10px 18px; font-size:13px; border-radius:10px; }
+.idoc-btn-danger { color:var(--i-danger); border-color:#f2c9c4; }
+.idoc-btn-danger:hover { background:#fef5f4; border-color:#e9aca4; }
+
+.idoc :is(button,summary,a):focus-visible { outline:2px solid rgba(15,118,110,.55); outline-offset:2px; }
+
+/* ── واکنش‌گرایی ───────────────────────────────────────────────────────── */
+@media (max-width:1300px) {
+    .idoc { --i-cols:26px minmax(0,1.5fr) 78px minmax(104px,.9fr) minmax(98px,.85fr) 74px 104px 34px; }
+    .idoc-field--product { grid-template-columns:112px minmax(0,1fr); }
+}
+@media (max-width:1080px) {
+    .idoc-body { grid-template-columns:minmax(0,1fr); padding:14px 16px 0; gap:14px; }
+    .idoc-aside { position:static; display:grid; grid-template-columns:repeat(auto-fit,minmax(214px,1fr)); align-items:start; }
+    .idoc-alert { margin:12px 16px 0; }
+}
+@media (max-width:860px) {
+    .idoc-line-main { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px; }
+    .idoc-line-no-cell { grid-column:1/-1; min-height:0; justify-content:flex-start; }
+    .idoc-field--product { grid-column:1/-1; grid-template-columns:minmax(0,1fr); }
+    .idoc-amount { grid-column:1/2; flex-direction:column; align-items:flex-start; gap:2px; min-height:0; }
+    .idoc-line-del { grid-column:2/3; align-self:end; padding-top:0; }
+    .idoc-line { padding:13px 14px; }
+    .idoc-line-head { display:none; }
+    .idoc-dock { flex-direction:column; align-items:stretch; padding:11px 16px; }
+    .idoc-dock-actions { justify-content:stretch; }
+    .idoc-dock-actions > * { flex:1 1 auto; justify-content:center; }
+    .idoc-more-grid,
+    .idoc-attrs-grid { grid-template-columns:1fr; }
+    .idoc-meta { padding:14px; }
+}
+@media (max-width:560px) {
+    .idoc-section-head { padding:12px; }
+    .idoc-line-main { grid-template-columns:1fr; }
+    .idoc-field--product,
+    .idoc-amount,
+    .idoc-line-del,
+    .idoc-line-no-cell { grid-column:1/-1; }
+    .idoc-line-del { justify-content:flex-start; }
+    .idoc-meta { gap:12px; padding:12px; }
+    .idoc-dock { padding:10px 14px; }
+    .idoc-dock-hint { display:none; }
+    .idoc-dock-total b { font-size:13px; }
+    .idoc-grand b { font-size:20px; }
+}
+@media (prefers-reduced-motion:reduce) {
+    .idoc *, .idoc *::before { transition:none !important; }
 }
 .station-selector-icon { font-size: 19px; }
 

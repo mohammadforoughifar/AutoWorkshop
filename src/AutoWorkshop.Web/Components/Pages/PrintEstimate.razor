@@ -23,7 +23,7 @@ else
     <div class="print-page">
         <div class="print-head">
             <div>
-                <div class="print-logo">🚗 اتوپرو</div>
+                <div class="print-logo"><Icon Name="car" /> اتوپرو</div>
                 <div class="print-sub">پیش‌فاکتور / برآورد هزینه خدمات و کالا — تعمیرگاه تخصصی</div>
             </div>
             <div class="print-meta">
@@ -87,14 +87,14 @@ else
         </div>
 
         <div class="no-print" style="margin-top:22px;display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn-main" @onclick="PrintAsync">🖨 چاپ پیش‌فاکتور</button>
+            <button class="btn-main" @onclick="PrintAsync"><Icon Name="printer" /> چاپ پیش‌فاکتور</button>
             <a class="btn-ghost" href="/receptions/@ReceptionId">بازگشت به پذیرش</a>
         </div>
 
         <div class="no-print" style="margin-top:24px;border-top:2px solid var(--line);padding-top:18px">
             <h4 style="border:0;margin-top:0">امضای حضوری روی همین برگ</h4>
             <p style="color:var(--muted);line-height:1.9">اگر برآورد را حضوری امضا می‌کنید، امضا را داخل کادر رسم کنید یا تصویر فایل امضا را انتخاب کنید. این امضا جدا از امضای آنلاین مشتری ذخیره می‌شود و در خروجی چاپی نمایش داده می‌شود.</p>
-            @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+            @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
             @if (_message is not null) { <div class="alert-ok">@_message</div> }
             <label class="lbl" for="inPersonEstimateSignature">امضای رسم‌شده</label>
             <canvas id="inPersonEstimateSignature" style="width:100%;height:170px;border:1px dashed #8799ac;border-radius:12px;background:#fff;touch-action:none;display:block"></canvas>

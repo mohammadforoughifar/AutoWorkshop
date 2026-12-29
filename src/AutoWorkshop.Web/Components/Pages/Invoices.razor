@@ -5,10 +5,10 @@
 
 <PageTitle>فاکتورها | اتوپرو</PageTitle>
 <div class="page-head">
-    <div><h1>💳 فاکتورهای صادرشده</h1><p>فهرست و وضعیت پرداخت فاکتورها. برای بررسی فاکتور، گزارش کار و نهایی‌کردن تحویل به <a href="/delivery">کارتابل تحویل خودرو</a> بروید.</p></div>
+    <div><h1><Icon Name="card" /> فاکتورهای صادرشده</h1><p>فهرست و وضعیت پرداخت فاکتورها. برای بررسی فاکتور، گزارش کار و نهایی‌کردن تحویل به <a href="/delivery">کارتابل تحویل خودرو</a> بروید.</p></div>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_list is null) { <div class="empty">در حال بارگذاری…</div> }
 else if (_list.Count == 0) { <div class="card empty">هنوز فاکتوری صادر نشده است.</div> }
 else
@@ -23,7 +23,7 @@ else
             <td><b>@Labels.Money(inv.GrandTotal)</b></td>
             <td>@if (inv.IsPaid) { <span class="badge badge-green">پرداخت‌شده</span> } else { <span class="badge badge-amber">پرداخت‌نشده</span> }</td>
             <td><span class="badge @Labels.StatusCss(inv.ReceptionStatus)">@Labels.Status(inv.ReceptionStatus)</span></td>
-            <td><a href="/receptions/@inv.ReceptionId">جزئیات و تحویل ←</a></td></tr>
+            <td><a href="/receptions/@inv.ReceptionId">جزئیات و تحویل <Icon Name="arrow-left" /> </a></td></tr>
         }</tbody></table></div>
 }
 

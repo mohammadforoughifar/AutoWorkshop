@@ -10,7 +10,7 @@
 <div class="sh-hero">
     <div>
         <span class="sh-kicker">گردش کسری · سفارش خرید</span>
-        <h1>🧾 پرونده‌های کسری قطعه و خرید</h1>
+        <h1><Icon Name="receipt" /> پرونده‌های کسری قطعه و خرید</h1>
         <p>
             این فرم فقط <b>سفارش خرید</b> را ثبت می‌کند؛ به محض ثبت سفارش، درخواست به‌صورت خودکار در فهرست
             <b>بازرگانی</b> ظاهر می‌شود. موعد رسیدن قطعه به تاریخ <b>شمسی</b> ثبت می‌گردد و اگر مشتری منصرف شود،
@@ -19,24 +19,24 @@
     </div>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_msg is not null) { <div class="alert-ok">@_msg</div> }
 
 <div class="sh-stats">
     <button type="button" class="sh-stat @(_filter == "await" ? "is-on" : null)" @onclick='() => SetFilter("await")' >
-        <b>@_list.Count(x => x.Status == ShortageStatus.AwaitingCustomerDecision)</b><small>❓ منتظر تصمیم مشتری</small>
+        <b>@_list.Count(x => x.Status == ShortageStatus.AwaitingCustomerDecision)</b><small><Icon Name="help" /> منتظر تصمیم مشتری</small>
     </button>
     <button type="button" class="sh-stat @(_filter == "wait" ? "is-on" : null)" @onclick='() => SetFilter("wait")' >
-        <b>@_list.Count(x => x.Status == ShortageStatus.WaitingPurchase)</b><small>🛒 در انتظار رسیدن خرید</small>
+        <b>@_list.Count(x => x.Status == ShortageStatus.WaitingPurchase)</b><small><Icon Name="cart" /> در انتظار رسیدن خرید</small>
     </button>
     <button type="button" class="sh-stat @(_filter == "late" ? "is-on" : null)" @onclick='() => SetFilter("late")' >
-        <b>@_list.Count(x => x.IsOverdue)</b><small>⏰ از موعد گذشته</small>
+        <b>@_list.Count(x => x.IsOverdue)</b><small><Icon Name="alarm" /> از موعد گذشته</small>
     </button>
     <button type="button" class="sh-stat @(_filter == "arrived" ? "is-on" : null)" @onclick='() => SetFilter("arrived")' >
-        <b>@_list.Count(x => x.Status == ShortageStatus.PartArrived)</b><small>📦 قطعه رسیده</small>
+        <b>@_list.Count(x => x.Status == ShortageStatus.PartArrived)</b><small><Icon Name="box" /> قطعه رسیده</small>
     </button>
     <button type="button" class="sh-stat @(_filter == "closed" ? "is-on" : null)" @onclick='() => SetFilter("closed")' >
-        <b>@_list.Count(x => x.Status is ShortageStatus.CustomerDeclined or ShortageStatus.Resolved or ShortageStatus.Cancelled)</b><small>🚫 منصرف / بسته‌شده</small>
+        <b>@_list.Count(x => x.Status is ShortageStatus.CustomerDeclined or ShortageStatus.Resolved or ShortageStatus.Cancelled)</b><small><Icon Name="ban" /> منصرف / بسته‌شده</small>
     </button>
 </div>
 
@@ -76,13 +76,13 @@ else
                                 تصمیم: @Labels.Decision(s.Decision) · @s.WaitingDays روز
                             </div>
                             <div class="sh-case-meta">
-                                🛒 @(string.IsNullOrWhiteSpace(s.SupplierName) ? "تأمین‌کننده ثبت نشده" : s.SupplierName)
+                                <Icon Name="cart" /> @(string.IsNullOrWhiteSpace(s.SupplierName) ? "تأمین‌کننده ثبت نشده" : s.SupplierName)
                                 · موعد: @FaDate(s.ExpectedArrivalDate)
                                 · رسید: @s.ReceivedQuantity از @s.PurchasedQuantity
                             </div>
                             @if (isCancel)
                             {
-                                <div class="sh-decline-note">🚫 مشتری منصرف شد — سفارش لغو و از فهرست بازرگانی خارج شد.@(string.IsNullOrWhiteSpace(s.DeclineNote) ? "" : " علت: " + s.DeclineNote)</div>
+                                <div class="sh-decline-note"><Icon Name="ban" /> مشتری منصرف شد — سفارش لغو و از فهرست بازرگانی خارج شد.@(string.IsNullOrWhiteSpace(s.DeclineNote) ? "" : " علت: " + s.DeclineNote)</div>
                             }
                         </div>
                         <span class="sh-open">مدیریت ‹</span>
@@ -100,13 +100,13 @@ else
             {
                 var s = _selected;
                 <div class="sh-side-head">
-                    <b>🛠️ مدیریت پرونده @s.PlateNumber</b>
+                    <b><Icon Name="wrench" /> مدیریت پرونده @s.PlateNumber</b>
                     <span class="badge @Labels.ShortageCss(s.Status)">@Labels.ShortageStatus(s.Status)</span>
                 </div>
 
                 <table class="table-w sh-detail"><tbody>
                     <tr><td>خودرو / مشتری</td><td><span class="plate">@s.PlateNumber</span> @s.VehicleTitle<div class="sh-muted">@s.OwnerName <span class="mono">@s.OwnerMobile</span></div></td></tr>
-                    <tr><td>درخواست</td><td><span class="mono">#@s.PartRequestId</span> · @s.ReceptionNumber · 🔧 @s.WorkStationName</td></tr>
+                    <tr><td>درخواست</td><td><span class="mono">#@s.PartRequestId</span> · @s.ReceptionNumber · <Icon Name="wrench" /> @s.WorkStationName</td></tr>
                     <tr><td>قطعه و کسری</td><td><b>@s.PartName</b> <span class="mono">@s.PartCode</span> · کسری @s.MissingQuantity · موجودی @s.CurrentStock</td></tr>
                     <tr><td>تصمیم مشتری</td><td>@Labels.Decision(s.Decision)<div class="sh-muted">@s.DecisionNote</div></td></tr>
                     <tr><td>سفارش خرید</td><td>
@@ -119,19 +119,19 @@ else
 
                 @if (s.Status is ShortageStatus.AwaitingCustomerDecision or ShortageStatus.WaitingPurchase)
                 {
-                    <h4 class="sh-h4">📞 نتیجهٔ تماس با مشتری</h4>
+                    <h4 class="sh-h4"><Icon Name="smartphone" /> نتیجهٔ تماس با مشتری</h4>
                     <input class="form-control" @bind="_decisionNote" placeholder="مثلاً: مشتری گفت خودرو بماند / گفت فعلاً منصرف شده" />
                     <div class="sh-btn-row">
-                        <button class="btn-main" @onclick="() => DecideAsync(ShortageDecision.StayInWorkshop)">🚗 خودرو بماند</button>
-                        <button class="btn-ghost" @onclick="() => DecideAsync(ShortageDecision.ReleaseTemporary)">↗ ترخیص موقت</button>
-                        <button class="btn-danger-sh" @onclick="DeclineAsync" disabled="@_busy">🚫 مشتری منصرف شد</button>
+                        <button class="btn-main" @onclick="() => DecideAsync(ShortageDecision.StayInWorkshop)"><Icon Name="car" /> خودرو بماند</button>
+                        <button class="btn-ghost" @onclick="() => DecideAsync(ShortageDecision.ReleaseTemporary)"><Icon Name="arrow-up-right" /> ترخیص موقت</button>
+                        <button class="btn-danger-sh" @onclick="DeclineAsync" disabled="@_busy"><Icon Name="ban" /> مشتری منصرف شد</button>
                     </div>
                     <div class="sh-hint">
                         با «مشتری منصرف شد» سفارش خرید لغو، درخواست قطعه بسته و پرونده از فهرست فعال بازرگانی حذف می‌شود
                         (در تاریخچه باقی می‌ماند).
                     </div>
 
-                    <h4 class="sh-h4">🛒 ثبت / ویرایش سفارش خرید</h4>
+                    <h4 class="sh-h4"><Icon Name="cart" /> ثبت / ویرایش سفارش خرید</h4>
                     <div class="sh-form3">
                         <label class="sh-field"><span>تأمین‌کننده</span>
                             <input class="form-control" @bind="_supplier" placeholder="مثلاً شرکت پخش یدک‌پارس" /></label>
@@ -145,7 +145,7 @@ else
 
                 @if (s.Status is ShortageStatus.WaitingPurchase or ShortageStatus.PartArrived)
                 {
-                    <h4 class="sh-h4">📥 رسید خرید به انبار</h4>
+                    <h4 class="sh-h4"><Icon Name="download" /> رسید خرید به انبار</h4>
                     <div class="sh-btn-row">
                         <input class="form-control" type="number" min="1" style="max-width:130px" @bind="_receiveQty" />
                         <button class="btn-main" @onclick="ReceiveAsync" disabled="@_busy">ثبت رسید و افزایش موجودی</button>
@@ -156,8 +156,8 @@ else
                 {
                     @if (s.Decision == ShortageDecision.ReleaseTemporary)
                     {
-                        <div class="alert-ok" style="margin-top:12px">📱 پیامک آماده برای @s.SmsPhone:<br />@s.SmsText</div>
-                        <button class="btn-main" style="margin-top:8px" @onclick="NotifyAsync">✔ ثبت «به مشتری اطلاع داده شد»</button>
+                        <div class="alert-ok" style="margin-top:12px"><Icon Name="smartphone" /> پیامک آماده برای @s.SmsPhone:<br />@s.SmsText</div>
+                        <button class="btn-main" style="margin-top:8px" @onclick="NotifyAsync"><Icon Name="check" /> ثبت «به مشتری اطلاع داده شد»</button>
                     }
                     else { <div class="alert-ok" style="margin-top:12px">خودرو به گردش تعمیر برگشته است؛ از ایستگاه کار را ادامه دهید.</div> }
                     <button class="btn-ghost" style="margin-top:8px" @onclick="ResolveAsync">بستن پرونده کسری</button>
@@ -169,7 +169,7 @@ else
                 @if (s.Status == ShortageStatus.CustomerDeclined)
                 {
                     <div class="sh-decline-box">
-                        <b>🚫 مشتری منصرف شد</b>
+                        <b><Icon Name="ban" /> مشتری منصرف شد</b>
                         <div>تاریخ انصراف: @FaDate(s.DeclinedAt) · علت: @(string.IsNullOrWhiteSpace(s.DeclineNote) ? "—" : s.DeclineNote)</div>
                         <div class="sh-hint">سفارش خرید لغو شده است؛ اگر مشتری دوباره موافقت کرد، از صندوق درخواست قطعه یک درخواست تازه ثبت کنید.</div>
                     </div>

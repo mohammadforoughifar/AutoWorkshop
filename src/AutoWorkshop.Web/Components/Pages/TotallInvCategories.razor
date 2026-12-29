@@ -119,7 +119,7 @@
 <div class="ct-wrap">
     <div class="ct-hero">
         <div>
-            <h1>🏷️ گروه‌های کالا</h1>
+            <h1><Icon Name="tag" /> گروه‌های کالا</h1>
             <p>ساختار درختی گروه‌ها را اینجا مدیریت کنید. روی هر سطر سه دکمهٔ آیکونی هست: <b>＋</b> افزودن زیرگروه (والد خودکار انتخاب می‌شود)، <b>✎</b> ویرایش و <b>⇅</b> جابه‌جایی/تغییر والد.</p>
         </div>
         <div class="ct-hero-actions">
@@ -128,7 +128,7 @@
         </div>
     </div>
 
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
     @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
     <div class="ct-stats">
@@ -140,7 +140,7 @@
 
     <div class="ct-toolbar">
         <div class="ct-search">
-            <span aria-hidden="true">🔍</span>
+            <span aria-hidden="true"><Icon Name="search" /></span>
             <input class="form-control" placeholder="جستجوی نام، کد یا مسیر گروه…" @bind="_search" @bind:event="oninput" />
         </div>
         <label class="ct-toggle"><input type="checkbox" @bind="_activeOnly" @bind:after="LoadAsync" /> فقط گروه‌های فعال</label>
@@ -165,14 +165,14 @@
                     var rowClass = "ct-row " + (row.Depth == 0 ? "is-root" : "is-child") + (node.IsActive ? "" : " is-inactive");
                     var chevClass = "ct-chev" + (row.HasChildren ? "" : " empty") + (IsCollapsed(node.Id) ? " closed" : "");
                     var chevTitle = row.HasChildren ? "باز یا بست کردن زیرگروه‌ها" : "";
-                    var icon = row.Depth == 0 ? "🗂️" : "🏷️";
+                    var icon = row.Depth == 0 ? "folder" : "tag";
                     var addTitle = "افزودن زیرگروه به این گروه";
                     var editTitle = "ویرایش این گروه";
                     var moveTitle = "جابه‌جایی یا تغییر والد این گروه";
                     <div class="@rowClass" @key="node.Id">
                         <span class="ct-rails" aria-hidden="true">@for (var level = 0; level < row.Depth; level++) { <i></i> }</span>
                         <button type="button" class="@chevClass" title="@chevTitle" @onclick="() => Toggle(node.Id)">▾</button>
-                        <span class="ct-icon" aria-hidden="true">@icon</span>
+                        <span class="ct-icon" aria-hidden="true"><Icon Name="@icon" /></span>
                         <div class="ct-main">
                             <b>@node.Name</b>
                             <small>@node.FullPath</small>
@@ -185,7 +185,7 @@
                         </div>
                         <div class="ct-actions">
                             <button type="button" class="ct-iconbtn add" title="@addTitle" @onclick="() => AddChild(node)">＋</button>
-                            <button type="button" class="ct-iconbtn edit" title="@editTitle" @onclick="() => Edit(node)">✎</button>
+                            <button type="button" class="ct-iconbtn edit" title="@editTitle" @onclick="() => Edit(node)"><Icon Name="edit" Size="sm" /></button>
                             <button type="button" class="ct-iconbtn move" title="@moveTitle" @onclick="() => OpenMove(node)">⇅</button>
                         </div>
                     </div>
@@ -196,7 +196,7 @@
 </div>
 
 <TotallModal Open="@_modalOpen" Title="@ModalTitle" Subtitle="افزودن و ویرایش در یک پنجره؛ والد و ترتیب نمایش همان‌جا تنظیم می‌شود." OnClose="CloseModal">
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
     @if (!string.IsNullOrWhiteSpace(_parentHint))
     {
         <div class="ct-banner"><span>＋</span><span>این گروه به‌عنوان زیرگروه «<b>@_parentHint</b>» ساخته می‌شود.</span></div>
@@ -230,7 +230,7 @@
         @if (_form.Id > 0)
         {
             <button class="ct-iconbtn delete" style="width:auto;padding:0 12px;gap:6px;margin-inline-start:auto"
-                    title="حذف گروه" disabled="@_saving" @onclick="() => DeleteFromFormAsync()">🗑 حذف گروه</button>
+                    title="حذف گروه" disabled="@_saving" @onclick="() => DeleteFromFormAsync()"><Icon Name="trash" Size="sm" /> حذف گروه</button>
         }
     </div>
 </TotallModal>

@@ -6,15 +6,15 @@
 <PageTitle>مدیریت کاربران | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>🧑‍💼 مدیریت کاربران و نقش‌ها</h1><p>فقط مدیر سیستم به این صفحه دسترسی دارد. رمزها به‌صورت هش‌شده (PBKDF2) ذخیره می‌شوند و هیچ‌وقت متن ساده نیستند.</p></div>
+    <div><h1><Icon Name="user" /> ‍<Icon Name="briefcase" /> مدیریت کاربران و نقش‌ها</h1><p>فقط مدیر سیستم به این صفحه دسترسی دارد. رمزها به‌صورت هش‌شده (PBKDF2) ذخیره می‌شوند و هیچ‌وقت متن ساده نیستند.</p></div>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_msg is not null) { <div class="alert-ok">@_msg</div> }
 
 <div class="grid" style="grid-template-columns:1.2fr .8fr;align-items:start">
     <div class="card">
-        <h3>👥 کاربران سیستم (@_users.Count)</h3>
+        <h3><Icon Name="users" /> کاربران سیستم (@_users.Count)</h3>
         <table class="table-w"><thead><tr><th>کاربر</th><th>نام کاربری</th><th>نقش</th><th>آخرین ورود</th><th>وضعیت</th><th>عملیات</th></tr></thead>
         <tbody>@foreach (var u in _users)
         {
@@ -24,16 +24,16 @@
                 <td>@(u.LastLoginAt is null ? "—" : Labels.ToFa(u.LastLoginAt.Value))</td>
                 <td>@if (u.IsActive) { <span class="badge badge-green">فعال</span> } else { <span class="badge badge-red">غیرفعال</span> }</td>
                 <td><div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <button class="btn-ghost" style="padding:6px 12px" @onclick="() => ToggleActiveAsync(u)">@(u.IsActive ? "غیرفعال‌کردن" : "فعال‌کردن")</button>
+                    <RowActionButton IconName="@(u.IsActive ? "ban" : "check")" Label="@(u.IsActive ? "غیرفعال‌کردن" : "فعال‌کردن")" Tone="@(u.IsActive ? "danger" : "success")" OnClick="@(() => ToggleActiveAsync(u))" />
                     <input class="form-control" type="password" style="max-width:150px;padding:6px 10px" placeholder="رمز جدید" @bind="_newPasswords[u.Id]" />
-                    <button class="btn-ghost" style="padding:6px 12px" @onclick="() => ResetAsync(u)">تغییر رمز</button>
+                    <RowActionButton IconName="key" Label="تغییر رمز" OnClick="@(() => ResetAsync(u))" />
                 </div></td>
             </tr>
         }</tbody></table>
     </div>
 
     <div class="card">
-        <h3>➕ ساخت کاربر جدید</h3>
+        <h3><Icon Name="plus" /> ساخت کاربر جدید</h3>
         <div class="field"><label class="lbl">نام و نام خانوادگی *</label><input class="form-control" @bind="_new.FullName" /></div>
         <div class="field"><label class="lbl">نام کاربری *</label><input class="form-control mono" @bind="_new.Username" placeholder="english-username" /></div>
         <div class="field"><label class="lbl">نقش</label>
@@ -43,7 +43,7 @@
         <div class="field"><label class="lbl">رمز عبور (حداقل ۶ نویسه) *</label><input class="form-control" type="password" @bind="_new.Password" /></div>
         <button class="btn-main" @onclick="CreateAsync">ساخت کاربر</button>
 
-        <h3 style="margin-top:22px">🎭 دسترسی نقش‌ها</h3>
+        <h3 style="margin-top:22px"><Icon Name="mask" /> دسترسی نقش‌ها</h3>
         <table class="table-w">
             <thead><tr><th>نقش</th><th>دسترسی‌ها</th></tr></thead>
             <tbody>
@@ -79,7 +79,7 @@
     {
         var (ok, err) = await Api.CreateUserAsync(_new);
         if (!ok) { _error = PrettyErr(err); return; }
-        _msg = "✅ کاربر ساخته شد."; _error = null;
+        _msg = "کاربر ساخته شد."; _error = null;
         _new.Username = ""; _new.FullName = ""; _new.Password = "";
         await LoadAsync();
     }
@@ -98,7 +98,7 @@
         if (string.IsNullOrWhiteSpace(pw)) { _error = "ابتدا رمز جدید را در کادر کنار کاربر بنویسید."; return; }
         var (ok, err) = await Api.ResetUserPasswordAsync(u.Id, pw);
         if (!ok) { _error = PrettyErr(err); return; }
-        _msg = $"🔑 رمز کاربر {u.Username} تغییر کرد."; _newPasswords[u.Id] = "";
+        _msg = $"رمز کاربر {u.Username} تغییر کرد."; _newPasswords[u.Id] = "";
         await LoadAsync();
     }
 

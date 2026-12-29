@@ -216,8 +216,8 @@
     }
 </style>
 
-<div class="page-head"><div><h1>تعریف کالا</h1><p>کالاهای این کاتالوگ به‌صورت خودکار در قطعات تعمیرگاه (AutoPro) بازتاب داده می‌شوند؛ پس در «درخواست کالا از انبار» ایستگاه‌ها و بقیهٔ بخش‌ها همان کالاها را می‌بینید.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-ghost" disabled="@_syncing" @onclick="SyncToWorkshopAsync">@(_syncing ? "در حال همگام‌سازی…" : "🔄 همگام‌سازی با قطعات تعمیرگاه")</button><button class="btn-main" @onclick="New">＋ کالای جدید</button></div></div>
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+<div class="page-head"><div><h1>تعریف کالا</h1><p>کالاهای این کاتالوگ به‌صورت خودکار در قطعات تعمیرگاه (AutoPro) بازتاب داده می‌شوند؛ پس در «درخواست کالا از انبار» ایستگاه‌ها و بقیهٔ بخش‌ها همان کالاها را می‌بینید.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-ghost" disabled="@_syncing" @onclick="SyncToWorkshopAsync">@if (_syncing) { <span>در حال همگام‌سازی…</span> } else { <Icon Name="refresh" /> <span>همگام‌سازی با قطعات تعمیرگاه</span> }</button><button class="btn-main" @onclick="New">＋ کالای جدید</button></div></div>
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 <div class="card" style="margin-bottom:14px">
     <div class="grid grid-3" style="align-items:end">
@@ -265,7 +265,7 @@
     <div class="pw-backdrop" role="presentation" @onclick="CloseModalAsync">
         <section class="pw-modal" role="dialog" aria-modal="true" aria-labelledby="pw-title" data-product-wizard="1" @onclick:stopPropagation="true">
             <header class="pw-head">
-                <button type="button" class="pw-close" aria-label="بستن فرم" @onclick="CloseModalAsync">✕</button>
+                <button type="button" class="pw-close" aria-label="بستن فرم" @onclick="CloseModalAsync"><Icon Name="x" Size="sm" /></button>
                 <h2 id="pw-title">@ModalTitle</h2>
             </header>
 
@@ -284,14 +284,14 @@
                     var index = i;
                     <button type="button" class="pw-chip @(index == _tab ? "is-on" : null)"
                             aria-current="@(index == _tab ? "step" : null)" @onclick="() => GoToStep(index)">
-                        <span class="pw-chip-icon" aria-hidden="true">@Steps[index].Icon</span>
+                        <span class="pw-chip-icon" aria-hidden="true"><Icon Name="@Steps[index].Icon" /></span>
                         <span>@Steps[index].Title</span>
                     </button>
                 }
             </nav>
 
             <div class="pw-body" data-validate data-form-guard="@_guardId">
-                @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+                @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 
                 @switch (_tab)
                 {
@@ -310,7 +310,7 @@
                             <input @ref="_codeInput" class="form-control mono pw-form-control" maxlength="50" data-label="کد کالا" data-fa-digits="off" @bind="_form.Code" />
                             <div class="pw-code-line">
                                 <span>کد کامل کالا: <b class="mono" data-fa-digits="off">@FullCodePreview</b></span>
-                                <button type="button" class="pw-link-btn" @onclick="FocusCodeAsync">✎ ویرایش دستی کد کل</button>
+                                <button type="button" class="pw-link-btn" @onclick="FocusCodeAsync"><Icon Name="edit" Size="sm" /> ویرایش دستی کد کل</button>
                             </div>
                             @if (_autoCodeEnabled)
                             {
@@ -578,7 +578,7 @@
 
                     case 4:
                         <div class="pw-attr-head">
-                            <div class="pw-attr-title"><span aria-hidden="true">🧩</span> ویژگی‌های کالا <small>(انتخاب ویژگی، ثبت مقدار و تعیین الزام)</small></div>
+                            <div class="pw-attr-title"><span aria-hidden="true"><Icon Name="grid" /></span> ویژگی‌های کالا <small>(انتخاب ویژگی، ثبت مقدار و تعیین الزام)</small></div>
                             <div class="pw-attr-actions">
                                 <button type="button" class="pw-btn-primary" @onclick="OpenAttributeModal">＋ تعریف ویژگی جدید</button>
                                 <button type="button" class="pw-btn-outline" @onclick="ToggleAttributePicker">＋ افزودن سطر ویژگی</button>
@@ -659,7 +659,7 @@
                                                     break;
                                             }
                                         </div>
-                                        <button type="button" class="pw-attr-remove" title="حذف این سطر" aria-label="حذف ویژگی @a.AttributeName" @onclick="() => RemoveAttributeRow(a)">✕</button>
+                                        <button type="button" class="pw-attr-remove" title="حذف این سطر" aria-label="حذف ویژگی @a.AttributeName" @onclick="() => RemoveAttributeRow(a)"><Icon Name="x" Size="sm" /></button>
                                     </div>
                                 }
                             </div>
@@ -667,7 +667,7 @@
                         break;
 
                     case 5:
-                        <div class="pw-info"><span aria-hidden="true">🧮</span><span>تعریف واحد اصلی، واحد فرعی و نسبت تبدیل میان آن‌ها برای اسناد انبار، فاکتور و گزارش‌ها.</span></div>
+                        <div class="pw-info"><span aria-hidden="true"><Icon Name="calculator" /></span><span>تعریف واحد اصلی، واحد فرعی و نسبت تبدیل میان آن‌ها برای اسناد انبار، فاکتور و گزارش‌ها.</span></div>
                         <div class="pw-grid-3">
                             <label class="pw-field">
                                 <span class="pw-label">واحد اصلی <b class="req">*</b></span>
@@ -706,7 +706,7 @@
                         </label>
 
                         <div class="pw-field">
-                            <span class="pw-label">📷 تصویر کالا</span>
+                            <span class="pw-label"><Icon Name="camera" /> تصویر کالا</span>
                             @if (!string.IsNullOrWhiteSpace(_form.ImageUrl))
                             {
                                 <div class="pw-image-wrap">
@@ -724,7 +724,7 @@
                                         <path d="M32 7 56 20v24L32 57 8 44V20z" /><path d="M32 7 56 20 32 32 8 20z" /><path d="M32 32v25" />
                                     </svg>
                                     <p>این کالا عکس ندارد؛ تا وقتی تصویری بارگذاری نشود همین تصویر پیش‌فرض در فهرست کالاها، فاکتور و گزارش‌ها نمایش داده می‌شود.</p>
-                                    <label class="pw-btn-primary" for="pw-image-input">⬆ انتخاب تصویر از سیستم</label>
+                                    <label class="pw-btn-primary" for="pw-image-input"><Icon Name="upload" /> انتخاب تصویر از سیستم</label>
                                     <span class="pw-hint">فرمت‌های مجاز: JPG، PNG، WEBP · حداکثر ۵ مگابایت · تصویر به‌تناسب در فهرست نمایش داده می‌شود.</span>
                                 </div>
                             }
@@ -741,7 +741,7 @@
                 @if (_tab < Steps.Length - 1) { <button type="button" class="pw-btn-outline" data-shortcut="next" @onclick="NextStep">مرحله بعد</button> }
                 @if (_tab > 0) { <button type="button" class="pw-btn-outline" @onclick="PreviousStep">مرحله قبل</button> }
                 <span class="pw-spacer"></span>
-                @if (_form.Id > 0) { <button type="button" class="pw-btn-danger" title="حذف کالا" aria-label="حذف کالا" @onclick="DeleteAsync">🗑</button> }
+                @if (_form.Id > 0) { <button type="button" class="pw-btn-danger" title="حذف کالا" aria-label="حذف کالا" @onclick="DeleteAsync"><Icon Name="trash" Size="sm" /></button> }
                 <button type="button" class="pw-btn-save" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره کالا")</button>
             </footer>
         </section>
@@ -753,11 +753,11 @@
     <div class="pw-backdrop" role="presentation" style="z-index:1300" @onclick="CloseAttributeModal">
         <section class="pw-attr-modal" role="dialog" aria-modal="true" aria-label="تعریف ویژگی جدید برای کالا" @onclick:stopPropagation="true">
             <header class="pw-head">
-                <button type="button" class="pw-close" aria-label="بستن" @onclick="CloseAttributeModal">✕</button>
+                <button type="button" class="pw-close" aria-label="بستن" @onclick="CloseAttributeModal"><Icon Name="x" Size="sm" /></button>
                 <h2>تعریف ویژگی جدید برای کالا</h2>
             </header>
             <div class="pw-attr-modal-body">
-                @if (_attrError is not null) { <div class="alert-err">⚠️ @_attrError</div> }
+                @if (_attrError is not null) { <div class="alert-err"><Icon Name="warning" /> @_attrError</div> }
                 <div class="pw-grid-2">
                     <label class="pw-field">
                         <span class="pw-label">نام ویژگی <b class="req">*</b></span>
@@ -818,12 +818,12 @@
     private static readonly WizardStep[] Steps =
     [
         new("اطلاعات اصلی", "ℹ️"),
-        new("قیمت و مالیات", "💵"),
-        new("بارکد و کدهای کاربردی", "🏷️"),
-        new("انبار و موجودی", "📦"),
-        new("ویژگی‌ها", "🧩"),
-        new("ضریب مصرف", "🧮"),
-        new("شرح و تصویر", "🖼️")
+        new("قیمت و مالیات", "money"),
+        new("بارکد و کدهای کاربردی", "tag"),
+        new("انبار و موجودی", "box"),
+        new("ویژگی‌ها", "grid"),
+        new("ضریب مصرف", "calculator"),
+        new("شرح و تصویر", "image")
     ];
 
     private List<ProductDto> _products = new();

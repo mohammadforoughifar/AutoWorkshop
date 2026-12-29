@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>پیش‌نمایش فرم سند انبار — توتال</title>
+<link rel="stylesheet" href="app.css?v=38" />
+<style>
+    /* فقط برای این صفحهٔ پیش‌نمایش (در اپ واقعی وجود ندارد) */
+    body { margin: 0; background: var(--bg); }
+    .pv-backdrop { position: fixed; inset: 0; z-index: 1210; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(15, 23, 42, .45); }
+    .pv-hint { position: fixed; inset-block-start: 10px; inset-inline-start: 10px; z-index: 1300; padding: 6px 12px; border-radius: 99px; background: rgba(255,255,255,.92); border: 1px solid var(--line); color: #475569; font-size: 11px; font-weight: 700; box-shadow: 0 6px 18px rgba(15,23,42,.12); }
+</style>
+</head>
+<body>
+<span class="pv-hint">پیش‌نمایش طراحی · داده‌های نمونه</span>
+<div class="pv-backdrop">
+<section class="totall-standard-modal totall-document-dialog idoc-dialog" role="dialog" aria-modal="true">
+    <header class="totall-standard-modal-head">
+        <div>
+            <span class="totall-standard-modal-kicker">ERP توتال</span>
+            <h2>ثبت سند انبار</h2>
+            <p>ثبت گردش انبار در دفتر مستقل توتال</p>
+        </div>
+        <button type="button" class="totall-standard-modal-close" aria-label="بستن پنجره">×</button>
+    </header>
+    <div class="totall-standard-modal-body">
+    <div class="idoc" data-totall-doc-entry>
+
+        <div class="idoc-body">
+            <div class="idoc-main">
+
+                <section class="idoc-section">
+                    <header class="idoc-section-head">
+                        <div>
+                            <h3>شناسنامهٔ سند</h3>
+                            <p>نوع سند و انبار، مبدأ و مقصد کالاها و اطلاعات تجاری سند را مشخص می‌کند.</p>
+                        </div>
+                    </header>
+                    <div class="idoc-meta">
+                        <label class="idoc-field">
+                            <span class="idoc-label">نوع سند <b class="idoc-req">*</b></span>
+                            <select class="form-select"><option>رسید خرید</option><option>حوالهٔ خروج</option><option>انتقال بین انبار</option></select>
+                            <small class="idoc-hint"><span class="totall-doc-type-icon" style="font-size:0"></span><span class="totall-doc-type-color-chip" style="background-color:#0f766e"></span>افزایش موجودی · نیازمند تأمین‌کننده</small>
+                        </label>
+                        <label class="idoc-field">
+                            <span class="idoc-label">انبار مبدأ <b class="idoc-req">*</b></span>
+                            <select class="form-select"><option>انبار مرکزی</option><option>انبار فروشگاه</option></select>
+                        </label>
+                        <label class="idoc-field">
+                            <span class="idoc-label">تاریخ سند <b class="idoc-req">*</b></span>
+                            <div class="totall-jalali-input">
+                                <div class="totall-jalali-input-row">
+                                    <input class="form-control" type="text" value="۱۴۰۵/۰۹/۳۰" />
+                                    <button type="button" class="totall-jalali-toggle" aria-label="باز کردن تقویم شمسی">
+                                        <svg class="aw-icon aw-icon-md" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 2.5V6M16 2.5V6M3.5 10.5h17"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </label>
+                        <div class="idoc-field">
+                            <span class="idoc-label">طرف حساب <b class="idoc-req">*</b></span>
+                            <select class="form-select"><option>بازرگانی آریا · تأمین‌کننده</option><option>پخش قطعات تهران · تأمین‌کننده</option></select>
+                            <small class="idoc-hint">برای رسید خرید/برگشت، تأمین‌کننده را انتخاب کنید.</small>
+                        </div>
+                        <label class="idoc-field">
+                            <span class="idoc-label">شماره مرجع</span>
+                            <input class="form-control" value="INV-2401" placeholder="شماره فاکتور یا حوالهٔ مرجع" />
+                        </label>
+                        <label class="idoc-field idoc-field--wide">
+                            <span class="idoc-label">شرح سند <small class="idoc-optional">اختیاری</small></span>
+                            <textarea class="form-control" rows="2">خرید قطعات یدکی دورهٔ آذر — تحویل با باربری</textarea>
+                        </label>
+                    </div>
+                </section>
+
+                <section class="idoc-section idoc-section--lines">
+                    <header class="idoc-section-head idoc-section-head--row">
+                        <div>
+                            <h3>ردیف‌های کالا <span class="idoc-count">۲</span></h3>
+                            <p>کالا را انتخاب کنید؛ ویژگی‌ها، موجودی و رهگیری همان ردیف باز می‌شود.</p>
+                            <p class="idoc-scope">کالاهای انبار «انبار مرکزی»: <b>۳۴</b> از ۱۲۸ کالای فعال</p>
+                        </div>
+                        <div class="idoc-section-tools">
+                            <label class="idoc-check"><input type="checkbox" /><span>نمایش همهٔ کالاها</span></label>
+                            <button type="button" class="btn-ghost idoc-add">＋ افزودن ردیف <span class="btn-key">(F2)</span></button>
+                        </div>
+                    </header>
+
+                    <div class="idoc-lines">
+                        <div class="idoc-line-head" aria-hidden="true">
+                            <span></span><span>کالا</span><span>مقدار</span><span>مبلغ واحد (ریال)</span><span>تخفیف (ریال)</span><span>مالیات (٪)</span><span class="idoc-head-end">جمع ردیف</span><span></span>
+                        </div>
+
+                        <article class="idoc-line">
+                            <div class="idoc-line-main">
+                                <div class="idoc-line-no-cell"><span class="idoc-line-no">۱</span></div>
+                                <div class="idoc-field idoc-field--product">
+                                    <span class="idoc-label">کالا <b class="idoc-req">*</b></span>
+                                    <input class="form-control idoc-line-search" type="search" placeholder="جستجو…" aria-label="جستجوی کالا در این ردیف" />
+                                    <select class="form-select" aria-label="کالا"><option>FLT-1001 · فیلتر روغن بنز · موجودی این انبار: ۴۸</option></select>
+                                </div>
+                                <label class="idoc-field">
+                                    <span class="idoc-label">مقدار <b class="idoc-req">*</b></span>
+                                    <input class="form-control" type="number" value="24" />
+                                    <small class="idoc-hint">عدد</small>
+                                </label>
+                                <label class="idoc-field">
+                                    <span class="idoc-label">مبلغ واحد <small class="idoc-optional">ریال</small></span>
+                                    <input class="form-control mono" type="text" value="۱,۲۵۰,۰۰۰" inputmode="numeric" />
+                                    <small class="field-hint is-filled">ورودی به ریال</small>
+                                </label>
+                                <label class="idoc-field">
+                                    <span class="idoc-label">تخفیف <small class="idoc-optional">ریال</small></span>
+                                    <input class="form-control mono" type="text" value="۵۰۰,۰۰۰" inputmode="numeric" />
+                                    <small class="field-hint is-filled">ورودی به ریال</small>
+                                </label>
+                                <div class="idoc-field">
+                                    <span class="idoc-label">مالیات <small class="idoc-optional">٪</small></span>
+                                    <input class="form-control" type="number" value="10" />
+                                    <label class="idoc-check idoc-check--tight"><input type="checkbox" checked /><span>مشمول</span></label>
+                                </div>
+                                <div class="idoc-amount">
+                                    <span class="idoc-label">جمع ردیف</span>
+                                    <b>۳۲,۴۵۰,۰۰۰</b>
+                                    <small>ریال</small>
+                                </div>
+                                <div class="idoc-line-del">
+                                    <button type="button" class="icon-btn icon-btn-danger" title="حذف ردیف" aria-label="حذف ردیف">
+                                        <svg class="aw-icon aw-icon-sm" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="m6.8 7 1 13.5h8.4L17.2 7"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="idoc-line-meta">
+                                <span class="idoc-chip">عدد</span>
+                                <span class="idoc-chip idoc-chip--accent">موجودی این انبار: <b>۴۸</b></span>
+                                <span class="idoc-chip">موجودی کل: <b>۱۲۰</b></span>
+                                <span class="idoc-chip">بدون رهگیری بچ</span>
+                                <span class="idoc-chip">بدون رهگیری سریال</span>
+                                <span class="idoc-chip">بدون رهگیری انقضا</span>
+                            </div>
+
+                            <details class="idoc-more">
+                                <summary>
+                                    <span class="idoc-more-title">رهگیری و یادداشت ردیف</span>
+                                    <small>اختیاری</small>
+                                </summary>
+                                <div class="idoc-more-grid">
+                                    <label class="idoc-field"><span class="idoc-label">شماره بچ</span><input class="form-control" /></label>
+                                    <label class="idoc-field"><span class="idoc-label">شماره سریال</span><input class="form-control" /></label>
+                                    <label class="idoc-field">
+                                        <span class="idoc-label">تاریخ انقضا شمسی</span>
+                                        <div class="totall-jalali-input"><div class="totall-jalali-input-row">
+                                            <input class="form-control" type="text" placeholder="۱۴۰۵/۰۹/۳۰" />
+                                            <button type="button" class="totall-jalali-toggle" aria-label="باز کردن تقویم شمسی"><svg class="aw-icon aw-icon-md" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 2.5V6M16 2.5V6M3.5 10.5h17"/></svg></button>
+                                        </div></div>
+                                    </label>
+                                    <label class="idoc-field idoc-field--wide"><span class="idoc-label">توضیح ردیف <small class="idoc-optional">اختیاری</small></span><input class="form-control" /></label>
+                                </div>
+                            </details>
+                        </article>
+
+                        <article class="idoc-line">
+                            <div class="idoc-line-main">
+                                <div class="idoc-line-no-cell"><span class="idoc-line-no">۲</span></div>
+                                <div class="idoc-field idoc-field--product">
+                                    <span class="idoc-label">کالا <b class="idoc-req">*</b></span>
+                                    <input class="form-control idoc-line-search" type="search" placeholder="جستجو…" aria-label="جستجوی کالا در این ردیف" />
+                                    <select class="form-select" aria-label="کالا"><option>OIL-2205 · روغن موتور ۵ لیتری · خارج از این انبار</option></select>
+                                </div>
+                                <label class="idoc-field">
+                                    <span class="idoc-label">مقدار <b class="idoc-req">*</b></span>
+                                    <input class="form-control" type="number" value="12" />
+                                    <small class="idoc-hint">گالن</small>
+                                </label>
+                                <label class="idoc-field">
+                                    <span class="idoc-label">مبلغ واحد <small class="idoc-optional">ریال</small></span>
+                                    <input class="form-control mono" type="text" value="۲,۴۵۰,۰۰۰" inputmode="numeric" />
+                                    <small class="field-hint is-filled">ورودی به ریال</small>
+                                </label>
+                                <label class="idoc-field">
+                                    <span class="idoc-label">تخفیف <small class="idoc-optional">ریال</small></span>
+                                    <input class="form-control mono" type="text" placeholder="۰" inputmode="numeric" />
+                                    <small class="field-hint">ورودی به ریال</small>
+                                </label>
+                                <div class="idoc-field">
+                                    <span class="idoc-label">مالیات <small class="idoc-optional">٪</small></span>
+                                    <input class="form-control" type="number" value="10" />
+                                    <label class="idoc-check idoc-check--tight"><input type="checkbox" checked /><span>مشمول</span></label>
+                                </div>
+                                <div class="idoc-amount">
+                                    <span class="idoc-label">جمع ردیف</span>
+                                    <b>۳۲,۳۴۰,۰۰۰</b>
+                                    <small>ریال</small>
+                                </div>
+                                <div class="idoc-line-del">
+                                    <button type="button" class="icon-btn icon-btn-danger" title="حذف ردیف" aria-label="حذف ردیف">
+                                        <svg class="aw-icon aw-icon-sm" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="m6.8 7 1 13.5h8.4L17.2 7"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="idoc-line-meta">
+                                <span class="idoc-chip">گالن</span>
+                                <span class="idoc-chip idoc-chip--accent">موجودی این انبار: <b>۰</b></span>
+                                <span class="idoc-chip">موجودی کل: <b>۳۶</b></span>
+                                <span class="idoc-chip idoc-chip--warn">بچ لازم</span>
+                                <span class="idoc-chip">بدون رهگیری سریال</span>
+                                <span class="idoc-chip idoc-chip--warn">تاریخ انقضا لازم</span>
+                            </div>
+
+                            <div class="idoc-attrs">
+                                <div class="idoc-attrs-head">
+                                    <span>ویژگی‌های کالا</span>
+                                    <small>۳ ویژگی · ۱ الزامی</small>
+                                </div>
+                                <div class="idoc-attrs-grid">
+                                    <label class="idoc-field idoc-field--attr">
+                                        <span class="idoc-label">گرانروی <b class="idoc-req">*</b></span>
+                                        <select class="form-select"><option>انتخاب</option><option>۱۰W-۴۰</option><option>۲۰W-۵۰</option></select>
+                                    </label>
+                                    <label class="idoc-field idoc-field--attr">
+                                        <span class="idoc-label">حجم <small class="idoc-optional">(لیتر)</small></span>
+                                        <input class="form-control" type="number" value="5" />
+                                    </label>
+                                    <label class="idoc-field idoc-field--attr">
+                                        <span class="idoc-label">ساخت</span>
+                                        <select class="form-select"><option>انتخاب</option><option>داخلی</option><option>وارداتی</option></select>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <details class="idoc-more" open>
+                                <summary>
+                                    <span class="idoc-more-title">رهگیری و یادداشت ردیف</span>
+                                    <small>تکمیل‌شده: بچ، انقضا</small>
+                                </summary>
+                                <div class="idoc-more-grid">
+                                    <label class="idoc-field"><span class="idoc-label">شماره بچ</span><input class="form-control" value="B-2408-11" /></label>
+                                    <label class="idoc-field"><span class="idoc-label">شماره سریال</span><input class="form-control" /></label>
+                                    <label class="idoc-field">
+                                        <span class="idoc-label">تاریخ انقضا شمسی</span>
+                                        <div class="totall-jalali-input"><div class="totall-jalali-input-row">
+                                            <input class="form-control" type="text" value="۱۴۰۶/۰۳/۱۵" />
+                                            <button type="button" class="totall-jalali-toggle" aria-label="باز کردن تقویم شمسی"><svg class="aw-icon aw-icon-md" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 2.5V6M16 2.5V6M3.5 10.5h17"/></svg></button>
+                                        </div></div>
+                                    </label>
+                                    <label class="idoc-field idoc-field--wide"><span class="idoc-label">توضیح ردیف <small class="idoc-optional">اختیاری</small></span><input class="form-control" value="تحویل با پالت" /></label>
+                                </div>
+                            </details>
+                        </article>
+
+                    </div>
+                </section>
+            </div>
+
+            <aside class="idoc-aside">
+                <div class="idoc-sum">
+                    <div class="idoc-sum-head"><span>جمع سند</span><small>۲ ردیف</small></div>
+                    <div class="idoc-sum-rows">
+                        <div class="idoc-sum-row"><span>مبلغ اقلام</span><b>۵۹,۴۰۰,۰۰۰</b></div>
+                        <div class="idoc-sum-row"><span>تخفیف</span><b class="idoc-neg">۵۰۰,۰۰۰</b></div>
+                        <div class="idoc-sum-row"><span>مالیات بر ارزش افزوده</span><b>۵,۸۹۰,۰۰۰</b></div>
+                    </div>
+                    <div class="idoc-grand">
+                        <small>قابل پرداخت</small>
+                        <b>۶۴,۷۹۰,۰۰۰</b>
+                        <span>ریال · معادل ۶,۴۷۹,۰۰۰ تومان</span>
+                    </div>
+                </div>
+                <div class="idoc-aside-block">
+                    <div class="idoc-aside-top"><span class="idoc-aside-title">وضعیت سند</span><span class="idoc-status idoc-status--draft">پیش‌نویس</span></div>
+                    <p>این سند پیش‌نویس است؛ تا «ثبت نهایی» در گردش موجودی اثری ندارد.</p>
+                    <span class="idoc-stamp">پس از اولین ذخیره، زمان ثبت نمایش داده می‌شود.</span>
+                </div>
+            </aside>
+        </div>
+
+        <footer class="idoc-dock">
+            <div class="idoc-dock-info">
+                <span class="idoc-dock-total">جمع سند <b>۶۴,۷۹۰,۰۰۰ ریال</b></span>
+                <span class="idoc-dock-hint">ثبت نهایی گردش و ماندهٔ مستقل توتال را به‌روزرسانی می‌کند.</span>
+            </div>
+            <div class="idoc-dock-actions">
+                <button type="button" class="btn-ghost">سند تازه</button>
+                <button type="button" class="btn-ghost">ذخیرهٔ پیش‌نویس</button>
+                <button type="button" class="btn-main">ثبت نهایی <span class="btn-key">(F1)</span></button>
+            </div>
+        </footer>
+    </div>
+    </div>
+</section>
+</div>
+</body>
+</html>

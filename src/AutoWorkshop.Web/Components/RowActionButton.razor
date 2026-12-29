@@ -1,0 +1,33 @@
+@* دکمهٔ آیکونی ردیف‌ها (ویرایش/حذف/تأیید) — بدون متن روی دکمه، با tooltip و برچسب دسترس‌پذیری.
+   استفاده: <RowActionButton IconName="edit" Label="ویرایش" OnClick="..." />
+           <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="..." /> *@
+<button type="button" class="icon-btn @ToneClass" title="@Label" aria-label="@Label"
+        disabled="@Disabled" @onclick="OnClick" @attributes="Extra">
+    <Icon Name="@IconName" Size="sm" />
+</button>
+
+@code {
+    /// <summary>نام آیکون از IconPaths (edit، trash، check، x، save، eye …).</summary>
+    [Parameter, EditorRequired] public string IconName { get; set; } = "edit";
+
+    /// <summary>متن tooltip و aria-label (فارسی).</summary>
+    [Parameter] public string Label { get; set; } = "";
+
+    /// <summary>danger برای حذف؛ خالی برای بقیه.</summary>
+    [Parameter] public string Tone { get; set; } = "";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public EventCallback OnClick { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Extra { get; set; }
+
+    private string ToneClass => Tone.ToLowerInvariant() switch
+    {
+        "danger" => "icon-btn-danger",
+        "danger-strong" => "icon-btn-danger icon-btn-danger-strong",
+        "success" => "icon-btn-success",
+        "warn" => "icon-btn-warn",
+        _ => ""
+    };
+}

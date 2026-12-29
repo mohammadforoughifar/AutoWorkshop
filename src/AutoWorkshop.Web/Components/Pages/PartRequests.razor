@@ -13,10 +13,10 @@
             <h1>درخواست‌های قطعه</h1>
             <p>درخواست‌ها بر اساس خودروی پذیرش گروه‌بندی شده‌اند؛ هر سطر یک درخواست مستقل است. تحویل قطعی، حوالهٔ خروج توتال می‌سازد و به همین درخواست پیوند می‌خورد.</p>
         </div>
-        <div class="part-request-hero-note"><span class="part-request-hero-icon" aria-hidden="true">@UiIcons.Clipboard</span><div><b>فرآیند</b><small>درخواست ← تصمیم انبار ← حوالهٔ توتال</small></div></div>
+        <div class="part-request-hero-note"><IconChip Name="@UiIcons.Clipboard" Tone="violet" Size="lg" Class="part-request-hero-icon" /><div><b>فرآیند</b><small>درخواست <Icon Name="arrow-left" /> تصمیم انبار <Icon Name="arrow-left" /> حوالهٔ توتال</small></div></div>
     </header>
 
-    @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+    @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
     @if (_message is not null) { <div class="alert-ok">@_message</div> }
 
     <section class="part-request-kpis" aria-label="خلاصه درخواست‌ها">
@@ -33,7 +33,7 @@
         </div>
         <div class="part-request-filters">
             <label class="part-request-search-field">جست‌وجو
-                <span class="part-request-search-box"><span aria-hidden="true">@UiIcons.Search</span><input class="form-control" @bind="_query" @bind:event="oninput" placeholder="پلاک، پذیرش، قطعه، کد یا ایستگاه" /></span>
+                <span class="part-request-search-box"><span aria-hidden="true"><Icon Name="@UiIcons.Search" /></span><input class="form-control" @bind="_query" @bind:event="oninput" placeholder="پلاک، پذیرش، قطعه، کد یا ایستگاه" /></span>
             </label>
             <label>وضعیت<select class="form-select" @bind="_statusFilter"><option value="attention">نیازمند اقدام</option><option value="">همه وضعیت‌ها</option>@foreach (var status in Enum.GetValues<PartRequestStatus>()) { <option value="@status">@Labels.PartRequestStatus(status)</option> }</select></label>
             <label>ایستگاه<select class="form-select" @bind="_stationFilter"><option value="0">همهٔ ایستگاه‌ها</option>@foreach (var station in _stations) { <option value="@station.Id">@station.Name</option> }</select></label>
@@ -56,7 +56,7 @@
         }
         else if (!FilteredRequests.Any())
         {
-            <div class="part-request-grid-empty"><span>✓</span><b>درخواستی برای نمایش نیست</b><small>عبارت جست‌وجو یا فیلترها را تغییر دهید.</small></div>
+            <div class="part-request-grid-empty"><span><Icon Name="check" /> </span><b>درخواستی برای نمایش نیست</b><small>عبارت جست‌وجو یا فیلترها را تغییر دهید.</small></div>
         }
         else
         {
@@ -67,15 +67,15 @@
                     @foreach (var carGroup in FilteredRequests.GroupBy(r => new { r.PlateNumber, r.VehicleTitle }))
                     {
                         <tr class="part-request-car-group"><td colspan="7">
-                            <div class="part-request-car-label"><span class="part-request-car-icon">🚘</span><div><b class="plate">@carGroup.Key.PlateNumber</b><span>@carGroup.Key.VehicleTitle</span></div><small>@carGroup.Count() درخواست برای این خودرو</small></div>
+                            <div class="part-request-car-label"><span class="part-request-car-icon"><Icon Name="car" /> </span><div><b class="plate">@carGroup.Key.PlateNumber</b><span>@carGroup.Key.VehicleTitle</span></div><small>@carGroup.Count() درخواست برای این خودرو</small></div>
                         </td></tr>
                         @foreach (var request in carGroup)
                         {
                             var part = _parts.FirstOrDefault(p => p.Id == request.PartId);
                             <tr class="part-request-data-row" @key="request.Id">
                                 <td><div class="part-request-cell-part"><b>@request.PartName</b><small>@request.PartCode</small></div><small class="part-request-row-meta"><a href="/receptions/@request.ReceptionId">پذیرش @request.ReceptionNumber</a>@if (!string.IsNullOrWhiteSpace(request.RequestNote)){<span> · @request.RequestNote</span>}</small></td>
-                                <td><div class="part-request-station-cell"><span class="part-request-station">@request.WorkStationName</span>@if (!string.IsNullOrWhiteSpace(request.RequestedByName)) { <small class="part-request-requester" title="درخواست‌دهنده">👤 @request.RequestedByName</small> }</div></td>
-                                <td><b class="part-request-quantity">@request.Quantity</b> <small>@part?.Unit</small></td>
+                                <td><div class="part-request-station-cell"><span class="part-request-station">@request.WorkStationName</span>@if (!string.IsNullOrWhiteSpace(request.RequestedByName)) { <small class="part-request-requester" title="درخواست‌دهنده"><Icon Name="user" Size="sm" /> @request.RequestedByName</small> }</div></td>
+                                <td><b class="part-request-quantity">@Labels.Qty(request.Quantity)</b> <small>@part?.Unit</small></td>
                                 <td><span class="badge @Labels.PriorityCss(request.Priority)">@Labels.Priority(request.Priority)</span></td>
                                 <td><span class="part-request-date">@Labels.ToFa(request.RequestedAt)</span></td>
                                 <td><div class="part-request-status-cell"><span class="badge @Labels.PartRequestCss(request.Status)">@Labels.PartRequestStatus(request.Status)</span>
@@ -86,14 +86,14 @@
                                 <td><div class="part-request-row-actions">
                                     @if (request.Status == PartRequestStatus.Pending)
                                     {
-                                        <button type="button" class="row-action row-approve" disabled="@_busy" @onclick="() => ApproveAsync(request)">تأیید</button>
-                                        <button type="button" class="row-action row-reject" disabled="@_busy" @onclick="() => OpenReject(request)">رد</button>
-                                        <button type="button" class="row-action row-shortage" disabled="@_busy" @onclick="() => CreateShortageAsync(request)">کسری</button>
+                                        <RowActionButton IconName="check" Label="تأیید" Tone="success" Disabled="@_busy" OnClick="@(() => ApproveAsync(request))" />
+                                        <RowActionButton IconName="x" Label="رد درخواست" Tone="danger" Disabled="@_busy" OnClick="@(() => OpenReject(request))" />
+                                        <RowActionButton IconName="warning" Label="ثبت کسری" Tone="warn" Disabled="@_busy" OnClick="@(() => CreateShortageAsync(request))" />
                                     }
                                     else if (request.Status == PartRequestStatus.Approved)
                                     {
-                                        <button type="button" class="row-action row-deliver" disabled="@_busy" @onclick="() => OpenDelivery(request)">ثبت حوالهٔ خروج</button>
-                                        <button type="button" class="row-action row-shortage" disabled="@_busy" @onclick="() => CreateShortageAsync(request)">کسری</button>
+                                        <RowActionButton IconName="truck" Label="ثبت حوالهٔ خروج" Disabled="@_busy" OnClick="@(() => OpenDelivery(request))" />
+                                        <RowActionButton IconName="warning" Label="ثبت کسری" Tone="warn" Disabled="@_busy" OnClick="@(() => CreateShortageAsync(request))" />
                                     }
                                     else if (request.Status == PartRequestStatus.Delivered && request.TotallIssueDocumentId is int)
                                     {
@@ -115,7 +115,7 @@
     {
         <div class="part-request-modal-backdrop">
             <section class="part-request-bulk-modal part-request-action-modal" role="dialog" aria-modal="true">
-                @if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+                @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
                 @if (_dialogMode == "reject")
                 {
                     <span class="part-request-eyebrow">رد درخواست · @_actionRequest.PlateNumber</span>
@@ -151,7 +151,7 @@
     @if (_showBulkApproveConfirm)
     {
         <div class="part-request-modal-backdrop"><section class="part-request-bulk-modal" role="dialog" aria-modal="true">
-            <div class="part-request-modal-icon">✓</div><span class="part-request-eyebrow">تأیید گروهی</span>
+            <div class="part-request-modal-icon"><Icon Name="check" /> </div><span class="part-request-eyebrow">تأیید گروهی</span>
             <h2>تأیید @(_bulkProgressTotal > 0 ? _bulkProgressTotal : PendingFilteredRequests.Count()) درخواست؟</h2>
             <p>فقط موارد «در انتظار تصمیم» مطابق فیلتر فعلی تأیید می‌شوند. تأیید، موجودی را کم نمی‌کند؛ حوالهٔ توتال هنگام تحویل هر درخواست ثبت خواهد شد.</p>
             @if (_bulkProgressTotal > 0) { <div class="part-request-bulk-progress">در حال پردازش @_bulkProgress از @_bulkProgressTotal درخواست…</div> }

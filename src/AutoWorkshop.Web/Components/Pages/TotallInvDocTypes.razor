@@ -234,7 +234,7 @@
     </button>
 </div>
 
-@if (_error is not null) { <div class="alert-err" style="margin-top:14px">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err" style="margin-top:14px"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok" style="margin-top:14px">@_message</div> }
 
 <div class="dt-stats">
@@ -242,7 +242,7 @@
     {
         <button type="button" class="dt-stat @card.Css @(_natureFilter == card.Nature ? "is-on" : null)"
                 @onclick="() => SetFilter(card.Nature)" aria-pressed="@(_natureFilter == card.Nature ? "true" : "false")">
-            <span class="dt-stat-icon" aria-hidden="true">@card.Glyph</span>
+            <span class="dt-stat-icon" aria-hidden="true"><Icon Name="@IconPaths.FromEmoji(card.Glyph)" Size="lg" /></span>
             <span class="dt-stat-body"><b>@CountOf(card.Nature) نوع</b><small>@card.Title</small></span>
         </button>
     }
@@ -294,7 +294,7 @@
                         <tr class="@NatureCss(x.Nature) @(x.IsActive ? null : "is-off")" @key="x.Id">
                             <td>
                                 <div class="dt-cell-name">
-                                    <span class="dt-type-icon @NatureCss(x.Nature)" aria-hidden="true">@GlyphOf(x.Icon)</span>
+                                    <span class="dt-type-icon @NatureCss(x.Nature)" aria-hidden="true"><Icon Name="@IconPaths.FromEmoji(x.Icon)" /></span>
                                     <div>
                                         <b>@x.Name</b>
                                         @if (x.IsSystem)
@@ -323,9 +323,9 @@
                             <td>
                                 <div class="dt-actions">
                                     <a class="dt-btn-outline" href="@DocumentsUrl(x.Id)">اسناد این نوع</a>
-                                    <button type="button" class="dt-icon-btn is-edit" title="ویرایش" aria-label="ویرایش @x.Name" @onclick="() => Edit(x)">✎</button>
+                                    <button type="button" class="dt-icon-btn is-edit" title="ویرایش" aria-label="ویرایش @x.Name" @onclick="() => Edit(x)"><Icon Name="edit" Size="sm" /></button>
                                     <button type="button" class="dt-icon-btn is-del" title="@DeleteHint(x)" aria-label="حذف @x.Name"
-                                            disabled="@(!CanDelete(x))" @onclick="() => DeleteAsync(x)">🗑</button>
+                                            disabled="@(!CanDelete(x))" @onclick="() => DeleteAsync(x)"><Icon Name="trash" Size="sm" /></button>
                                 </div>
                             </td>
                         </tr>
@@ -360,9 +360,9 @@
                 {
                     <button type="button" class="dt-nature-card @option.Css @(_form.Nature == option.Nature ? "is-on" : null)"
                             @onclick="() => PickNature(option.Nature)" aria-pressed="@(_form.Nature == option.Nature ? "true" : "false")">
-                        <span class="dt-nature-mark" aria-hidden="true">@(_form.Nature == option.Nature ? "✓" : "")</span>
+                        <span class="dt-nature-mark" aria-hidden="true">@if (_form.Nature == option.Nature) { <Icon Name="check" Size="sm" /> }</span>
                         <span class="dt-nature-text"><b>@option.Title</b><small>@option.Hint</small></span>
-                        <span class="dt-nature-icon" aria-hidden="true">@option.Glyph</span>
+                        <span class="dt-nature-icon" aria-hidden="true"><Icon Name="@IconPaths.FromEmoji(option.Glyph)" /></span>
                     </button>
                 }
             </div>
@@ -378,13 +378,13 @@
                 <div class="dt-joined">
                     <span class="dt-swatch" style="background-color:@PickerColor" aria-hidden="true"></span>
                     <input class="form-control mono" readonly value="@PickerColor" data-fa-digits="off" aria-label="کد رنگ نوع سند" />
-                    <button type="button" class="dt-icon-btn is-edit" title="انتخاب رنگ از پالت" aria-label="انتخاب رنگ از پالت" @onclick="OpenPalette">🎨</button>
+                    <button type="button" class="dt-icon-btn is-edit" title="انتخاب رنگ از پالت" aria-label="انتخاب رنگ از پالت" @onclick="OpenPalette"><Icon Name="palette" Size="sm" /></button>
                 </div>
             </div>
             <div class="dt-field">
                 <span>آیکن</span>
                 <div class="dt-joined">
-                    <span class="dt-icon-preview" aria-hidden="true">@IconGlyph(_form.Icon)</span>
+                    <span class="dt-icon-preview" aria-hidden="true"><Icon Name="@IconPaths.FromEmoji(_form.Icon)" /></span>
                     <input class="form-control" readonly value="@IconLabel(_form.Icon)" aria-label="آیکن نوع سند" />
                     <button type="button" class="dt-icon-btn is-edit" title="انتخاب آیکن" aria-label="انتخاب آیکن" @onclick="OpenIcon">⌄</button>
                 </div>
@@ -426,7 +426,7 @@
 
         <div class="dt-form-foot">
             <button type="button" class="dt-save" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">
-                <span>ذخیره</span><span aria-hidden="true">✓</span>
+                <span>ذخیره</span><span aria-hidden="true"><Icon Name="check" Size="sm" /></span>
             </button>
             <button type="button" class="dt-cancel" @onclick="CloseModal">انصراف</button>
             @if (_saving) { <small class="dt-hint">در حال ذخیره…</small> }
@@ -446,7 +446,7 @@
                 <div class="totall-palette-grid" aria-label="رنگ‌های پیشنهادی">
                     @foreach (var color in Palette)
                     {
-                        <button type="button" class="totall-palette-item @(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "is-selected" : null)" style="background-color:@color" title="@color" aria-label="انتخاب رنگ @color" aria-pressed="@(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "true" : "false")" @onclick="() => SelectColor(color)"><span class="totall-palette-check">✓</span></button>
+                        <button type="button" class="totall-palette-item @(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "is-selected" : null)" style="background-color:@color" title="@color" aria-label="انتخاب رنگ @color" aria-pressed="@(string.Equals(_pendingColor, color, StringComparison.OrdinalIgnoreCase) ? "true" : "false")" @onclick="() => SelectColor(color)"><span class="totall-palette-check"><Icon Name="check" Size="sm" /></span></button>
                     }
                 </div>
                 <label>کد رنگ دلخواه (هگز ۶ رقمی)
@@ -479,13 +479,13 @@
                     @foreach (var item in IconSet)
                     {
                         <button type="button" class="totall-icon-item @(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "is-selected" : null)" title="@item.Label" aria-label="@item.Label" aria-pressed="@(string.Equals(_pendingIcon, item.Icon, StringComparison.Ordinal) ? "true" : "false")" @onclick="() => SelectIcon(item.Icon)">
-                            <span class="totall-icon-glyph">@item.Icon</span>
+                            <span class="totall-icon-glyph"><Icon Name="@IconPaths.FromEmoji(item.Icon)" /></span>
                             <span class="totall-icon-label">@item.Label</span>
                         </button>
                     }
                 </div>
                 <div class="totall-palette-preview">
-                    <span class="totall-icon-glyph">@IconGlyph(_pendingIcon)</span>
+                    <span class="totall-icon-glyph"><Icon Name="@IconPaths.FromEmoji(_pendingIcon)" /></span>
                     <span>پیش‌نمایش: @IconLabel(_pendingIcon) · @(!string.IsNullOrWhiteSpace(_form.Name) ? _form.Name : "نوع سند بدون عنوان")</span>
                 </div>
             </div>

@@ -5,7 +5,7 @@
 <AuthorizeView>
     <Authorized Context="auth">
         <div class="userbox">
-            <span class="avatar">👤</span>
+            <span class="avatar"><Icon Name="user" /> </span>
             <div class="userbox-info">
                 <b>@(auth.User.FindFirst("FullName")?.Value ?? auth.User.Identity?.Name)</b>
                 <small>@RoleName(auth)</small>
@@ -20,48 +20,48 @@
 <nav class="navmenu" aria-label="بخش‌های سامانه">
     <AuthorizeView>
         <details class="nav-group" open>
-            <summary class="nav-group-toggle"><span><span class="nav-group-icon">🏠</span> میزکار</span><span class="nav-chevron">⌄</span></summary>
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="home" Tone="teal" Size="sm" /></span> میزکار</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
-                <NavLink class="navitem" href="" Match="NavLinkMatch.All"><span>🏠</span> داشبورد و برد گردش‌کار</NavLink>
-                <NavLink class="navitem" href="monitor"><span>🖥️</span> مانیتورینگ زنده</NavLink>
+                <NavLink class="navitem" href="" Match="NavLinkMatch.All"><span class="navicon"><IconChip Name="home" Tone="teal" Size="sm" /></span> داشبورد و برد گردش‌کار</NavLink>
+                <NavLink class="navitem" href="monitor"><span class="navicon"><IconChip Name="monitor" Tone="teal" Size="sm" /></span> مانیتورینگ زنده</NavLink>
             </div>
         </details>
     </AuthorizeView>
 
     <AuthorizeView Roles="Admin,Receptionist">
         <details class="nav-group">
-            <summary class="nav-group-toggle"><span><span class="nav-group-icon">🧾</span> پذیرش و مشتریان</span><span class="nav-chevron">⌄</span></summary>
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="receipt" Tone="blue" Size="sm" /></span> پذیرش و مشتریان</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
-                <NavLink class="navitem" href="receptions/new"><span>📝</span> پذیرش جدید + نمای سه‌بعدی</NavLink>
-                <NavLink class="navitem" href="receptions"><span>🧾</span> پذیرش‌ها</NavLink>
-                <NavLink class="navitem" href="vehicles"><span>🔎</span> پرونده و سوابق خودرو</NavLink>
-                <NavLink class="navitem" href="receptions"><span>🔍</span> DVI و بازرسی فنی</NavLink>
-                <NavLink class="navitem" href="appointments"><span>📅</span> مدیریت نوبت‌های مشتری</NavLink>
+                <NavLink class="navitem" href="receptions/new"><span class="navicon"><IconChip Name="file" Tone="blue" Size="sm" /></span> پذیرش جدید + نمای سه‌بعدی</NavLink>
+                <NavLink class="navitem" href="receptions"><span class="navicon"><IconChip Name="receipt" Tone="blue" Size="sm" /></span> پذیرش‌ها</NavLink>
+                <NavLink class="navitem" href="vehicles"><span class="navicon"><IconChip Name="search" Tone="slate" Size="sm" /></span> پرونده و سوابق خودرو</NavLink>
+                <NavLink class="navitem" href="receptions"><span class="navicon"><IconChip Name="search" Tone="slate" Size="sm" /></span> DVI و بازرسی فنی</NavLink>
+                <NavLink class="navitem" href="appointments"><span class="navicon"><IconChip Name="calendar" Tone="blue" Size="sm" /></span> مدیریت نوبت‌های مشتری</NavLink>
             </div>
         </details>
     </AuthorizeView>
 
     <AuthorizeView Roles="Admin,Technician,Receptionist" Context="workshopAuth">
         <details class="nav-group">
-            <summary class="nav-group-toggle"><span><span class="nav-group-icon">🔧</span> عملیات تعمیرگاه</span><span class="nav-chevron">⌄</span></summary>
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="wrench" Tone="violet" Size="sm" /></span> عملیات تعمیرگاه</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
-                <AuthorizeView Roles="Admin,Technician"><NavLink class="navitem" href="stations"><span>🔧</span> ایستگاه‌های کاری</NavLink></AuthorizeView>
-                <NavLink class="navitem" href="jobs"><span>💼</span> Job View و سود هر کار</NavLink>
-                <AuthorizeView Roles="Admin,Technician,QcInspector"><NavLink class="navitem" href="qc"><span>✅</span> کنترل کیفیت QC</NavLink></AuthorizeView>
-                <AuthorizeView Roles="Admin,Receptionist"><NavLink class="navitem" href="delivery"><span>🚗</span> کارتابل تحویل خودرو</NavLink><NavLink class="navitem" href="invoices"><span>💳</span> فاکتورها</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,Technician"><NavLink class="navitem" href="stations"><span class="navicon"><IconChip Name="wrench" Tone="violet" Size="sm" /></span> ایستگاه‌های کاری</NavLink></AuthorizeView>
+                <NavLink class="navitem" href="jobs"><span class="navicon"><IconChip Name="briefcase" Tone="violet" Size="sm" /></span> Job View و سود هر کار</NavLink>
+                <AuthorizeView Roles="Admin,Technician,QcInspector"><NavLink class="navitem" href="qc"><span class="navicon"><IconChip Name="check-circle" Tone="violet" Size="sm" /></span> کنترل کیفیت QC</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,Receptionist"><NavLink class="navitem" href="delivery"><span class="navicon"><IconChip Name="car" Tone="violet" Size="sm" /></span> کارتابل تحویل خودرو</NavLink><NavLink class="navitem" href="invoices"><span class="navicon"><IconChip Name="card" Tone="violet" Size="sm" /></span> فاکتورها</NavLink></AuthorizeView>
             </div>
         </details>
     </AuthorizeView>
 
     <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician,Purchasing" Context="inventoryAuth">
         <details class="nav-group" open="@IsInventorySection">
-            <summary class="nav-group-toggle"><span><span class="nav-group-icon">📦</span> انبار و کالا</span><span class="nav-chevron">⌄</span></summary>
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="box" Tone="amber" Size="sm" /></span> انبار و کالا</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
-                <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="part-requests"><span>📥</span> صندوق درخواست قطعه</NavLink></AuthorizeView>
-                <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="inventory/attributes"><span>🏷️</span> ویژگی‌های قطعات AutoPro</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="part-requests"><span class="navicon"><IconChip Name="download" Tone="amber" Size="sm" /></span> صندوق درخواست قطعه</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="inventory/attributes"><span class="navicon"><IconChip Name="tag" Tone="amber" Size="sm" /></span> ویژگی‌های قطعات AutoPro</NavLink></AuthorizeView>
                 <AuthorizeView Roles="Admin,WarehouseKeeper">
                     <details class="nav-subgroup" open="@IsTotallSection">
-                        <summary class="nav-subgroup-toggle"><span class="totall-sidebar-label"><b class="totall-sidebar-mark">T</b> ERP توتال</span><span class="nav-chevron">⌄</span></summary>
+                        <summary class="nav-subgroup-toggle"><span class="totall-sidebar-label"><b class="totall-sidebar-mark">T</b> ERP توتال</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
                         <div class="nav-subgroup-items">
                             <NavLink class="navitem totall-nav-link" href="inv/products"><span class="totall-nav-number">01</span> تعریف کالا</NavLink>
                             <NavLink class="navitem totall-nav-link" href="inv/categories"><span class="totall-nav-number">02</span> گروه‌های کالا</NavLink>
@@ -76,26 +76,26 @@
                         </div>
                     </details>
                 </AuthorizeView>
-                <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician"><NavLink class="navitem" href="shortages"><span>🧾</span> کسری قطعه و خرید</NavLink></AuthorizeView>
-                <AuthorizeView Roles="Admin,Purchasing"><NavLink class="navitem" href="purchasing"><span>🛒</span> درخواست‌های خرید بازرگانی</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,WarehouseKeeper,Receptionist,Technician"><NavLink class="navitem" href="shortages"><span class="navicon"><IconChip Name="receipt" Tone="blue" Size="sm" /></span> کسری قطعه و خرید</NavLink></AuthorizeView>
+                <AuthorizeView Roles="Admin,Purchasing"><NavLink class="navitem" href="purchasing"><span class="navicon"><IconChip Name="cart" Tone="amber" Size="sm" /></span> درخواست‌های خرید بازرگانی</NavLink></AuthorizeView>
             </div>
         </details>
     </AuthorizeView>
 
     <AuthorizeView Roles="Admin">
         <details class="nav-group">
-            <summary class="nav-group-toggle"><span><span class="nav-group-icon">⚙️</span> مدیریت سامانه</span><span class="nav-chevron">⌄</span></summary>
+            <summary class="nav-group-toggle"><span><span class="nav-group-icon"><IconChip Name="gear" Tone="slate" Size="sm" /></span> مدیریت سامانه</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
             <div class="nav-group-items">
-                <NavLink class="navitem" href="reports"><span>📊</span> گزارش‌های مدیریتی</NavLink>
-                <NavLink class="navitem" href="admin/users"><span>🧑‍💼</span> مدیریت کاربران</NavLink>
-                <NavLink class="navitem" href="admin/audit"><span>🕘</span> ثبت رویدادها</NavLink>
-                <NavLink class="navitem" href="admin/sms"><span>📨</span> تنظیمات پیامک و OTP</NavLink>
-                <NavLink class="navitem" href="admin/definitions"><span>⚙️</span> تعاریف (ایستگاه/تکنسین/اقلام)</NavLink>
+                <NavLink class="navitem" href="reports"><span class="navicon"><IconChip Name="chart" Tone="green" Size="sm" /></span> گزارش‌های مدیریتی</NavLink>
+                <NavLink class="navitem" href="admin/users"><span><Icon Name="user" /> ‍<Icon Name="briefcase" /> </span> مدیریت کاربران</NavLink>
+                <NavLink class="navitem" href="admin/audit"><span class="navicon"><IconChip Name="history" Tone="slate" Size="sm" /></span> ثبت رویدادها</NavLink>
+                <NavLink class="navitem" href="admin/sms"><span class="navicon"><IconChip Name="mail" Tone="slate" Size="sm" /></span> تنظیمات پیامک و OTP</NavLink>
+                <NavLink class="navitem" href="admin/definitions"><span class="navicon"><IconChip Name="gear" Tone="slate" Size="sm" /></span> تعاریف (ایستگاه/تکنسین/اقلام)</NavLink>
             </div>
         </details>
     </AuthorizeView>
 
-    <a class="navitem nav-portal" href="/portal" target="_blank" rel="noopener"><span>👤</span> Portal مشتری</a>
+    <a class="navitem nav-portal" href="/portal" target="_blank" rel="noopener"><span class="navicon"><IconChip Name="user" Tone="slate" Size="sm" /></span> Portal مشتری</a>
 </nav>
 
 @code {

@@ -6,8 +6,8 @@
 <PageTitle>ثبت رویدادها | اتوپرو</PageTitle>
 
 <div class="page-head">
-    <div><h1>🕘 ثبت رویدادها (Audit Log)</h1><p>چه کسی، چه زمانی، چه کاری انجام داده است — شامل ورودهای ناموفق. فقط مدیر سیستم می‌بیند.</p></div>
-    <button class="btn-ghost" @onclick="LoadAsync">🔄 تازه‌سازی</button>
+    <div><h1><Icon Name="history" /> ثبت رویدادها (Audit Log)</h1><p>چه کسی، چه زمانی، چه کاری انجام داده است — شامل ورودهای ناموفق. فقط مدیر سیستم می‌بیند.</p></div>
+    <button class="btn-ghost" @onclick="LoadAsync"><Icon Name="refresh" /> تازه‌سازی</button>
 </div>
 
 <div class="card" style="margin-bottom:16px">
@@ -19,7 +19,7 @@
     </div>
 </div>
 
-@if (_error is not null) { <div class="alert-err">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 else if (_list is null) { <div class="empty">در حال بارگذاری…</div> }
 else if (_list.Count == 0) { <div class="card empty">رویدادی با این فیلتر نیست.</div> }
 else

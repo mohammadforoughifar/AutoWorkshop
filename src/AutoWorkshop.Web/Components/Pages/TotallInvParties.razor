@@ -193,14 +193,14 @@
     </div>
 </div>
 
-@if (_error is not null) { <div class="alert-err" style="margin-top:14px">⚠️ @_error</div> }
+@if (_error is not null) { <div class="alert-err" style="margin-top:14px"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok" style="margin-top:14px">@_message</div> }
 
 <div class="tp-tabs" role="tablist" aria-label="نوع طرف‌حساب">
     <button type="button" class="tp-tab is-customer @(_tab == Totall.TotallPartyType.Customer ? "is-on" : null)"
             role="tab" aria-selected="@(_tab == Totall.TotallPartyType.Customer ? "true" : "false")"
             @onclick="() => SwitchTabAsync(Totall.TotallPartyType.Customer)">
-        <span class="tp-tab-icon" aria-hidden="true">🧑‍🤝‍🧑</span>
+        <span class="tp-tab-icon" aria-hidden="true"><Icon Name="users" Size="lg" /></span>
         <span class="tp-tab-body">
             <b>مشتریان</b>
             <small>خریدار کالا و خدمات · حوالهٔ فروش، برگشت از خرید</small>
@@ -210,7 +210,7 @@
     <button type="button" class="tp-tab is-supplier @(_tab == Totall.TotallPartyType.Supplier ? "is-on" : null)"
             role="tab" aria-selected="@(_tab == Totall.TotallPartyType.Supplier ? "true" : null)"
             @onclick="() => SwitchTabAsync(Totall.TotallPartyType.Supplier)">
-        <span class="tp-tab-icon" aria-hidden="true">🚚</span>
+        <span class="tp-tab-icon" aria-hidden="true"><Icon Name="truck" Size="lg" /></span>
         <span class="tp-tab-body">
             <b>تأمین‌کنندگان</b>
             <small>فروشندهٔ کالا · رسید خرید، برگشت به فروشنده</small>
@@ -228,7 +228,7 @@
 
 <div class="tp-toolbar">
     <div class="tp-search">
-        <span aria-hidden="true">🔍</span>
+        <span aria-hidden="true"><Icon Name="search" /></span>
         <input class="form-control" placeholder="@SearchPlaceholder" @bind="_search" @bind:event="oninput" />
     </div>
     <button type="button" class="tp-btn-outline" @onclick="ClearSearch">پاک‌کردن جست‌وجو</button>
@@ -300,9 +300,9 @@
                             <td><span class="tp-chip @(p.IsActive ? "is-active" : "is-inactive")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td>
                             <td>
                                 <div class="tp-actions">
-                                    <button type="button" class="tp-icon-btn" title="ویرایش" aria-label="ویرایش @p.Name" @onclick="() => Edit(p)">✎</button>
+                                    <button type="button" class="tp-icon-btn" title="ویرایش" aria-label="ویرایش @p.Name" @onclick="() => Edit(p)"><Icon Name="edit" Size="sm" /></button>
                                     <button type="button" class="tp-icon-btn is-del" title="@DeleteHint(p)" aria-label="حذف @p.Name"
-                                            disabled="@(p.DocCount > 0)" @onclick="() => DeleteAsync(p)">🗑</button>
+                                            disabled="@(p.DocCount > 0)" @onclick="() => DeleteAsync(p)"><Icon Name="trash" Size="sm" /></button>
                                 </div>
                             </td>
                         </tr>
@@ -316,14 +316,14 @@
 <TotallModal Open="_modalOpen" Title="@ModalTitle" Subtitle="@ModalSubtitle" VariantClass="@ModalVariant" OnClose="CloseModal">
     @if (_error is not null)
     {
-        <div class="tp-form-alert is-err">⚠️ @_error</div>
+        <div class="tp-form-alert is-err"><Icon Name="warning" /> @_error</div>
     }
     @if (_message is not null)
     {
         <div class="tp-form-alert is-ok">@_message</div>
     }
     <div class="tp-type-strip @(IsSupplier ? "is-supplier" : "is-customer")">
-        <span class="tp-strip-icon" aria-hidden="true">@(IsSupplier ? "🚚" : "🧑‍🤝‍🧑")</span>
+        <span class="tp-strip-icon" aria-hidden="true">@if (IsSupplier) { <Icon Name="truck" /> } else { <Icon Name="users" /> }</span>
         <span>
             @if (IsSupplier)
             {
@@ -388,7 +388,7 @@
 
     <div class="tp-foot">
         <button type="button" class="tp-save @(IsSupplier ? "is-supplier" : "is-customer")" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">
-            <span>@(_saving ? "در حال ذخیره…" : "ذخیره")</span><span aria-hidden="true">✓</span>
+            <span>@(_saving ? "در حال ذخیره…" : "ذخیره")</span><span aria-hidden="true"><Icon Name="check" Size="sm" /></span>
         </button>
         <button type="button" class="tp-cancel" @onclick="CloseModal">انصراف</button>
         @if (_form.Id > 0)

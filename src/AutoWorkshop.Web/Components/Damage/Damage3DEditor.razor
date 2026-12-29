@@ -5,7 +5,7 @@
 <div>
 
     <div class="car3d-modelbar">
-        <label class="lbl" style="margin:0">🚗 مدل بدنه سه‌بعدی:</label>
+        <label class="lbl" style="margin:0"><Icon Name="car" /> مدل بدنه سه‌بعدی:</label>
         <select class="form-select" style="max-width:300px" value="@CarModelKey" @onchange="OnModelPickedAsync">
             @foreach (var p in CarModels.All)
             { <option value="@p.Key">@(string.IsNullOrEmpty(p.Brand) ? "" : p.Brand + " ")@p.Model — @p.BodyType</option> }
@@ -49,27 +49,27 @@
     }
 
     <div class="car3d-toolbar">
-        <span class="car3d-toolbar-label">@(IsRealSource ? ("📷 مدل واقعی " + RealModelTitle + " — کلیک روی بدنه برای ثبت آسیب") : "🎥 نمای کامل خودرو — با موس یا لمس بچرخانید:")</span>
-        <button type="button" class="btn-view" @onclick='() => SetViewAsync("iso")'>🔄 سه‌بعدی</button>
+        <span class="car3d-toolbar-label">@if (IsRealSource) { <Icon Name="camera" /> <text>مدل واقعی @RealModelTitle — کلیک روی بدنه برای ثبت آسیب</text> } else { <Icon Name="video" /> <text>نمای کامل خودرو — با موس یا لمس بچرخانید:</text> }</span>
+        <button type="button" class="btn-view" @onclick='() => SetViewAsync("iso")'><Icon Name="refresh" /> سه‌بعدی</button>
         <button type="button" class="btn-view" @onclick='() => SetViewAsync("front")'>جلو</button>
         <button type="button" class="btn-view" @onclick='() => SetViewAsync("rear")'>عقب</button>
         <button type="button" class="btn-view" @onclick='() => SetViewAsync("right")'>راست</button>
         <button type="button" class="btn-view" @onclick='() => SetViewAsync("left")'>چپ</button>
         <button type="button" class="btn-view" @onclick='() => SetViewAsync("top")'>بالا</button>
         <button type="button" class="btn-view @(_autoRotate ? "on" : "")" @onclick="ToggleRotateAsync">▶ چرخش خودکار</button>
-        <button type="button" class="btn-view" @onclick="FullscreenAsync">⛶ تمام‌صفحه</button>
+        <button type="button" class="btn-view" @onclick="FullscreenAsync"><Icon Name="expand" /> تمام‌صفحه</button>
     </div>
     <div class="car3d-wrap">
         <canvas id="@_canvasId" class="car3d-canvas"></canvas>
         <div class="car3d-hint">
-            <span>🖱️ درگ = چرخش</span><span>👆 لمس و حرکت = چرخش</span><span>🔍 اسکرول/پینچ دو انگشت = زوم</span>
+            <span><Icon Name="mouse" /> درگ = چرخش</span><span><Icon Name="pointer" /> لمس و حرکت = چرخش</span><span><Icon Name="search" /> اسکرول/پینچ دو انگشت = زوم</span>
             @if (IsRealSource)
             {
-                <span>@("📷 مدل واقعی " + RealModelTitle)</span><span>📍 کلیک/تپ روی بدنه = ثبت آسیب</span>
+                <span><Icon Name="camera" /> مدل واقعی @RealModelTitle</span><span><Icon Name="pin" /> کلیک/تپ روی بدنه = ثبت آسیب</span>
             }
             else
             {
-                if (!ReadOnly) { <span>📍 کلیک/تپ روی بدنه = ثبت آسیب</span> }
+                if (!ReadOnly) { <span><Icon Name="pin" /> کلیک/تپ روی بدنه = ثبت آسیب</span> }
                 <span>قطعات: کاپوت، درها، گلگیر، سپر، سقف، صندوق</span>
             }
         </div>
@@ -78,7 +78,7 @@
     </div>
 
     <div style="margin-top:14px">
-        <h3 style="font-size:15px;font-weight:800">📍 نقاط آسیب ثبت‌شده (@Markers.Count)</h3>
+        <h3 style="font-size:15px;font-weight:800"><Icon Name="pin" /> نقاط آسیب ثبت‌شده (@Markers.Count)</h3>
         @if (Markers.Count == 0)
         {
             <div class="empty" style="padding:16px">هنوز علامتی ثبت نشده است. روی بدنه خودرو کلیک کنید.</div>
@@ -101,16 +101,16 @@
                                 <img src="@WorkshopApiClient.PhotoSrc(ph.Url)" alt="عکس آسیب @m.BodyPart"
                                      @onclick="() => _lightbox = WorkshopApiClient.PhotoSrc(ph.Url)" @onclick:stopPropagation="true" />
                             }
-                            <span>📸 @m.Photos.Count عکس</span>
+                            <span><Icon Name="camera" /> @m.Photos.Count عکس</span>
                         </div>
                     }
                     @if (m.Z == -999)
-                    { <div style="color:#94a3b8;font-size:11px">📷 روی عکس واقعی — موقعیت: @m.X.ToString("0")٪ از چپ، @m.Y.ToString("0")٪ از بالا</div> }
+                    { <div style="color:#94a3b8;font-size:11px"><Icon Name="camera" /> روی عکس واقعی — موقعیت: @m.X.ToString("0")٪ از چپ، @m.Y.ToString("0")٪ از بالا</div> }
                     else
                     { <div style="color:#94a3b8;font-size:11px" class="mono">x:@m.X.ToString("0.00") y:@m.Y.ToString("0.00") z:@m.Z.ToString("0.00")</div> }
                 </div>
                 @if (!ReadOnly)
-                { <button type="button" class="btn-danger-soft" @onclick="() => RemoveAsync(idx)">حذف</button> }
+                { <RowActionButton IconName="trash" Label="حذف" Tone="danger" OnClick="@(() => RemoveAsync(idx))" /> }
             </div>
         }
     </div>
@@ -118,16 +118,16 @@
     @if (CanUploadPhotos)
     {
         <div class="photo-upload-panel">
-            <b>📸 عکس محل آسیب</b>
+            <b><Icon Name="camera" /> عکس محل آسیب</b>
             @if (_selectedMarker < 0 || _selectedMarker >= Markers.Count)
             { <div style="font-size:12.5px;color:var(--muted)">اول روی یکی از نقاط بالا کلیک کنید تا انتخاب شود، بعد عکسش را بگیرید یا از گالری انتخاب کنید.</div> }
             else
             {
                 <div style="font-size:12.5px">نقطه انتخاب‌شده: <b>شماره @(_selectedMarker + 1) — @Markers[_selectedMarker].BodyPart</b></div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-                    <label class="btn-main file-btn" for="@CamInputId">📷 گرفتن عکس با دوربین گوشی</label>
+                    <label class="btn-main file-btn" for="@CamInputId"><Icon Name="camera" /> گرفتن عکس با دوربین گوشی</label>
                     <InputFile id="@CamInputId" class="file-hidden" accept="image/*" capture="environment" OnChange="UploadPhotosAsync" />
-                    <label class="btn-ghost file-btn" for="@GalInputId">🖼️ انتخاب از گالری</label>
+                    <label class="btn-ghost file-btn" for="@GalInputId"><Icon Name="image" /> انتخاب از گالری</label>
                     <InputFile id="@GalInputId" class="file-hidden" accept="image/*" multiple OnChange="UploadPhotosAsync" />
                 </div>
             }
@@ -142,7 +142,7 @@
 {
     <div class="photo-lightbox" @onclick="() => _lightbox = null">
         <img src="@_lightbox" alt="عکس آسیب در اندازه کامل" />
-        <span>برای بستن کلیک کنید ✕</span>
+        <span>برای بستن کلیک کنید <Icon Name="x" /> </span>
     </div>
 }
 
@@ -308,7 +308,7 @@
             }
             if (added > 0)
             {
-                _uploadMsg = $"📸 {added} عکس به نقطه شماره {_selectedMarker + 1} پیوست شد و با همین پذیرش ذخیره می‌شود.";
+                _uploadMsg = $"{added} عکس به نقطه شماره {_selectedMarker + 1} پیوست شد و با همین پذیرش ذخیره می‌شود.";
                 await MarkersChanged.InvokeAsync(Markers);
             }
         }
