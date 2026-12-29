@@ -1,96 +1,551 @@
 @page "/inv/kardex"
 @attribute [Authorize(Roles = "Admin,WarehouseKeeper")]
 @rendermode InteractiveServer
-@using Totall = AutoWorkshop.Domain.TotallInventory
+@using System.Globalization
 @using System.Text
+@using Totall = AutoWorkshop.Domain.TotallInventory
 @inject WorkshopApiClient Api
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
-<PageTitle>کاردکس انبار توتال</PageTitle>
+<PageTitle>کاردکس کالا | مدیریت کالا و انبار</PageTitle>
 <TotallInventoryShell>
-<div class="page-head"><div><h1>کاردکس مقداری و ریالی</h1><p>گردش کالا و ماندهٔ تجمعی از دفتر مستقل انبار توتال.</p></div><div style="display:flex;gap:8px"><button class="btn-ghost" @onclick="OpenFilterModal">انتخاب کالا و بازه</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="ExportCsvAsync">دانلود CSV</button><button class="btn-ghost" disabled="@(_result is null)" @onclick="PrintAsync">چاپ</button></div></div>
-@if(_error is not null){
- <div class="alert-err"><Icon Name="warning" /> @_error</div>
- <section class="card totall-diag-card">
-  <div class="totall-diag-head"><div><b>بررسی سریع علت خطا</b><small>اگر دیتابیس روی SQL Server است، معمولاً یکی از جدول‌های ماژول انبار در نسخهٔ فعلی دیتابیس ساخته نشده است. با «بررسی ساختار دیتابیس» فهرست غایب‌ها را ببینید.</small></div>
-   <div class="totall-diag-actions"><button class="btn-ghost" @onclick="() => LoadAsync()">تلاش دوباره</button><button class="btn-main" disabled="@_diagnosing" @onclick="() => DiagnoseAsync()">@(_diagnosing ? "در حال بررسی…" : "بررسی ساختار دیتابیس")</button></div>
-  </div>
-  @if (_diagnostics is not null)
-  {
-   <div class="totall-diag-body">
-    <span class="badge @(_diagnostics.IsHealthy ? "badge-green" : "badge-red")">@(_diagnostics.IsHealthy ? "ساختار جدول‌ها سالم است" : "ساختار جدول‌ها کامل نیست")</span>
-    <small style="display:block;color:var(--muted);margin-top:6px">Provider: @_diagnostics.Provider</small>
-    @if (_diagnostics.MissingTables.Count > 0) { <div class="totall-diag-missing"><b>جدول‌های غایب:</b> <span class="mono" data-fa-digits="off">@string.Join("، ", _diagnostics.MissingTables)</span></div> }
-    @if (_diagnostics.MissingTables.Count == 0 && !_diagnostics.IsHealthy)
-    {
-     <div class="totall-diag-missing"><b>ستون‌های غایب:</b>
-      @foreach (var table in _diagnostics.Tables.Where(x => x.MissingColumns.Count > 0))
-      { <span class="mono" style="display:block" data-fa-digits="off">@table.Table <Icon Name="arrow-right" /> @string.Join("، ", table.MissingColumns)</span> }
-     </div>
+<style>
+    /* ===================== کاردکس: سربرگ و ابزارها ===================== */
+    .kx-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .kx-hero { border:1px dashed #c7d7ee; border-radius:16px; background:linear-gradient(180deg,#f7fbff,#fff); padding:26px 22px; text-align:center; }
+    .kx-hero h2 { margin:0 0 6px; font-size:17px; color:#1e3a5f; }
+    .kx-hero p { margin:0 auto 16px; max-width:560px; color:#64748b; font-size:12.5px; line-height:2; }
+    .kx-hero-steps { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
+    .kx-step { display:flex; align-items:center; gap:7px; background:#fff; border:1px solid #dbe6f3; border-radius:12px; padding:8px 12px; font-size:12px; font-weight:700; color:#334155; }
+    .kx-step b { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; background:#e8f1fb; color:#1d4f91; font-size:11px; }
+
+    /* ===================== کارت کالا و سوییچ حالت ===================== */
+    .kx-product { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+                  border:1px solid #e4eae7; border-radius:14px; background:#fff; padding:13px 16px; margin-bottom:14px;
+                  box-shadow:0 5px 18px rgba(25,52,44,.045); }
+    .kx-product-main { display:flex; align-items:center; gap:11px; min-width:0; }
+    .kx-product-mark { width:42px; height:42px; flex:0 0 42px; display:grid; place-items:center; border-radius:12px;
+                       background:#eef7f2; color:#127c68; font-weight:800; font-size:15px; }
+    .kx-product-name { font-size:15px; font-weight:800; color:#1c302b; }
+    .kx-product-meta { display:flex; gap:6px; flex-wrap:wrap; margin-top:5px; }
+    .kx-chip { font-size:11px; font-weight:700; border-radius:999px; padding:3px 9px; background:#f1f5f9; color:#475569; }
+    .kx-chip.mono { font-variant-numeric:tabular-nums; }
+    .kx-chip.teal { background:#e8f7f1; color:#127c68; }
+    .kx-chip.blue { background:#e8f1fb; color:#1d4f91; }
+    .kx-chip.amber { background:#fff4e0; color:#8a5a00; }
+
+    .kx-modes { display:inline-flex; background:#f1f5f9; border-radius:12px; padding:3px; gap:3px; }
+    .kx-mode { border:0; background:transparent; border-radius:9px; padding:7px 14px; font-family:inherit; font-size:12.5px;
+               font-weight:800; color:#5b6b7c; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+    .kx-mode.is-active { background:#fff; color:#127c68; box-shadow:0 2px 8px rgba(15,23,42,.09); }
+    .kx-mode .dot { width:7px; height:7px; border-radius:50%; background:#cbd5e1; }
+    .kx-mode.is-active .dot { background:#127c68; }
+
+    /* ===================== کارت‌های خلاصه ===================== */
+    .kx-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+    @@media (max-width: 900px) { .kx-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    .kx-card { background:#fff; border:1px solid #e4eae7; border-radius:14px; padding:12px 14px; position:relative; overflow:hidden;
+               box-shadow:0 5px 16px rgba(25,52,44,.04); }
+    .kx-card::before { content:""; position:absolute; inset-inline-start:0; top:0; bottom:0; width:4px; background:#e2e8f0; }
+    .kx-card.is-open::before { background:#94a3b8; }
+    .kx-card.is-in::before { background:#12a06a; }
+    .kx-card.is-out::before { background:#e0584a; }
+    .kx-card.is-close::before { background:#1d4f91; }
+    .kx-card small { display:block; color:#6b7c8f; font-size:11.5px; font-weight:700; margin-bottom:5px; }
+    .kx-card .kx-value { font-size:19px; font-weight:850; color:#17282f; font-variant-numeric:tabular-nums; letter-spacing:-.3px; }
+    .kx-card .kx-value span.u { font-size:11.5px; font-weight:700; color:#7b8a97; margin-inline-start:3px; }
+    .kx-card .kx-sub { margin-top:5px; font-size:11.5px; color:#7b8a97; font-variant-numeric:tabular-nums; }
+
+    /* ===================== جدول کاردکس ===================== */
+    .kx-table-card { padding:0; overflow:hidden; }
+    .kx-table-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+                     padding:12px 16px; border-bottom:1px solid #eef2f5; }
+    .kx-table-head h3 { margin:0; font-size:14px; color:#1c302b; display:flex; align-items:center; gap:7px; }
+    .kx-table-head .kx-legend { display:flex; gap:10px; align-items:center; font-size:11.5px; color:#7b8a97; }
+    .kx-table-head .kx-legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-inline-end:4px; }
+    .kx-scroll { overflow:auto; max-height:62vh; }
+    table.kx-table { width:100%; border-collapse:separate; border-spacing:0; font-size:12.5px; }
+    table.kx-table th { position:sticky; top:0; z-index:2; background:#f6f9fb; color:#526478; font-size:11.5px; font-weight:800;
+                        text-align:right; padding:9px 10px; border-bottom:1px solid #e6edf2; white-space:nowrap; }
+    table.kx-table th.num, table.kx-table td.num { text-align:left; font-variant-numeric:tabular-nums; direction:ltr; }
+    table.kx-table td { padding:8px 10px; border-bottom:1px solid #f1f5f8; color:#2c3e4c; vertical-align:middle; }
+    table.kx-table tbody tr:hover td { background:#fbfdff; }
+    table.kx-table td.kx-date { white-space:nowrap; font-weight:700; color:#3d5468; }
+    table.kx-table td.kx-balance { font-weight:800; color:#17282f; }
+    table.kx-table td.kx-doc b { display:block; color:#1d4f91; font-size:12.5px; }
+    table.kx-table td.kx-doc small { display:block; color:#8595a5; font-size:11px; margin-top:2px; }
+    .kx-io { display:inline-flex; align-items:center; gap:4px; font-weight:800; }
+    .kx-io.in { color:#12a06a; }
+    .kx-io.out { color:#e0584a; }
+    .kx-io.zero { color:#c3ccd6; font-weight:600; }
+    table.kx-table tfoot td { background:#f7fafc; font-weight:850; color:#17282f; padding:10px; border-top:2px solid #e6edf2;
+                              position:sticky; bottom:0; }
+    .kx-empty { padding:34px 16px; text-align:center; color:#8595a5; font-size:13px; }
+    .kx-row-title { font-size:12px; color:#41556e; }
+    .kx-row-sub { font-size:11px; color:#93a3b3; margin-top:2px; }
+    .kx-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .kx-detail-box { border:1px solid #e6edf2; border-radius:12px; padding:11px 13px; background:#fbfdff; }
+    .kx-detail-box h4 { margin:0 0 8px; font-size:12.5px; color:#1d4f91; display:flex; align-items:center; gap:6px; }
+    .kx-detail-box dl { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; margin:0; font-size:12px; }
+    .kx-detail-box dt { color:#7b8a97; font-weight:600; }
+    .kx-detail-box dd { margin:0; text-align:left; font-weight:800; font-variant-numeric:tabular-nums; direction:ltr; }
+    @@media (max-width: 700px) { .kx-detail-grid { grid-template-columns:1fr; } }
+    .kx-filter-presets { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:12px; }
+    .kx-filter-presets > span { font-size:12px; color:#7b8a97; font-weight:700; }
+    .kx-filter-presets .btn-ghost { padding:5px 10px; font-size:11.5px; }
+    @@media print {
+        .kx-actions, .kx-modes, .totall-workspace-head { display:none !important; }
+        .kx-scroll { max-height:none; overflow:visible; }
+        table.kx-table th { position:static; }
     }
-    @if (!_diagnostics.IsHealthy) { <div class="totall-diag-fix">راه‌حل: در `appsettings.json` مقدار <code>Database:AutoMigrate=true</code> را روشن کنید و API را یک‌بار ری‌استارت کنید (یا در پوشهٔ پروژه <code>dotnet ef database update</code> را اجرا کنید) تا جدول‌های انبار ساخته شوند.</div> }
-   </div>
-  }
- </section>
+</style>
+
+<div class="page-head">
+    <div>
+        <h1>کاردکس کالا</h1>
+        <p>گردش و ماندهٔ یک کالا در دفتر انبار. «کاردکس تعدادی» مقدار و «کاردکس ریالی» ارزش ریالی را جدا نشان می‌دهد تا اعداد مقدار و پول با هم قاطی نشوند.</p>
+    </div>
+    <div class="kx-actions">
+        <button class="btn-main" @onclick="OpenFilterModal"><Icon Name="search" Size="sm" /> انتخاب کالا و بازه</button>
+        <button class="btn-ghost" disabled="@(_result is null)" @onclick="ExportCsvAsync"><Icon Name="download" Size="sm" /> خروجی CSV</button>
+        <button class="btn-ghost" disabled="@(_result is null)" @onclick="PrintAsync"><Icon Name="file" Size="sm" /> چاپ</button>
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert-err"><Icon Name="warning" /> @_error</div>
+    <section class="card totall-diag-card">
+        <div class="totall-diag-head">
+            <div>
+                <b>بررسی سریع علت خطا</b>
+                <small>اگر دیتابیس روی SQL Server است، معمولاً یکی از جدول‌های ماژول انبار در نسخهٔ فعلی دیتابیس ساخته نشده است. با «بررسی ساختار دیتابیس» فهرست غایب‌ها را ببینید.</small>
+            </div>
+            <div class="totall-diag-actions">
+                <button class="btn-ghost" @onclick="() => LoadAsync()">تلاش دوباره</button>
+                <button class="btn-main" disabled="@_diagnosing" @onclick="() => DiagnoseAsync()">@(_diagnosing ? "در حال بررسی…" : "بررسی ساختار دیتابیس")</button>
+            </div>
+        </div>
+        @if (_diagnostics is not null)
+        {
+            <div class="totall-diag-body">
+                <span class="badge @(_diagnostics.IsHealthy ? "badge-green" : "badge-red")">@(_diagnostics.IsHealthy ? "ساختار جدول‌ها سالم است" : "ساختار جدول‌ها کامل نیست")</span>
+                <small style="display:block;color:var(--muted);margin-top:6px">Provider: @_diagnostics.Provider</small>
+                @if (_diagnostics.MissingTables.Count > 0) { <div class="totall-diag-missing"><b>جدول‌های غایب:</b> <span class="mono" data-fa-digits="off">@string.Join("، ", _diagnostics.MissingTables)</span></div> }
+                @if (_diagnostics.MissingTables.Count == 0 && !_diagnostics.IsHealthy)
+                {
+                    <div class="totall-diag-missing">
+                        <b>ستون‌های غایب:</b>
+                        @foreach (var table in _diagnostics.Tables.Where(x => x.MissingColumns.Count > 0))
+                        { <span class="mono" style="display:block" data-fa-digits="off">@table.Table <Icon Name="arrow-right" /> @string.Join("، ", table.MissingColumns)</span> }
+                    </div>
+                }
+                @if (!_diagnostics.IsHealthy) { <div class="totall-diag-fix">راه‌حل: در `appsettings.json` مقدار <code>Database:AutoMigrate=true</code> را روشن کنید و API را یک‌بار ری‌استارت کنید (یا در پوشهٔ پروژه <code>dotnet ef database update</code> را اجرا کنید) تا جدول‌های انبار ساخته شوند.</div> }
+            </div>
+        }
+    </section>
 }
-<TotallModal Open="@_filterModalOpen" Title="تنظیم کاردکس" Subtitle="کالا، انبار و بازهٔ زمانی گزارش را انتخاب کنید." ConfirmOnClose="false" OnClose="CloseFilterModal"><div class="grid grid-4" style="align-items:end">
- <label>کالا *<select class="form-select" @bind="_productId"><option value="0">انتخاب کالا</option>@foreach(var p in _products){<option value="@p.Id">@p.Code · @p.Name</option>}</select></label>
- <label>انبار<select class="form-select" @bind="_warehouseId"><option value="0">همهٔ انبارها</option>@foreach(var w in _warehouses){<option value="@w.Id">@w.Name</option>}</select></label>
- <label>از تاریخ<input type="date" class="form-control" @bind="_from" /></label>
- <label>تا تاریخ<input type="date" class="form-control" @bind="_to" /></label>
- </div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn-ghost" @onclick="CloseFilterModal">انصراف</button><button class="btn-main" disabled="@(_loading||_productId==0)" @onclick="ApplyFiltersAsync">نمایش کاردکس</button></div></TotallModal>
-@if(_loading){<section class="card"><div class="empty">در حال محاسبهٔ کاردکس…</div></section>}
-else if(_result is not null){
- <section class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px"><div><h3>@_result.ProductName</h3><small>@_result.ProductCode · @_result.Unit · @(_result.WarehouseName??"همهٔ انبارها") · روش: @_result.MethodTitle</small></div><a class="btn-ghost" href="/inv/documents">اسناد انبار</a></div></section>
- <div class="grid grid-4" style="margin-bottom:14px">
-  <section class="card"><small>ماندهٔ ابتدای بازه</small><div><b>@_result.OpeningQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.OpeningValue.ToString("N0")</small></section>
-  <section class="card"><small>وارده</small><div><b>@_result.TotalInQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.TotalInValue.ToString("N0")</small></section>
-  <section class="card"><small>صادره</small><div><b>@_result.TotalOutQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.TotalOutValue.ToString("N0")</small></section>
-  <section class="card"><small>ماندهٔ پایان بازه</small><div><b>@_result.ClosingQty.ToString("N0") @_result.Unit</b></div><small>ارزش @_result.ClosingValue.ToString("N0") · میانگین @((_result.ClosingQty==0?0:_result.ClosingValue/_result.ClosingQty).ToString("N0"))</small></section>
- </div>
- <section class="card"><h3>گردش‌ها (@_result.Rows.Count)</h3>
- @if(_result.Rows.Count==0){<div class="empty">در این بازه گردش ثبت نشده است.</div>}
- else{<div style="overflow:auto"><table class="table-w"><thead><tr><th>تاریخ</th><th>شماره / نوع سند</th><th>انبار</th><th>وارده مقدار</th><th>فی وارده</th><th>صادره مقدار</th><th>فی صادره</th><th>مانده مقدار</th><th>ارزش مانده</th><th></th></tr></thead><tbody>
- @foreach(var r in _result.Rows){<tr @key="(r.DocId,r.WarehouseId,r.Date)"><td>@r.Date.ToString("yyyy/MM/dd")</td><td><a href="/inv/documents"><b>@r.Number</b></a><small style="display:block;color:var(--muted)">@r.DocTypeName @(r.PartyName is null?"":$" · {r.PartyName}") · @r.Description</small></td><td>@r.WarehouseName</td><td>@(r.InQty==0?"—":r.InQty.ToString("N0"))</td><td>@(r.InQty==0?"—":r.InPrice.ToString("N0"))</td><td>@(r.OutQty==0?"—":r.OutQty.ToString("N0"))</td><td>@(r.OutQty==0?"—":r.OutPrice.ToString("N0"))</td><td>@r.BalanceQty.ToString("N0")</td><td>@r.BalanceValue.ToString("N0")</td><td><RowActionButton IconName="eye" Label="جزئیات گردش" OnClick="@(()=>ShowEntryDetails(r))" /></td></tr>}
- </tbody></table></div>}
- </section>
+
+@if (_loading)
+{
+    <section class="card"><div class="empty">در حال محاسبهٔ کاردکس…</div></section>
 }
-<TotallModal Open="@(_selectedEntry is not null)" Title="@(_selectedEntry is null ? "جزئیات گردش" : $"سند {_selectedEntry.Number}")" Subtitle="جزئیات ردیف انتخاب‌شده از کاردکس." ConfirmOnClose="false" OnClose="CloseEntryDetails">
- @if (_selectedEntry is not null)
- {
-  <div class="grid grid-2">
-   <div><small>تاریخ</small><div><b>@_selectedEntry.Date.ToString("yyyy/MM/dd")</b></div></div>
-   <div><small>نوع سند</small><div><b>@_selectedEntry.DocTypeName</b></div></div>
-   <div><small>انبار</small><div><b>@_selectedEntry.WarehouseName</b></div></div>
-   <div><small>طرف‌حساب</small><div><b>@(_selectedEntry.PartyName ?? "—")</b></div></div>
-   <div><small>شرح</small><div><b>@(_selectedEntry.Description ?? "—")</b></div></div>
-   <div><small>مانده پس از گردش</small><div><b>@_selectedEntry.BalanceQty.ToString("N0") · @_selectedEntry.BalanceValue.ToString("N0")</b></div></div>
-  </div>
-  <a class="btn-main" style="display:inline-block;margin-top:16px" href="/inv/documents">رفتن به اسناد انبار</a>
- }
+else if (_result is null)
+{
+    <section class="kx-hero">
+        <h2>برای دیدن کاردکس، یک کالا و بازهٔ زمانی انتخاب کنید</h2>
+        <p>کاردکس تعدادی و ریالی از هم جدا محاسبه می‌شوند: مقدارها با واحد کالا و ارزش‌ها به ریال، هر کدام در نمای خودش.</p>
+        <div class="kx-hero-steps">
+            <span class="kx-step"><b>۱</b> کالا را انتخاب کنید</span>
+            <span class="kx-step"><b>۲</b> انبار و بازهٔ شمسی</span>
+            <span class="kx-step"><b>۳</b> نمای تعدادی یا ریالی</span>
+        </div>
+        <button class="btn-main" @onclick="OpenFilterModal"><Icon Name="search" Size="sm" /> انتخاب کالا و بازه</button>
+    </section>
+}
+else
+{
+    <section class="kx-product">
+        <div class="kx-product-main">
+            <div class="kx-product-mark" aria-hidden="true"><Icon Name="box" Size="lg" /></div>
+            <div>
+                <div class="kx-product-name">@_result.ProductName</div>
+                <div class="kx-product-meta">
+                    <span class="kx-chip mono" data-fa-digits="off">@_result.ProductCode</span>
+                    <span class="kx-chip teal">واحد: @_result.Unit</span>
+                    <span class="kx-chip blue">@(_result.WarehouseName ?? "همهٔ انبارها")</span>
+                    <span class="kx-chip amber">روش قیمت‌گذاری: @_result.MethodTitle</span>
+                    <span class="kx-chip mono">@RangeTitle</span>
+                </div>
+            </div>
+        </div>
+        <div class="kx-modes" role="tablist" aria-label="نوع کاردکس">
+            <button class="kx-mode @(_mode == KxMode.Qty ? "is-active" : null)" role="tab" aria-selected="@(_mode == KxMode.Qty)" @onclick="() => SetMode(KxMode.Qty)">
+                <span class="dot"></span> کاردکس تعدادی
+            </button>
+            <button class="kx-mode @(_mode == KxMode.Value ? "is-active" : null)" role="tab" aria-selected="@(_mode == KxMode.Value)" @onclick="() => SetMode(KxMode.Value)">
+                <span class="dot"></span> کاردکس ریالی
+            </button>
+        </div>
+    </section>
+
+    <div class="kx-summary">
+        <div class="kx-card is-open">
+            <small>ماندهٔ ابتدای بازه</small>
+            <div class="kx-value">@Num(_mode == KxMode.Qty ? _result.OpeningQty : _result.OpeningValue)<span class="u">@(_mode == KxMode.Qty ? _result.Unit : "ریال")</span></div>
+            <div class="kx-sub">گردش‌های پیش از شروع بازه</div>
+        </div>
+        <div class="kx-card is-in">
+            <small>@(_mode == KxMode.Qty ? "وارده در بازه" : "ارزش وارده در بازه")</small>
+            <div class="kx-value">@Num(_mode == KxMode.Qty ? _result.TotalInQty : _result.TotalInValue)<span class="u">@(_mode == KxMode.Qty ? _result.Unit : "ریال")</span></div>
+            <div class="kx-sub">@(_mode == KxMode.Qty ? $"{_inRows} ردیف ورود" : $"میانگین بهای واحد: {Money(_result.TotalInQty == 0 ? 0 : _result.TotalInValue / _result.TotalInQty)}")</div>
+        </div>
+        <div class="kx-card is-out">
+            <small>@(_mode == KxMode.Qty ? "صادره در بازه" : "ارزش صادره در بازه")</small>
+            <div class="kx-value">@Num(_mode == KxMode.Qty ? _result.TotalOutQty : _result.TotalOutValue)<span class="u">@(_mode == KxMode.Qty ? _result.Unit : "ریال")</span></div>
+            <div class="kx-sub">@(_mode == KxMode.Qty ? $"{_outRows} ردیف خروج" : $"میانگین بهای واحد: {Money(_result.TotalOutQty == 0 ? 0 : _result.TotalOutValue / _result.TotalOutQty)}")</div>
+        </div>
+        <div class="kx-card is-close">
+            <small>@(_mode == KxMode.Qty ? "ماندهٔ پایان بازه" : "ارزش ماندهٔ پایان بازه")</small>
+            <div class="kx-value">@Num(_mode == KxMode.Qty ? _result.ClosingQty : _result.ClosingValue)<span class="u">@(_mode == KxMode.Qty ? _result.Unit : "ریال")</span></div>
+            <div class="kx-sub">@(_mode == KxMode.Qty ? $"{_result.Rows.Count} گردش در بازه" : $"میانگین بهای واحد: {Money(_result.ClosingQty == 0 ? 0 : _result.ClosingValue / _result.ClosingQty)}")</div>
+        </div>
+    </div>
+
+    <section class="card kx-table-card">
+        <div class="kx-table-head">
+            <h3>
+                <Icon Name="@(_mode == KxMode.Qty ? "box" : "money")" Size="sm" />
+                @(_mode == KxMode.Qty ? "کاردکس تعدادی" : "کاردکس ریالی") · @_result.Rows.Count گردش
+            </h3>
+            <div class="kx-legend">
+                @if (_mode == KxMode.Qty)
+                {
+                    <span><i style="background:#12a06a"></i> وارده</span>
+                    <span><i style="background:#e0584a"></i> صادره</span>
+                    <span><i style="background:#17282f"></i> ماندهٔ تجمعی</span>
+                }
+                else
+                {
+                    <span><i style="background:#12a06a"></i> ارزش وارده</span>
+                    <span><i style="background:#e0584a"></i> ارزش صادره</span>
+                    <span><i style="background:#1d4f91"></i> ارزش مانده</span>
+                }
+            </div>
+        </div>
+
+        @if (_result.Rows.Count == 0)
+        {
+            <div class="kx-empty">در این بازه گردشی ثبت نشده است. بازه را بازتر کنید یا انبار را روی «همهٔ انبارها» بگذارید.</div>
+        }
+        else if (_mode == KxMode.Qty)
+        {
+            <div class="kx-scroll">
+                <table class="kx-table">
+                    <thead>
+                        <tr>
+                            <th style="width:52px">#</th>
+                            <th style="width:110px">تاریخ</th>
+                            <th>سند / شرح</th>
+                            <th style="width:130px">انبار</th>
+                            <th class="num" style="width:110px">وارده</th>
+                            <th class="num" style="width:110px">صادره</th>
+                            <th class="num" style="width:120px">مانده</th>
+                            <th style="width:52px"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (row, index) in _result.Rows.Select((r, i) => (r, i)))
+                        {
+                            <tr @key="(row.DocId,row.WarehouseId,row.Date,index)">
+                                <td class="num" style="color:#93a3b3">@(index + 1)</td>
+                                <td class="kx-date">@JalaliDate(row.Date)</td>
+                                <td class="kx-doc">
+                                    <b>@row.Number</b>
+                                    <small>@row.DocTypeName@(row.PartyName is null ? "" : $" · {row.PartyName}")@(string.IsNullOrWhiteSpace(row.Description) ? "" : $" · {row.Description}")</small>
+                                </td>
+                                <td>@row.WarehouseName</td>
+                                <td class="num">@if (row.InQty == 0) { <span class="kx-io zero">—</span> } else { <span class="kx-io in">+@Num(row.InQty)</span> }</td>
+                                <td class="num">@if (row.OutQty == 0) { <span class="kx-io zero">—</span> } else { <span class="kx-io out">−@Num(row.OutQty)</span> }</td>
+                                <td class="num kx-balance">@Num(row.BalanceQty) <span style="font-weight:600;color:#8595a5;font-size:11px">@_result.Unit</span></td>
+                                <td><RowActionButton IconName="eye" Label="جزئیات گردش" OnClick="@(() => ShowEntryDetails(row))" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="4">جمع بازه</td>
+                            <td class="num">@Num(_result.TotalInQty)</td>
+                            <td class="num">@Num(_result.TotalOutQty)</td>
+                            <td class="num">@Num(_result.ClosingQty)</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="kx-scroll">
+                <table class="kx-table">
+                    <thead>
+                        <tr>
+                            <th style="width:52px">#</th>
+                            <th style="width:110px">تاریخ</th>
+                            <th>سند / شرح</th>
+                            <th class="num" style="width:120px">بهای واحد وارده</th>
+                            <th class="num" style="width:130px">ارزش وارده</th>
+                            <th class="num" style="width:120px">بهای واحد صادره</th>
+                            <th class="num" style="width:130px">ارزش صادره</th>
+                            <th class="num" style="width:140px">ارزش مانده</th>
+                            <th class="num" style="width:120px">میانگین مانده</th>
+                            <th style="width:52px"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (row, index) in _result.Rows.Select((r, i) => (r, i)))
+                        {
+                            <tr @key="(row.DocId,row.WarehouseId,row.Date,index)">
+                                <td class="num" style="color:#93a3b3">@(index + 1)</td>
+                                <td class="kx-date">@JalaliDate(row.Date)</td>
+                                <td class="kx-doc">
+                                    <b>@row.Number</b>
+                                    <small>@row.DocTypeName@(row.PartyName is null ? "" : $" · {row.PartyName}")@(string.IsNullOrWhiteSpace(row.Description) ? "" : $" · {row.Description}")</small>
+                                </td>
+                                <td class="num">@MoneyOrDash(row.InQty == 0 ? null : row.InPrice)</td>
+                                <td class="num">@MoneyOrDash(row.InValue)</td>
+                                <td class="num">@MoneyOrDash(row.OutQty == 0 ? null : row.OutPrice)</td>
+                                <td class="num">@MoneyOrDash(row.OutValue)</td>
+                                <td class="num kx-balance">@Money(row.BalanceValue)</td>
+                                <td class="num">@Money(row.BalanceAvg)</td>
+                                <td><RowActionButton IconName="eye" Label="جزئیات گردش" OnClick="@(() => ShowEntryDetails(row))" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="3">جمع بازه</td>
+                            <td class="num">—</td>
+                            <td class="num">@Money(_result.TotalInValue)</td>
+                            <td class="num">—</td>
+                            <td class="num">@Money(_result.TotalOutValue)</td>
+                            <td class="num">@Money(_result.ClosingValue)</td>
+                            <td class="num">@Money(_result.ClosingQty == 0 ? 0 : _result.ClosingValue / _result.ClosingQty)</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+<TotallModal Open="@_filterModalOpen" Title="تنظیم کاردکس" Subtitle="کالا، انبار و بازهٔ زمانی (تاریخ شمسی) را انتخاب کنید." ConfirmOnClose="false" OnClose="CloseFilterModal">
+    <div class="grid grid-2" style="align-items:end">
+        <label>
+            کالا *
+            <select class="form-select" @bind="_productId">
+                <option value="0">انتخاب کالا</option>
+                @foreach (var p in _products) { <option value="@p.Id">@p.Code · @p.Name</option> }
+            </select>
+        </label>
+        <label>
+            انبار
+            <select class="form-select" @bind="_warehouseId">
+                <option value="0">همهٔ انبارها</option>
+                @foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }
+            </select>
+        </label>
+        <label>
+            از تاریخ (شمسی)
+            <JalaliDateInput Value="@_from" ValueChanged="@(v => _from = v)" />
+        </label>
+        <label>
+            تا تاریخ (شمسی)
+            <JalaliDateInput Value="@_to" ValueChanged="@(v => _to = v)" />
+        </label>
+    </div>
+    <div class="kx-filter-presets">
+        <span>بازهٔ سریع:</span>
+        <button type="button" class="btn-ghost" @onclick="() => ApplyPreset(7)">۷ روز</button>
+        <button type="button" class="btn-ghost" @onclick="() => ApplyPreset(30)">۳۰ روز</button>
+        <button type="button" class="btn-ghost" @onclick="() => ApplyPreset(90)">۳ ماه</button>
+        <button type="button" class="btn-ghost" @onclick="ClearRange">همهٔ گردش</button>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+        <button class="btn-ghost" @onclick="CloseFilterModal">انصراف</button>
+        <button class="btn-main" disabled="@(_loading || _productId == 0)" @onclick="ApplyFiltersAsync">نمایش کاردکس</button>
+    </div>
+</TotallModal>
+
+<TotallModal Open="@(_selectedEntry is not null)" Title="@(_selectedEntry is null ? "جزئیات گردش" : $"سند {_selectedEntry.Number}")" Subtitle="جزئیات ردیف انتخاب‌شده؛ مقدار و ارزش جدا نمایش داده می‌شود." ConfirmOnClose="false" OnClose="CloseEntryDetails">
+    @if (_selectedEntry is not null)
+    {
+        <div class="kx-product-meta" style="margin-bottom:12px">
+            <span class="kx-chip teal">@JalaliDate(_selectedEntry.Date)</span>
+            <span class="kx-chip blue">@_selectedEntry.DocTypeName</span>
+            <span class="kx-chip">@_selectedEntry.WarehouseName</span>
+            <span class="kx-chip">@(_selectedEntry.PartyName ?? "بدون طرف‌حساب")</span>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_selectedEntry.Description))
+        {
+            <p style="font-size:12.5px;color:#41556e;margin:0 0 12px">@_selectedEntry.Description</p>
+        }
+        <div class="kx-detail-grid">
+            <div class="kx-detail-box">
+                <h4><Icon Name="box" Size="sm" /> تعدادی</h4>
+                <dl>
+                    <dt>وارده</dt><dd>@(_selectedEntry.InQty == 0 ? "—" : $"{Num(_selectedEntry.InQty)} {_result?.Unit}")</dd>
+                    <dt>صادره</dt><dd>@(_selectedEntry.OutQty == 0 ? "—" : $"{Num(_selectedEntry.OutQty)} {_result?.Unit}")</dd>
+                    <dt>مانده پس از گردش</dt><dd>@($"{Num(_selectedEntry.BalanceQty)} {_result?.Unit}")</dd>
+                </dl>
+            </div>
+            <div class="kx-detail-box">
+                <h4><Icon Name="money" Size="sm" /> ریالی</h4>
+                <dl>
+                    <dt>بهای واحد وارده</dt><dd>@MoneyOrDash(_selectedEntry.InQty == 0 ? null : _selectedEntry.InPrice)</dd>
+                    <dt>ارزش وارده</dt><dd>@MoneyOrDash(_selectedEntry.InValue)</dd>
+                    <dt>بهای واحد صادره</dt><dd>@MoneyOrDash(_selectedEntry.OutQty == 0 ? null : _selectedEntry.OutPrice)</dd>
+                    <dt>ارزش صادره</dt><dd>@MoneyOrDash(_selectedEntry.OutValue)</dd>
+                    <dt>ارزش مانده</dt><dd>@Money(_selectedEntry.BalanceValue)</dd>
+                    <dt>میانگین مانده</dt><dd>@Money(_selectedEntry.BalanceAvg)</dd>
+                </dl>
+            </div>
+        </div>
+        <a class="btn-main" style="display:inline-block;margin-top:16px" href="/inv/documents">رفتن به اسناد انبار</a>
+    }
 </TotallModal>
 </TotallInventoryShell>
 
-@code{
- private List<Totall.ProductDto> _products=new(); private List<Totall.WarehouseDto> _warehouses=new(); private Totall.TotallInvKardexResult? _result; private int _productId,_warehouseId; private DateTime? _from,_to; private string? _error; private bool _loading, _filterModalOpen; private Totall.TotallInvKardexRow? _selectedEntry;
- protected override async Task OnInitializedAsync(){try{_products=await Api.GetTotallProductsAsync(activeOnly:true);_warehouses=await Api.GetTotallWarehousesAsync(true);var uri=Nav.ToAbsoluteUri(Nav.Uri);var q=Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);if(q.TryGetValue("productId",out var p)&&int.TryParse(p,out var pid))_productId=pid;if(q.TryGetValue("warehouseId",out var w)&&int.TryParse(w,out var wid))_warehouseId=wid;if(_productId>0)await LoadAsync();}catch(Exception ex){_error=ex.Message;}}
- private void OpenFilterModal()=>_filterModalOpen=true;
- private void CloseFilterModal()=>_filterModalOpen=false;
- private async Task ApplyFiltersAsync(){_filterModalOpen=false;await LoadAsync();}
- private void ShowEntryDetails(Totall.TotallInvKardexRow row)=>_selectedEntry=row;
- private void CloseEntryDetails()=>_selectedEntry=null;
- private InventoryDiagnosticsDto? _diagnostics; private bool _diagnosing;
- private async Task LoadAsync(){if(_productId<=0)return;_loading=true;_error=null;try{_result=await Api.GetTotallKardexAsync(_productId,_warehouseId>0?_warehouseId:null,_from,_to);}catch(Exception ex){_error=ex.Message;await DiagnoseAsync(silent:true);}finally{_loading=false;}}
- private async Task DiagnoseAsync(bool silent=false)
- {
-  if(!silent)_diagnosing=true;
-  try{_diagnostics=await Api.GetTotallDiagnosticsAsync();}
-  catch(Exception ex){if(!silent)_error="بررسی ساختار دیتابیس ناموفق بود: "+ex.Message;}
-  finally{_diagnosing=false;}
- }
- private Task PrintAsync()=>JS.InvokeVoidAsync("print").AsTask();
- private async Task ExportCsvAsync(){if(_result is null)return;var sb=new StringBuilder();sb.AppendLine("تاریخ,شماره,نوع سند,انبار,طرف حساب,وارده مقدار,وارده فی,وارده ارزش,صادره مقدار,صادره فی,صادره ارزش,مانده مقدار,مانده ارزش");foreach(var x in _result.Rows)sb.AppendLine(string.Join(',',new[]{Csv(x.Date.ToString("yyyy-MM-dd")),Csv(x.Number),Csv(x.DocTypeName),Csv(x.WarehouseName),Csv(x.PartyName),N(x.InQty),N(x.InPrice),N(x.InValue),N(x.OutQty),N(x.OutPrice),N(x.OutValue),N(x.BalanceQty),N(x.BalanceValue)}));await JS.InvokeVoidAsync("downloadTotallCsv","totall-kardex.csv",sb.ToString());}
- private static string N(decimal value)=>value.ToString(System.Globalization.CultureInfo.InvariantCulture);
- private static string Csv(string? value)=>"\""+(value??"").Replace("\"","\"\"")+"\"";
+@code {
+    private enum KxMode { Qty, Value }
+
+    private static readonly PersianCalendar Jalali = new();
+
+    private List<Totall.ProductDto> _products = new();
+    private List<Totall.WarehouseDto> _warehouses = new();
+    private Totall.TotallInvKardexResult? _result;
+    private Totall.TotallInvKardexRow? _selectedEntry;
+    private InventoryDiagnosticsDto? _diagnostics;
+    private int _productId, _warehouseId;
+    private DateTime? _from, _to;
+    private string? _error;
+    private bool _loading, _filterModalOpen, _diagnosing;
+    private KxMode _mode = KxMode.Qty;
+
+    private int _inRows => _result?.Rows.Count(r => r.InQty > 0) ?? 0;
+    private int _outRows => _result?.Rows.Count(r => r.OutQty > 0) ?? 0;
+
+    private string RangeTitle => _from is null && _to is null
+        ? "همهٔ گردش‌ها"
+        : $"{(_from is null ? "از ابتدا" : JalaliDate(_from.Value))} تا {(_to is null ? "امروز" : JalaliDate(_to.Value))}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _products = await Api.GetTotallProductsAsync(activeOnly: true);
+            _warehouses = await Api.GetTotallWarehousesAsync(true);
+            var uri = Nav.ToAbsoluteUri(Nav.Uri);
+            var q = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+            if (q.TryGetValue("productId", out var p) && int.TryParse(p, out var pid)) _productId = pid;
+            if (q.TryGetValue("warehouseId", out var w) && int.TryParse(w, out var wid)) _warehouseId = wid;
+            if (_productId > 0) await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void SetMode(KxMode mode) => _mode = mode;
+    private void OpenFilterModal() => _filterModalOpen = true;
+    private void CloseFilterModal() => _filterModalOpen = false;
+
+    private void ApplyPreset(int days)
+    {
+        _to = DateTime.Today;
+        _from = DateTime.Today.AddDays(-(days - 1));
+    }
+
+    private void ClearRange() { _from = null; _to = null; }
+
+    private async Task ApplyFiltersAsync()
+    {
+        _filterModalOpen = false;
+        await LoadAsync();
+    }
+
+    private void ShowEntryDetails(Totall.TotallInvKardexRow row) => _selectedEntry = row;
+    private void CloseEntryDetails() => _selectedEntry = null;
+
+    private async Task LoadAsync()
+    {
+        if (_productId <= 0) return;
+        _loading = true; _error = null;
+        try
+        {
+            _result = await Api.GetTotallKardexAsync(_productId, _warehouseId > 0 ? _warehouseId : null, _from, _to);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            await DiagnoseAsync(silent: true);
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task DiagnoseAsync(bool silent = false)
+    {
+        if (!silent) _diagnosing = true;
+        try { _diagnostics = await Api.GetTotallDiagnosticsAsync(); }
+        catch (Exception ex) { if (!silent) _error = "بررسی ساختار دیتابیس ناموفق بود: " + ex.Message; }
+        finally { _diagnosing = false; }
+    }
+
+    private Task PrintAsync() => JS.InvokeVoidAsync("print").AsTask();
+
+    private async Task ExportCsvAsync()
+    {
+        if (_result is null) return;
+        var sb = new StringBuilder();
+        if (_mode == KxMode.Qty)
+        {
+            sb.AppendLine("ردیف,تاریخ شمسی,شماره سند,نوع سند,طرف حساب,انبار,شرح,وارده,صادره,مانده,واحد");
+            var i = 0;
+            foreach (var x in _result.Rows)
+                sb.AppendLine(string.Join(',', new[]
+                {
+                    (++i).ToString(CultureInfo.InvariantCulture), Csv(JalaliDate(x.Date)), Csv(x.Number), Csv(x.DocTypeName),
+                    Csv(x.PartyName), Csv(x.WarehouseName), Csv(x.Description), N(x.InQty), N(x.OutQty), N(x.BalanceQty), Csv(_result.Unit)
+                }));
+            sb.AppendLine(string.Join(',', new[] { "", "جمع بازه", "", "", "", "", "", N(_result.TotalInQty), N(_result.TotalOutQty), N(_result.ClosingQty), Csv(_result.Unit) }));
+        }
+        else
+        {
+            sb.AppendLine("ردیف,تاریخ شمسی,شماره سند,نوع سند,طرف حساب,انبار,شرح,بهای واحد وارده,ارزش وارده,بهای واحد صادره,ارزش صادره,ارزش مانده,میانگین مانده");
+            var i = 0;
+            foreach (var x in _result.Rows)
+                sb.AppendLine(string.Join(',', new[]
+                {
+                    (++i).ToString(CultureInfo.InvariantCulture), Csv(JalaliDate(x.Date)), Csv(x.Number), Csv(x.DocTypeName),
+                    Csv(x.PartyName), Csv(x.WarehouseName), Csv(x.Description),
+                    N(x.InPrice), N(x.InValue), N(x.OutPrice), N(x.OutValue), N(x.BalanceValue), N(x.BalanceAvg)
+                }));
+            sb.AppendLine(string.Join(',', new[] { "", "جمع بازه", "", "", "", "", "", "", N(_result.TotalInValue), "", N(_result.TotalOutValue), N(_result.ClosingValue), N(_result.ClosingQty == 0 ? 0 : _result.ClosingValue / _result.ClosingQty) }));
+        }
+        var suffix = _mode == KxMode.Qty ? "qty" : "value";
+        await JS.InvokeVoidAsync("downloadTotallCsv", $"totall-kardex-{suffix}.csv", sb.ToString());
+    }
+
+    // ---------------- نمایش ----------------
+    private static string JalaliDate(DateTime date)
+        => $"{Jalali.GetYear(date):0000}/{Jalali.GetMonth(date):00}/{Jalali.GetDayOfMonth(date):00}";
+
+    private static string Num(decimal value) => value.ToString("N0", CultureInfo.InvariantCulture);
+
+    private static string Money(decimal value) => Num(value) + " ریال";
+
+    private static string MoneyOrDash(decimal? value) => value is null or 0 ? "—" : Money(value.Value);
+
+    private static string N(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string Csv(string? value) => "\"" + (value ?? "").Replace("\"", "\"\"") + "\"";
 }
