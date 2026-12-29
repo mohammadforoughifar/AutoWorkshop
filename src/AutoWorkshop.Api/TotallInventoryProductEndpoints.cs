@@ -332,7 +332,7 @@ public static class TotallInventoryProductEndpoints
         return null;
     }
 
-    private static async Task<string> GenerateProductCodeAsync(WorkshopDbContext db, int? categoryId, WarehousingSettings settings)
+    internal static async Task<string> GenerateProductCodeAsync(WorkshopDbContext db, int? categoryId, WarehousingSettings settings)
     {
         var delimiter = settings.CodeDelimiter ?? "";
         var prefix = "";

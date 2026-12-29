@@ -214,11 +214,87 @@
         .pw-attr-row { grid-template-columns: 1fr 32px; }
         .pw-chips { justify-content: flex-start; }
     }
+
+    /* ===================== ورود/خروجی اکسل ===================== */
+    .xio-card {
+        border: 1px dashed #c7d7ee; border-radius: 14px; background: linear-gradient(180deg, #f8fbff, #fff);
+        padding: 13px 14px; margin-bottom: 14px;
+    }
+    .xio-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .xio-head h3 { margin: 0; font-size: 14px; font-weight: 800; color: #1e3a5f; display: flex; align-items: center; gap: 7px; }
+    .xio-head p { margin: 3px 0 0; font-size: 12px; color: #64748b; }
+    .xio-body { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 11px; }
+    .xio-body .xio-file { flex: 1 1 260px; min-width: 220px; }
+    .xio-note { font-size: 11.5px; color: #64748b; line-height: 1.9; }
+    .xio-result { margin-top: 12px; border-top: 1px solid #e6eef8; padding-top: 11px; }
+    .xio-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }
+    .xio-stat { display: flex; align-items: center; gap: 6px; border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
+    .xio-stat b { font-size: 13px; }
+    .xio-stat.ok { background: #e8f7ee; color: #12703f; }
+    .xio-stat.upd { background: #e8f1fb; color: #1d4f91; }
+    .xio-stat.skip { background: #fdeaea; color: #a12626; }
+    .xio-stat.dry { background: #fff5e5; color: #8a5a00; }
+    .xio-errors { max-height: 230px; overflow: auto; border: 1px solid #f0dede; border-radius: 10px; }
+    .xio-errors table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .xio-errors th { position: sticky; top: 0; background: #fdf1f1; color: #8a2b2b; padding: 6px 8px; text-align: right; font-weight: 700; }
+    .xio-errors td { padding: 6px 8px; border-top: 1px solid #f6e7e7; color: #43302f; }
+    .xio-errors td:first-child { width: 70px; color: #a12626; font-weight: 700; }
 </style>
 
-<div class="page-head"><div><h1>تعریف کالا</h1><p>کالاهای این کاتالوگ به‌صورت خودکار در قطعات تعمیرگاه (AutoPro) بازتاب داده می‌شوند؛ پس در «درخواست کالا از انبار» ایستگاه‌ها و بقیهٔ بخش‌ها همان کالاها را می‌بینید.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-ghost" disabled="@_syncing" @onclick="SyncToWorkshopAsync">@if (_syncing) { <span>در حال همگام‌سازی…</span> } else { <Icon Name="refresh" /> <span>همگام‌سازی با قطعات تعمیرگاه</span> }</button><button class="btn-main" @onclick="New">＋ کالای جدید</button></div></div>
+<div class="page-head"><div><h1>تعریف کالا</h1><p>کالاهای این کاتالوگ به‌صورت خودکار در قطعات تعمیرگاه (AutoPro) بازتاب داده می‌شوند؛ پس در «درخواست کالا از انبار» ایستگاه‌ها و بقیهٔ بخش‌ها همان کالاها را می‌بینید.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-ghost" disabled="@_syncing" @onclick="SyncToWorkshopAsync">@if (_syncing) { <span>در حال همگام‌سازی…</span> } else { <Icon Name="refresh" /> <span>همگام‌سازی با قطعات تعمیرگاه</span> }</button><button class="btn-ghost" disabled="@_xioBusy" @onclick="ToggleExcelPanel"><Icon Name="upload" /> <span>ورود از اکسل</span></button><button class="btn-ghost" disabled="@_xioBusy" @onclick="DownloadExcelTemplateAsync"><Icon Name="download" /> <span>نمونهٔ اکسل</span></button><button class="btn-ghost" disabled="@_xioBusy" @onclick="ExportExcelAsync">@if (_xioBusy && _xioBusyKind == "export") { <span>در حال ساخت فایل…</span> } else { <Icon Name="download" /> <span>خروجی اکسل</span> }</button><button class="btn-main" @onclick="New">＋ کالای جدید</button></div></div>
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
+@if (_xioOpen)
+{
+    <section class="xio-card">
+        <div class="xio-head">
+            <div>
+                <h3><Icon Name="upload" /> ورود کالا از اکسل</h3>
+                <p>ستون‌ها همان سرصفحهٔ «نمونهٔ اکسل» است؛ کلید تطبیق «کد کالا» است (کد موجود = به‌روزرسانی، کد تازه = کالای جدید).</p>
+            </div>
+            <button class="btn-ghost" type="button" @onclick="CloseExcelPanel"><Icon Name="x" Size="sm" /> بستن</button>
+        </div>
+        <div class="xio-body">
+            <label class="xio-file">
+                <InputFile OnChange="ImportExcelAsync" accept=".xlsx,.xlsm" disabled="@_xioBusy" />
+            </label>
+            <label class="pw-radio"><input type="checkbox" @bind="_xioDryRun" disabled="@_xioBusy" /> پیش‌نمایش بدون ذخیره</label>
+            @if (_xioBusy && _xioBusyKind == "import") { <span class="badge badge-slate">در حال خواندن فایل…</span> }
+            <span class="xio-note">اگر ستونی را از فایل حذف کنید، مقدار فعلی کالا دست نمی‌خورد.</span>
+        </div>
+        @if (_xioError is not null) { <div class="alert-err" style="margin-top:10px"><Icon Name="warning" /> @_xioError</div> }
+        @if (_xioResult is not null)
+        {
+            <div class="xio-result">
+                <div class="xio-stats">
+                    <span class="xio-stat upd"><Icon Name="file" Size="sm" /> سطرهای فایل: <b>@_xioResult.Total</b></span>
+                    <span class="xio-stat ok"><Icon Name="check" Size="sm" /> کالای جدید: <b>@_xioResult.Added</b></span>
+                    <span class="xio-stat upd"><Icon Name="edit" Size="sm" /> به‌روزرسانی: <b>@_xioResult.Updated</b></span>
+                    <span class="xio-stat skip"><Icon Name="x-circle" Size="sm" /> رد‌شده: <b>@_xioResult.Skipped</b></span>
+                    @if (_xioResult.DryRun) { <span class="xio-stat dry"><Icon Name="help" Size="sm" /> پیش‌نمایش — چیزی ذخیره نشد</span> }
+                </div>
+                @if (_xioResult.Errors.Count > 0)
+                {
+                    <div class="xio-errors">
+                        <table>
+                            <thead><tr><th>سطر</th><th>علت</th></tr></thead>
+                            <tbody>
+                                @foreach (var err in _xioResult.Errors)
+                                {
+                                    <tr><td>@err.Row</td><td>@err.Message</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="xio-note" style="color:#12703f"><Icon Name="check-circle" Size="sm" /> همهٔ سطرها بدون خطا پردازش شد.</div>
+                }
+            </div>
+        }
+    </section>
+}
 <div class="card" style="margin-bottom:14px">
     <div class="grid grid-3" style="align-items:end">
         <label>جستجوی کالا<input class="form-control" placeholder="نام، کد، بارکد، برند…" @bind="_search" @bind:event="oninput" @bind:after="FiltersChangedAsync" /></label>
@@ -842,6 +918,12 @@
     private decimal _currentStock;
     private bool _syncing;
 
+    // ---- ورود/خروجی اکسل ----
+    private bool _xioOpen, _xioBusy, _xioDryRun;
+    private string _xioBusyKind = "";
+    private string? _xioError;
+    private ProductExcelImportResultDto? _xioResult;
+
     // ---- وضعیت‌های تازهٔ ویزارد ----
     private decimal _initialQty;
     private bool _autoCodeEnabled;
@@ -884,6 +966,72 @@
     }
 
     /// <summary>بازتاب کالاهای ERP به کاتالوگ قطعات تعمیرگاه تا در درخواست ایستگاه‌ها دیده شوند.</summary>
+    // ===================== ورود/خروجی اکسل =====================
+    private void ToggleExcelPanel()
+    {
+        _xioOpen = !_xioOpen;
+        _xioError = null;
+        if (_xioOpen) { _error = null; _message = null; }
+    }
+
+    private void CloseExcelPanel() { _xioOpen = false; _xioError = null; }
+
+    private async Task DownloadExcelTemplateAsync()
+    {
+        if (_xioBusy) return;
+        _xioBusy = true; _xioBusyKind = "template"; _xioError = null;
+        try
+        {
+            var file = await Api.GetTotallProductsExcelTemplateAsync();
+            if (file is null) { _xioError = "دریافت نمونهٔ اکسل ناموفق بود."; return; }
+            await DownloadExcelAsync(file.Value.Bytes, file.Value.FileName);
+            _message = "نمونهٔ اکسل دانلود شد؛ سطرهای نمونه را پاک کنید و کالاهای خودتان را بنویسید.";
+        }
+        catch (Exception ex) { _xioError = ex.Message; }
+        finally { _xioBusy = false; _xioBusyKind = ""; }
+    }
+
+    private async Task ExportExcelAsync()
+    {
+        if (_xioBusy) return;
+        _xioBusy = true; _xioBusyKind = "export"; _xioError = null;
+        try
+        {
+            var file = await Api.ExportTotallProductsExcelAsync();
+            if (file is null) { _xioError = "ساخت خروجی اکسل ناموفق بود."; return; }
+            await DownloadExcelAsync(file.Value.Bytes, file.Value.FileName);
+            _message = "خروجی اکسل از کل کالاها دانلود شد.";
+        }
+        catch (Exception ex) { _xioError = ex.Message; }
+        finally { _xioBusy = false; _xioBusyKind = ""; }
+    }
+
+    private async Task ImportExcelAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null) return;
+        _xioBusy = true; _xioBusyKind = "import"; _xioError = null; _xioResult = null; _message = null;
+        try
+        {
+            var (ok, error, result) = await Api.ImportTotallProductsExcelAsync(file, _xioDryRun);
+            if (!ok || result is null) { _xioError = error ?? "ورود فایل اکسل ناموفق بود."; return; }
+            _xioResult = result;
+            if (!result.DryRun)
+            {
+                await LoadProductsAsync();
+                _message = result.Skipped == 0
+                    ? $"{result.Added} کالای جدید و {result.Updated} کالا به‌روزرسانی شد."
+                    : $"{result.Added} کالای جدید و {result.Updated} کالا ذخیره شد؛ {result.Skipped} سطر رد شد (پایین را ببینید).";
+            }
+        }
+        catch (Exception ex) { _xioError = ex.Message; }
+        finally { _xioBusy = false; _xioBusyKind = ""; }
+    }
+
+    private async Task DownloadExcelAsync(byte[] bytes, string fileName)
+        => await JS.InvokeVoidAsync("downloadTotallBase64", fileName, Convert.ToBase64String(bytes),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
     private async Task SyncToWorkshopAsync()
     {
         if (_syncing) return;

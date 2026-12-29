@@ -614,6 +614,47 @@ public class WorkshopApiClient(HttpClient http)
         return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
     }
 
+    // ---------- ورود/خروجی اکسل «تعریف کالا» ----------
+    /// <summary>نمونهٔ اکسل ورود کالا (سرصفحه + سطرهای نمونه + شیت راهنما).</summary>
+    public async Task<(byte[] Bytes, string FileName)?> GetTotallProductsExcelTemplateAsync()
+        => await DownloadFileAsync("api/totall-inventory/products/excel/template");
+
+    /// <summary>خروجی اکسل از کل کالاها.</summary>
+    public async Task<(byte[] Bytes, string FileName)?> ExportTotallProductsExcelAsync()
+        => await DownloadFileAsync("api/totall-inventory/products/excel/export");
+
+    /// <summary>ورود دسته‌ای کالا از فایل اکسل؛ dryRun یعنی پیش‌نمایش بدون ذخیره.</summary>
+    public async Task<(bool Ok, string? Error, Totall.ProductExcelImportResultDto? Result)> ImportTotallProductsExcelAsync(
+        IBrowserFile file, bool dryRun = false)
+    {
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            await using var stream = file.OpenReadStream(20 * 1024 * 1024);
+            var fileContent = new StreamContent(stream);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(fileContent, "file", file.Name);
+            content.Add(new StringContent(dryRun ? "true" : "false"), "dryRun");
+            var response = await http.PostAsync("api/totall-inventory/products/excel/import", content);
+            return response.IsSuccessStatusCode
+                ? (true, null, await response.Content.ReadFromJsonAsync<Totall.ProductExcelImportResultDto>())
+                : (false, await ReadErrorAsync(response), null);
+        }
+        catch (Exception ex) { return (false, ex.Message, null); }
+    }
+
+    private async Task<(byte[] Bytes, string FileName)?> DownloadFileAsync(string url)
+    {
+        var response = await http.GetAsync(url);
+        if (!response.IsSuccessStatusCode) return null;
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+                       ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                       ?? "export.xlsx";
+        return (bytes, fileName);
+    }
+
     /// <summary>بازتاب دادن همهٔ کالاهای ERP به کاتالوگ قطعات تعمیرگاه (درخواست ایستگاه و بقیهٔ بخش‌ها).</summary>
     public async Task<(bool Ok, string? Error, Totall.ErpCatalogSyncResultDto? Result)> SyncErpProductsToWorkshopAsync()
     {

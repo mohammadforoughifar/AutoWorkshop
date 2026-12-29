@@ -654,3 +654,21 @@ public sealed class WarehousingSettings
     public bool AutoCodeFromCategory { get; set; }
     [MaxLength(10)] public string CodeDelimiter { get; set; } = "";
 }
+
+// ===================== ورود/خروجی اکسل «تعریف کالا» =====================
+public sealed class ProductExcelErrorDto
+{
+    public int Row { get; set; }
+    public string Message { get; set; } = "";
+}
+
+public sealed class ProductExcelImportResultDto
+{
+    public bool DryRun { get; set; }
+    public int Total { get; set; }
+    public int Added { get; set; }
+    public int Updated { get; set; }
+    public int Skipped { get; set; }
+    public List<ProductExcelErrorDto> Errors { get; set; } = new();
+    public string FileName { get; set; } = "";
+}

@@ -3222,6 +3222,7 @@ app.MapInventoryProductAttributeEndpoints();
 app.MapInventoryCategoryTreeEndpoints();
 app.MapTotallInventoryCatalogEndpoints();
 app.MapTotallInventoryProductEndpoints();
+app.MapTotallInventoryProductExcelEndpoints();
 app.MapTotallInventoryWarehouseEndpoints();
 app.MapTotallInventoryDocumentEndpoints();
 app.MapTotallInventoryReportingEndpoints();
