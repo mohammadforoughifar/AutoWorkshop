@@ -224,6 +224,10 @@ else
             { <span class="invx-chip is-ok"><Icon Name="check" Size="sm" /> تسویه‌شده</span> }
             @if (_s.HasQcApproval)
             { <span class="invx-chip is-ok"><Icon Name="check" Size="sm" /> کنترل کیفیت تأیید شده</span> }
+            @if (_s.IsLocked)
+            { <span class="invx-chip is-info"><Icon Name="lock" Size="sm" /> سند قفل‌شده · نسخهٔ @Labels.FaDigits(_s.Version.ToString())</span> }
+            else
+            { <span class="invx-chip is-warn"><Icon Name="warning" Size="sm" /> سند قفل نشده</span> }
         </div>
     </div>
 
@@ -417,12 +421,18 @@ else
 
     <div class="invx-pagefoot">
         <span>این سند با سامانهٔ <b>@_s.Workshop.Name</b> صادر شده است</span>
-        <span class="mid">صفحهٔ ۱ از ۱</span>
+        <span class="mid">صفحهٔ ۱ از ۱ · نسخهٔ @Labels.FaDigits(_s.Version.ToString())</span>
         <span>نسخهٔ مشتری</span>
     </div>
 
     <div class="invx-actions no-print">
         <button class="btn-main" @onclick="PrintAsync"><Icon Name="printer" /> چاپ</button>
+        @if (!_s.IsLocked)
+        {
+            <button class="btn-ghost" @onclick="LockAsync" disabled="@_locking">
+                <Icon Name="lock" /> @(_locking ? "در حال قفل کردن…" : "قفل کردن سند")
+            </button>
+        }
         <a class="btn-ghost" href="/receptions/@_s.InvoiceId">بازگشت</a>
         <a class="btn-ghost" href="/invoices">فهرست فاکتورها</a>
     </div>
@@ -441,6 +451,15 @@ else
     }
 
     private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
+
+    private bool _locking;
+    private async Task LockAsync()
+    {
+        _locking = true;
+        var locked = await Api.LockInvoiceStatementAsync(Id);
+        if (locked is not null) _s = locked;
+        _locking = false;
+    }
 
     private static string PlateText(string? plate)
     {

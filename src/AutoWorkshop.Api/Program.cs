@@ -294,6 +294,7 @@ try
         }
     }
     if (!isSqlite) await EnsureWorkOrderChecklistSqlServerAsync(db);
+    await EnsureInvoiceStatementSchemaAsync(db, isSqlite);
     await EnsureShortageDeclineSchemaAsync(db, isSqlite);
     await EnsureProductCompatibilitySchemaAsync(db, isSqlite);
     // جای دکمهٔ دستی «همگام‌سازی با قطعات تعمیرگاه»: کالاهای ERP که هنوز در کاتالوگ قطعات
@@ -2634,7 +2635,7 @@ app.MapPost("/api/public/estimates/{token}/response", async (string token, Estim
 });
 
 // ساخت فاکتور از خدمات انجام‌شده + قطعات مصرف‌شده (قیمت قفل‌شده هنگام تحویل)
-app.MapPost("/api/receptions/{id:int}/invoice", async (int id, CreateInvoiceRequest req, WorkshopDbContext db) =>
+app.MapPost("/api/receptions/{id:int}/invoice", async (int id, CreateInvoiceRequest req, HttpContext ctx, WorkshopDbContext db, IConfiguration config) =>
 {
     var reception = await db.Receptions.Include(r => r.Invoice).FirstOrDefaultAsync(r => r.Id == id);
     if (reception is null) return Results.NotFound();
@@ -2683,6 +2684,8 @@ app.MapPost("/api/receptions/{id:int}/invoice", async (int id, CreateInvoiceRequ
 
     db.Invoices.Add(invoice);
     await db.SaveChangesAsync();
+    // قفل سند: صورت‌کار و اعداد مالی همین لحظه در دیتابیس نگه داشته می‌شود تا بازچاپ بعدی تغییر نکند.
+    await LockInvoiceStatementAsync(db, config, invoice.Id, ctx.Request.Headers["X-Acting-User"].ToString());
     return Results.Created($"/api/invoices/{invoice.Id}", await LoadInvoiceAsync(db, invoice.Id));
 });
 
@@ -2704,11 +2707,21 @@ app.MapGet("/api/invoices/{id:int}", async (int id, WorkshopDbContext db) =>
     await db.Invoices.AnyAsync(i => i.Id == id)
         ? Results.Ok(await LoadInvoiceAsync(db, id)) : Results.NotFound());
 
-// صورت‌کار چاپی فاکتور: گروه‌بندی بر اساس ایستگاه + شمارهٔ حوالهٔ هر قطعه
+// صورت‌کار چاپی فاکتور: گروه‌بندی بر اساس ایستگاه + شمارهٔ حوالهٔ هر قطعه.
+// اگر سند قفل شده باشد، همان نسخهٔ قفل‌شده برگردانده می‌شود (بازچاپ دقیق همان سند).
 app.MapGet("/api/invoices/{id:int}/statement", async (int id, WorkshopDbContext db, IConfiguration config) =>
 {
-    var statement = await BuildInvoiceStatementAsync(db, config, id);
+    var statement = await LoadInvoiceStatementAsync(db, config, id);
     return statement is null ? Results.NotFound() : Results.Ok(statement);
+});
+
+// قفل کردن دستی سند برای فاکتورهایی که پیش از این قابلیت صادر شده‌اند (idempotent).
+app.MapPost("/api/invoices/{id:int}/lock", async (int id, HttpContext ctx, WorkshopDbContext db, IConfiguration config) =>
+{
+    if (!await db.Invoices.AnyAsync(i => i.Id == id)) return Results.NotFound();
+    var snapshot = await LockInvoiceStatementAsync(db, config, id, ctx.Request.Headers["X-Acting-User"].ToString());
+    if (snapshot is null) return Results.BadRequest(new { message = "سند این فاکتور قابل قفل کردن نیست." });
+    return Results.Ok(await LoadInvoiceStatementAsync(db, config, id));
 });
 
 app.MapPut("/api/invoices/{id:int}/payment", async (int id, WorkshopDbContext db) =>
@@ -3513,147 +3526,101 @@ static QcDto ToQc(QualityControl q) => new()
 /// ساخت مدل چاپ فاکتور: صورت‌کار به تفکیک ایستگاه، قطعات حواله‌شده و مصرف‌شده،
 /// جمع‌بندی مالی و هویت تعمیرگاه (از بخش «Workshop» در تنظیمات برنامه).
 /// </summary>
-static async Task<InvoiceStatementDto?> BuildInvoiceStatementAsync(WorkshopDbContext db, IConfiguration config, int invoiceId)
+// ---------------- قفل کردن سند فاکتور ----------------
+
+static JsonSerializerOptions StatementJsonOptions() => new(JsonSerializerDefaults.Web);
+
+/// <summary>
+/// عکس لحظه‌ای صورت‌کار را ذخیره می‌کند (اگر از قبل قفل شده باشد همان را برمی‌گرداند).
+/// </summary>
+static async Task<InvoiceStatementSnapshot?> LockInvoiceStatementAsync(
+    WorkshopDbContext db, IConfiguration config, int invoiceId, string? actor)
 {
-    var inv = await db.Invoices.AsNoTracking().Include(i => i.Lines)
-        .Include(i => i.Reception!).ThenInclude(r => r.Vehicle)
-        .Include(i => i.Reception!).ThenInclude(r => r.ReceivedByCustomer)
-        .FirstOrDefaultAsync(i => i.Id == invoiceId);
-    if (inv is null) return null;
+    var existing = await db.InvoiceStatementSnapshots.FirstOrDefaultAsync(s => s.InvoiceId == invoiceId);
+    if (existing is not null) return existing;
 
-    var reception = inv.Reception;
-    var orders = await db.WorkOrders.AsNoTracking()
-        .Include(o => o.WorkStation)
-        .Include(o => o.Services)
-        .Include(o => o.PartRequests).ThenInclude(p => p.Part)
-        .Where(o => o.ReceptionId == inv.ReceptionId)
-        .OrderBy(o => o.Id)
-        .ToListAsync();
+    var statement = await InvoiceStatementBuilder.BuildAsync(db, k => config[$"Workshop:{k}"], invoiceId);
+    if (statement is null) return null;
 
-    var requestIds = orders.SelectMany(o => o.PartRequests).Select(p => p.Id).ToList();
-    var issueDocs = new List<(int PartRequestId, string Number, DateTime Date)>();
-    if (requestIds.Count > 0)
+    var json = JsonSerializer.Serialize(statement, StatementJsonOptions());
+    var snapshot = new InvoiceStatementSnapshot
     {
-        var rows = await db.TotallInvDocLines.AsNoTracking()
-            .Where(l => l.PartRequestId != null && requestIds.Contains(l.PartRequestId.Value)
-                && l.Doc!.Status == AutoWorkshop.Domain.TotallInventory.InvDocStatus.Confirmed)
-            .Select(l => new { PartRequestId = l.PartRequestId!.Value, l.Doc!.Number, l.Doc!.Date })
-            .ToListAsync();
-        issueDocs = rows.GroupBy(r => r.PartRequestId)
-            .Select(g => (g.Key, g.First().Number, g.First().Date)).ToList();
-    }
-
-    var qc = await db.QualityControls.AsNoTracking().Where(q => q.ReceptionId == inv.ReceptionId)
-        .OrderByDescending(q => q.InspectedAt).FirstOrDefaultAsync();
-
-    var ws = config.GetSection("Workshop");
-    var statement = new InvoiceStatementDto
-    {
-        InvoiceId = inv.Id,
-        InvoiceNumber = inv.InvoiceNumber,
-        TrackingCode = $"AP-{inv.Id * 7919 % 100000:D5}",
-        IssuedAt = inv.IssuedAt,
-        EntryAt = reception?.EntryAt,
-        DeliveredAt = reception?.ExitAt,
-        ReceptionNumber = reception?.ReceptionNumber ?? "",
-        PlateNumber = reception?.Vehicle?.PlateNumber ?? "",
-        VehicleTitle = reception?.Vehicle is null ? "" : $"{reception.Vehicle.Brand} {reception.Vehicle.Model}".Trim(),
-        VehicleColor = reception?.Vehicle?.Color ?? "",
-        Vin = reception?.Vehicle?.Vin ?? "",
-        MileageIn = reception?.MileageKm,
-        OwnerName = reception?.ReceivedByCustomer?.FullName ?? "",
-        OwnerMobile = reception?.ReceivedByCustomer?.Mobile ?? "",
-        OwnerNationalCode = reception?.ReceivedByCustomer?.NationalCode,
-        OwnerAddress = reception?.ReceivedByCustomer?.Address,
-        Workshop = new WorkshopIdentityDto
-        {
-            Name = ws["Name"] ?? "اتوپرو",
-            Tagline = ws["Tagline"] ?? "تعمیرگاه تخصصی خودرو",
-            Address = ws["Address"] ?? "",
-            Phone = ws["Phone"] ?? "",
-            Mobile = ws["Mobile"] ?? "",
-            EconomicCode = ws["EconomicCode"] ?? "",
-            GuildId = ws["GuildId"] ?? "",
-            TaxFileNumber = ws["TaxFileNumber"] ?? "",
-            WarrantyText = ws["WarrantyText"] ?? "",
-            PortalBaseUrl = ws["PortalBaseUrl"] ?? ""
-        },
-        HasQcApproval = qc?.Result == QcResult.Approved,
-        QcInspector = qc?.InspectorName,
-        QcInspectedAt = qc?.InspectedAt,
-        Discount = inv.Discount,
-        TaxPercent = inv.TaxPercent,
-        IsPaid = inv.IsPaid
+        InvoiceId = invoiceId,
+        Version = 1,
+        TrackingCode = statement.TrackingCode,
+        SubTotal = statement.SubTotal,
+        Discount = statement.Discount,
+        NetTotal = statement.NetTotal,
+        TaxAmount = statement.TaxAmount,
+        GrandTotal = statement.GrandTotal,
+        StationCount = statement.StationCount,
+        PartCount = statement.PartCount,
+        PayloadJson = json,
+        PayloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant(),
+        CreatedAt = DateTime.UtcNow,
+        CreatedBy = string.IsNullOrWhiteSpace(actor) ? null : actor.Trim()[..Math.Min(100, actor.Trim().Length)]
     };
-
-    foreach (var order in orders)
+    db.InvoiceStatementSnapshots.Add(snapshot);
+    try { await db.SaveChangesAsync(); }
+    catch (DbUpdateException)
     {
-        if (order.Status != WorkOrderStatus.Done)
-        {
-            statement.PendingStations.Add(new InvoicePendingStationDto
-            {
-                Name = order.WorkStation?.Name ?? "—",
-                Status = order.Status switch
-                {
-                    WorkOrderStatus.Waiting => "در انتظار دریافت",
-                    WorkOrderStatus.Received => "دریافت‌شده",
-                    WorkOrderStatus.InProgress => "در حال انجام",
-                    WorkOrderStatus.Returned => "برگشت‌خورده",
-                    _ => order.Status.ToString()
-                }
-            });
-            continue;
-        }
+        // درخواست هم‌زمان دیگری سند را قفل کرده است؛ همان نسخهٔ موجود ملاک است.
+        db.Entry(snapshot).State = EntityState.Detached;
+        return await db.InvoiceStatementSnapshots.AsNoTracking().FirstOrDefaultAsync(s => s.InvoiceId == invoiceId);
+    }
+    return snapshot;
+}
 
-        var station = new InvoiceStationDto
-        {
-            WorkOrderId = order.Id,
-            Name = order.WorkStation?.Name ?? "ایستگاه",
-            TechnicianName = order.TechnicianName,
-            StartedAt = order.StartedAt,
-            CompletedAt = order.CompletedAt,
-            QcApproved = order.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved
-        };
-        station.DurationMinutes = order.Services.Sum(s => s.DurationMinutes);
-        foreach (var service in order.Services.OrderBy(s => s.PerformedAt))
-            station.Labor.Add(new InvoiceStationLineDto
-            {
-                Title = service.ServiceTitle,
-                Unit = "خدمت",
-                Quantity = 1,
-                UnitPrice = service.LaborCost,
-                Note = service.Description
-            });
-        foreach (var pr in order.PartRequests.Where(p => p.Status == PartRequestStatus.Delivered && p.ConsumedQuantity > 0))
-        {
-            var doc = issueDocs.FirstOrDefault(d => d.PartRequestId == pr.Id);
-            station.Parts.Add(new InvoiceStationLineDto
-            {
-                Title = pr.Part?.Name ?? "قطعه",
-                Code = pr.Part?.Code,
-                Unit = string.IsNullOrWhiteSpace(pr.Part?.Unit) ? "عدد" : pr.Part!.Unit!,
-                Quantity = pr.ConsumedQuantity,
-                UnitPrice = pr.UnitPrice,
-                IssuedQuantity = pr.Quantity,
-                ConsumedQuantity = pr.ConsumedQuantity,
-                ReturnedQuantity = pr.ReturnedQuantity,
-                IssueDocNumber = doc.Number,
-                IssueDocDate = doc.Date == default ? null : doc.Date
-            });
-        }
-        if (station.Labor.Count == 0 && station.Parts.Count == 0) continue;
-        statement.Stations.Add(station);
+/// <summary>
+/// صورت‌کار چاپی: نسخهٔ قفل‌شده در صورت وجود، در غیر این صورت محاسبهٔ زنده از داده‌های فعلی.
+/// وضعیت پرداخت و تاریخ تحویل همیشه زنده است چون با گذشت زمان تغییر می‌کند و بخشی از «مبلغ» نیست.
+/// </summary>
+static async Task<InvoiceStatementDto?> LoadInvoiceStatementAsync(
+    WorkshopDbContext db, IConfiguration config, int invoiceId)
+{
+    var snapshot = await db.InvoiceStatementSnapshots.AsNoTracking()
+        .FirstOrDefaultAsync(s => s.InvoiceId == invoiceId);
+
+    InvoiceStatementDto? statement = null;
+    if (snapshot is not null)
+    {
+        try { statement = JsonSerializer.Deserialize<InvoiceStatementDto>(snapshot.PayloadJson, StatementJsonOptions()); }
+        catch (JsonException) { statement = null; }
     }
 
-    statement.LaborTotal = inv.Lines.Where(l => l.LineType == InvoiceLineType.Service).Sum(l => l.Quantity * l.UnitPrice);
-    statement.PartsTotal = inv.Lines.Where(l => l.LineType == InvoiceLineType.Part).Sum(l => l.Quantity * l.UnitPrice);
-    statement.SubTotal = inv.Lines.Sum(l => l.Quantity * l.UnitPrice);
-    statement.NetTotal = statement.SubTotal - statement.Discount;
-    statement.TaxAmount = Math.Round(statement.NetTotal * statement.TaxPercent / 100m, 0);
-    statement.GrandTotal = statement.NetTotal + statement.TaxAmount;
-    statement.PaidAmount = inv.IsPaid ? statement.GrandTotal : 0;
-    statement.Balance = statement.GrandTotal - statement.PaidAmount;
-    statement.AmountInWords = PersianNumberWords.ToWords(statement.GrandTotal);
+    if (statement is null)
+    {
+        statement = await InvoiceStatementBuilder.BuildAsync(db, k => config[$"Workshop:{k}"], invoiceId);
+        if (statement is null) return null;
+        if (snapshot is not null)
+        {
+            statement.IsLocked = true;
+            statement.LockedAt = snapshot.CreatedAt;
+            statement.LockedBy = snapshot.CreatedBy;
+            statement.Version = snapshot.Version;
+        }
+        return statement;
+    }
+
+    statement.IsLocked = true;
+    statement.LockedAt = snapshot!.CreatedAt;
+    statement.LockedBy = snapshot.CreatedBy;
+    statement.Version = snapshot.Version;
+
+    // پرداخت و تحویل جزو مبلغ قفل‌شده نیستند.
+    var live = await db.Invoices.AsNoTracking()
+        .Where(i => i.Id == invoiceId)
+        .Select(i => new { i.IsPaid, ReceptionId = i.ReceptionId })
+        .FirstOrDefaultAsync();
+    if (live is not null)
+    {
+        statement.IsPaid = live.IsPaid;
+        statement.PaidAmount = live.IsPaid ? statement.GrandTotal : 0;
+        statement.Balance = statement.GrandTotal - statement.PaidAmount;
+        var delivered = await db.Receptions.AsNoTracking()
+            .Where(r => r.Id == live.ReceptionId).Select(r => r.ExitAt).FirstOrDefaultAsync();
+        if (delivered is not null) statement.DeliveredAt = delivered;
+    }
     return statement;
 }
 
@@ -3709,6 +3676,21 @@ static PartRequestDto ToPartRequest(PartRequest pr, WorkOrder? ctx = null)
         RequestedAt = pr.RequestedAt, DecidedAt = pr.DecidedAt, DeliveredAt = pr.DeliveredAt,
         ConsumedQuantity = pr.ConsumedQuantity, ReturnedQuantity = pr.ReturnedQuantity, UnitPrice = pr.UnitPrice
     };
+}
+
+static async Task EnsureInvoiceStatementSchemaAsync(WorkshopDbContext db, bool sqlite)
+{
+    // EnsureCreated برای دیتابیس SQLite قدیمی جدول تازه را اضافه نمی‌کند؛ SQL Server از migration رسمی استفاده می‌کند.
+    if (!sqlite) return;
+    await db.Database.ExecuteSqlRawAsync("""
+CREATE TABLE IF NOT EXISTS InvoiceStatementSnapshots (
+ Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, InvoiceId INTEGER NOT NULL, Version INTEGER NOT NULL,
+ SupersedesInvoiceId INTEGER NULL, TrackingCode TEXT NOT NULL, SubTotal NUMERIC NOT NULL, Discount NUMERIC NOT NULL,
+ NetTotal NUMERIC NOT NULL, TaxAmount NUMERIC NOT NULL, GrandTotal NUMERIC NOT NULL, StationCount INTEGER NOT NULL,
+ PartCount INTEGER NOT NULL, PayloadJson TEXT NOT NULL, PayloadHash TEXT NOT NULL, CreatedAt TEXT NOT NULL, CreatedBy TEXT NULL,
+ CONSTRAINT FK_InvoiceStatementSnapshots_Invoices_InvoiceId FOREIGN KEY (InvoiceId) REFERENCES Invoices(Id) ON DELETE CASCADE);
+CREATE UNIQUE INDEX IF NOT EXISTS IX_InvoiceStatementSnapshots_InvoiceId_Version ON InvoiceStatementSnapshots(InvoiceId, Version);
+""");
 }
 
 static async Task EnsureWorkOrderChecklistSqlServerAsync(WorkshopDbContext db)

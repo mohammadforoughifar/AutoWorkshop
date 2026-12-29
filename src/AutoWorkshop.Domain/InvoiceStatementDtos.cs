@@ -44,6 +44,13 @@ public class InvoiceStatementDto
     public bool IsPaid { get; set; }
     public string AmountInWords { get; set; } = "";
 
+    /// <summary>سند قفل شده است یا نه (فاکتور قدیمی که پیش از قفل‌سازی صادر شده، زنده محاسبه می‌شود).</summary>
+    public bool IsLocked { get; set; }
+    public DateTime? LockedAt { get; set; }
+    /// <summary>شمارهٔ نسخهٔ سند چاپی؛ فاکتور اصلاحی نسخهٔ بالاتر دارد.</summary>
+    public int Version { get; set; } = 1;
+    public string? LockedBy { get; set; }
+
     public int StationCount => Stations.Count;
     public int PartCount => Stations.Sum(s => s.Parts.Count);
     public int IssueDocCount => Stations.SelectMany(s => s.Parts)

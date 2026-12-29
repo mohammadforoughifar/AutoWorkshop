@@ -50,6 +50,7 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
     public DbSet<QualityControl> QualityControls => Set<QualityControl>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
+    public DbSet<InvoiceStatementSnapshot> InvoiceStatementSnapshots => Set<InvoiceStatementSnapshot>();
     public DbSet<AppUser> AppUsers => Set<AppUser>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<AccompanyingItemDef> AccompanyingItems => Set<AccompanyingItemDef>();
@@ -336,6 +337,20 @@ public class WorkshopDbContext(DbContextOptions<WorkshopDbContext> options) : Db
             b.Entity(prop.DeclaringType!).Property(prop.Name).HasPrecision(18, 0);
         }
         b.Entity<Invoice>().Property(i => i.TaxPercent).HasPrecision(5, 2);
+        // هر فاکتور یک نسخهٔ قفل‌شده دارد؛ فاکتور اصلاحی نسخهٔ بعدی را می‌سازد.
+        var snapshot = b.Entity<InvoiceStatementSnapshot>();
+        snapshot.HasIndex(s => new { s.InvoiceId, s.Version }).IsUnique();
+        snapshot.Property(s => s.TrackingCode).HasMaxLength(40);
+        snapshot.Property(s => s.PayloadHash).HasMaxLength(64);
+        snapshot.Property(s => s.CreatedBy).HasMaxLength(100);
+        foreach (var money in new[]
+        {
+            snapshot.Property(s => s.SubTotal), snapshot.Property(s => s.Discount),
+            snapshot.Property(s => s.NetTotal), snapshot.Property(s => s.TaxAmount),
+            snapshot.Property(s => s.GrandTotal)
+        }) money.HasPrecision(18, 2);
+        snapshot.HasOne(s => s.Invoice).WithMany().HasForeignKey(s => s.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
         b.Entity<RepairEstimate>().Property(i => i.Discount).HasPrecision(18, 0);
         b.Entity<RepairEstimate>().Property(i => i.TaxPercent).HasPrecision(5, 2);
         b.Entity<RepairEstimate>().HasIndex(e => new { e.ReceptionId, e.Revision }).IsUnique();

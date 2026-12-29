@@ -399,6 +399,13 @@ public class WorkshopApiClient(HttpClient http)
         return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<InvoiceStatementDto>() : null;
     }
 
+    /// <summary>قفل کردن سند فاکتورهایی که پیش از این قابلیت صادر شده‌اند.</summary>
+    public async Task<InvoiceStatementDto?> LockInvoiceStatementAsync(int invoiceId)
+    {
+        var res = await http.PostAsync($"api/invoices/{invoiceId}/lock", null);
+        return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<InvoiceStatementDto>() : null;
+    }
+
     public async Task<(bool Ok, string? Error, InvoiceDto? Invoice)> GenerateInvoiceAsync(int receptionId, CreateInvoiceRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/invoice", req);
