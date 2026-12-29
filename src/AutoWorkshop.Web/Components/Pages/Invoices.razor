@@ -28,7 +28,8 @@ else
             <td><b>@Labels.Money(inv.GrandTotal)</b></td>
             <td>@if (inv.IsPaid) { <span class="badge badge-green">پرداخت‌شده</span> } else { <span class="badge badge-amber">پرداخت‌نشده</span> }</td>
             <td><span class="badge @Labels.StatusCss(inv.ReceptionStatus)">@Labels.Status(inv.ReceptionStatus)</span></td>
-            <td><a href="/receptions/@inv.ReceptionId">جزئیات و تحویل <Icon Name="arrow-left" /> </a></td></tr>
+            <td><a href="/receptions/@inv.ReceptionId">جزئیات و تحویل <Icon Name="arrow-left" /> </a>
+                <a href="/print/invoice/@inv.Id" target="_blank" style="margin-inline-start:10px"><Icon Name="printer" /> صورت‌کار</a></td></tr>
         }</tbody></table></div>
 }
 

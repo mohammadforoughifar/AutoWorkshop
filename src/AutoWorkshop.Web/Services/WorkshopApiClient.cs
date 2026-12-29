@@ -392,6 +392,13 @@ public class WorkshopApiClient(HttpClient http)
     public async Task<List<InvoiceDto>> GetInvoicesAsync()
         => await http.GetFromJsonAsync<List<InvoiceDto>>("api/invoices") ?? new();
 
+    /// <summary>مدل چاپ فاکتور مشتری: صورت‌کار ایستگاه‌ها + قطعات حواله‌شده.</summary>
+    public async Task<InvoiceStatementDto?> GetInvoiceStatementAsync(int invoiceId)
+    {
+        var res = await http.GetAsync($"api/invoices/{invoiceId}/statement");
+        return res.IsSuccessStatusCode ? await res.Content.ReadFromJsonAsync<InvoiceStatementDto>() : null;
+    }
+
     public async Task<(bool Ok, string? Error, InvoiceDto? Invoice)> GenerateInvoiceAsync(int receptionId, CreateInvoiceRequest req)
     {
         var res = await http.PostAsJsonAsync($"api/receptions/{receptionId}/invoice", req);
@@ -1448,6 +1455,22 @@ public static class Labels
         const string fa = "۰۱۲۳۴۵۶۷۸۹";
         return string.Concat(s.Select(c => c is >= '0' and <= '9' ? fa[c - '0'] : c)).Replace(",", "٬");
     }
+    /// <summary>فقط تاریخ شمسی با ارقام فارسی، مثال: ۱۴۰۵/۰۹/۲۴</summary>
+    public static string ToFaDate(DateTime dt)
+    {
+        var d = dt.ToLocalTime();
+        return FaDigits($"{Pc.GetYear(d):0000}/{Pc.GetMonth(d):00}/{Pc.GetDayOfMonth(d):00}");
+    }
+    public static string ToFaDate(DateTime? dt) => dt is null ? "" : ToFaDate(dt.Value);
+
+    /// <summary>ساعت و دقیقهٔ محلی با ارقام فارسی، مثال: ۱۴:۰۵</summary>
+    public static string FaTime(DateTime dt)
+    {
+        var d = dt.ToLocalTime();
+        return FaDigits($"{d.Hour:00}:{d.Minute:00}");
+    }
+    public static string FaTime(DateTime? dt) => dt is null ? "" : FaTime(dt.Value);
+
     /// <summary>تاریخ شمسی با ارقام فارسی، مثال: ۱۴۰۵/۰۹/۲۴ - ۱۱:۵۲</summary>
     public static string ToFa(DateTime dt)
     {

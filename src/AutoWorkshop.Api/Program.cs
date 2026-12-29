@@ -2653,9 +2653,11 @@ app.MapPost("/api/receptions/{id:int}/invoice", async (int id, CreateInvoiceRequ
         InvoiceNumber = $"INV-{DateTime.UtcNow:yyyy}-{(await db.Invoices.CountAsync()) + 1:D4}"
     };
 
+    // فقط ایستگاه‌های «انجام‌شده» و قطعات حواله‌شده و مصرف‌شدهٔ همان ایستگاه‌ها وارد فاکتور می‌شوند.
     var services = await db.ServiceRecords.AsNoTracking()
         .Include(s => s.WorkOrder!).ThenInclude(o => o.WorkStation)
-        .Where(s => s.WorkOrder!.ReceptionId == id).OrderBy(s => s.PerformedAt).ToListAsync();
+        .Where(s => s.WorkOrder!.ReceptionId == id && s.WorkOrder!.Status == WorkOrderStatus.Done)
+        .OrderBy(s => s.PerformedAt).ToListAsync();
     foreach (var s in services)
         invoice.Lines.Add(new InvoiceLine
         {
@@ -2664,7 +2666,8 @@ app.MapPost("/api/receptions/{id:int}/invoice", async (int id, CreateInvoiceRequ
         });
 
     var consumedParts = await db.PartRequests.AsNoTracking().Include(pr => pr.Part)
-        .Where(pr => pr.WorkOrder!.ReceptionId == id && pr.Status == PartRequestStatus.Delivered && pr.ConsumedQuantity > 0)
+        .Where(pr => pr.WorkOrder!.ReceptionId == id && pr.WorkOrder!.Status == WorkOrderStatus.Done
+            && pr.Status == PartRequestStatus.Delivered && pr.ConsumedQuantity > 0)
         .ToListAsync();
     foreach (var pr in consumedParts)
         invoice.Lines.Add(new InvoiceLine
@@ -2700,6 +2703,13 @@ app.MapGet("/api/invoices", async (WorkshopDbContext db) =>
 app.MapGet("/api/invoices/{id:int}", async (int id, WorkshopDbContext db) =>
     await db.Invoices.AnyAsync(i => i.Id == id)
         ? Results.Ok(await LoadInvoiceAsync(db, id)) : Results.NotFound());
+
+// صورت‌کار چاپی فاکتور: گروه‌بندی بر اساس ایستگاه + شمارهٔ حوالهٔ هر قطعه
+app.MapGet("/api/invoices/{id:int}/statement", async (int id, WorkshopDbContext db, IConfiguration config) =>
+{
+    var statement = await BuildInvoiceStatementAsync(db, config, id);
+    return statement is null ? Results.NotFound() : Results.Ok(statement);
+});
 
 app.MapPut("/api/invoices/{id:int}/payment", async (int id, WorkshopDbContext db) =>
 {
@@ -3498,6 +3508,154 @@ static QcDto ToQc(QualityControl q) => new()
         ? new() : JsonSerializer.Deserialize<Dictionary<string, bool>>(q.ChecklistJson) ?? new(),
     Notes = q.Notes, InspectedAt = q.InspectedAt
 };
+
+/// <summary>
+/// ساخت مدل چاپ فاکتور: صورت‌کار به تفکیک ایستگاه، قطعات حواله‌شده و مصرف‌شده،
+/// جمع‌بندی مالی و هویت تعمیرگاه (از بخش «Workshop» در تنظیمات برنامه).
+/// </summary>
+static async Task<InvoiceStatementDto?> BuildInvoiceStatementAsync(WorkshopDbContext db, IConfiguration config, int invoiceId)
+{
+    var inv = await db.Invoices.AsNoTracking().Include(i => i.Lines)
+        .Include(i => i.Reception!).ThenInclude(r => r.Vehicle)
+        .Include(i => i.Reception!).ThenInclude(r => r.ReceivedByCustomer)
+        .FirstOrDefaultAsync(i => i.Id == invoiceId);
+    if (inv is null) return null;
+
+    var reception = inv.Reception;
+    var orders = await db.WorkOrders.AsNoTracking()
+        .Include(o => o.WorkStation)
+        .Include(o => o.Services)
+        .Include(o => o.PartRequests).ThenInclude(p => p.Part)
+        .Where(o => o.ReceptionId == inv.ReceptionId)
+        .OrderBy(o => o.Id)
+        .ToListAsync();
+
+    var requestIds = orders.SelectMany(o => o.PartRequests).Select(p => p.Id).ToList();
+    var issueDocs = new List<(int PartRequestId, string Number, DateTime Date)>();
+    if (requestIds.Count > 0)
+    {
+        var rows = await db.TotallInvDocLines.AsNoTracking()
+            .Where(l => l.PartRequestId != null && requestIds.Contains(l.PartRequestId.Value)
+                && l.Doc!.Status == AutoWorkshop.Domain.TotallInventory.InvDocStatus.Confirmed)
+            .Select(l => new { PartRequestId = l.PartRequestId!.Value, l.Doc!.Number, l.Doc!.Date })
+            .ToListAsync();
+        issueDocs = rows.GroupBy(r => r.PartRequestId)
+            .Select(g => (g.Key, g.First().Number, g.First().Date)).ToList();
+    }
+
+    var qc = await db.QualityControls.AsNoTracking().Where(q => q.ReceptionId == inv.ReceptionId)
+        .OrderByDescending(q => q.InspectedAt).FirstOrDefaultAsync();
+
+    var ws = config.GetSection("Workshop");
+    var statement = new InvoiceStatementDto
+    {
+        InvoiceId = inv.Id,
+        InvoiceNumber = inv.InvoiceNumber,
+        TrackingCode = $"AP-{inv.Id * 7919 % 100000:D5}",
+        IssuedAt = inv.IssuedAt,
+        EntryAt = reception?.EntryAt,
+        DeliveredAt = reception?.ExitAt,
+        ReceptionNumber = reception?.ReceptionNumber ?? "",
+        PlateNumber = reception?.Vehicle?.PlateNumber ?? "",
+        VehicleTitle = reception?.Vehicle is null ? "" : $"{reception.Vehicle.Brand} {reception.Vehicle.Model}".Trim(),
+        VehicleColor = reception?.Vehicle?.Color ?? "",
+        Vin = reception?.Vehicle?.Vin ?? "",
+        MileageIn = reception?.MileageKm,
+        OwnerName = reception?.ReceivedByCustomer?.FullName ?? "",
+        OwnerMobile = reception?.ReceivedByCustomer?.Mobile ?? "",
+        OwnerNationalCode = reception?.ReceivedByCustomer?.NationalCode,
+        OwnerAddress = reception?.ReceivedByCustomer?.Address,
+        Workshop = new WorkshopIdentityDto
+        {
+            Name = ws["Name"] ?? "اتوپرو",
+            Tagline = ws["Tagline"] ?? "تعمیرگاه تخصصی خودرو",
+            Address = ws["Address"] ?? "",
+            Phone = ws["Phone"] ?? "",
+            Mobile = ws["Mobile"] ?? "",
+            EconomicCode = ws["EconomicCode"] ?? "",
+            GuildId = ws["GuildId"] ?? "",
+            TaxFileNumber = ws["TaxFileNumber"] ?? "",
+            WarrantyText = ws["WarrantyText"] ?? "",
+            PortalBaseUrl = ws["PortalBaseUrl"] ?? ""
+        },
+        HasQcApproval = qc?.Result == QcResult.Approved,
+        QcInspector = qc?.InspectorName,
+        QcInspectedAt = qc?.InspectedAt,
+        Discount = inv.Discount,
+        TaxPercent = inv.TaxPercent,
+        IsPaid = inv.IsPaid
+    };
+
+    foreach (var order in orders)
+    {
+        if (order.Status != WorkOrderStatus.Done)
+        {
+            statement.PendingStations.Add(new InvoicePendingStationDto
+            {
+                Name = order.WorkStation?.Name ?? "—",
+                Status = order.Status switch
+                {
+                    WorkOrderStatus.Waiting => "در انتظار دریافت",
+                    WorkOrderStatus.Received => "دریافت‌شده",
+                    WorkOrderStatus.InProgress => "در حال انجام",
+                    WorkOrderStatus.Returned => "برگشت‌خورده",
+                    _ => order.Status.ToString()
+                }
+            });
+            continue;
+        }
+
+        var station = new InvoiceStationDto
+        {
+            WorkOrderId = order.Id,
+            Name = order.WorkStation?.Name ?? "ایستگاه",
+            TechnicianName = order.TechnicianName,
+            StartedAt = order.StartedAt,
+            CompletedAt = order.CompletedAt,
+            QcApproved = order.ChecklistQcStatus == WorkOrderChecklistQcStatus.Approved
+        };
+        station.DurationMinutes = order.Services.Sum(s => s.DurationMinutes);
+        foreach (var service in order.Services.OrderBy(s => s.PerformedAt))
+            station.Labor.Add(new InvoiceStationLineDto
+            {
+                Title = service.ServiceTitle,
+                Unit = "خدمت",
+                Quantity = 1,
+                UnitPrice = service.LaborCost,
+                Note = service.Description
+            });
+        foreach (var pr in order.PartRequests.Where(p => p.Status == PartRequestStatus.Delivered && p.ConsumedQuantity > 0))
+        {
+            var doc = issueDocs.FirstOrDefault(d => d.PartRequestId == pr.Id);
+            station.Parts.Add(new InvoiceStationLineDto
+            {
+                Title = pr.Part?.Name ?? "قطعه",
+                Code = pr.Part?.Code,
+                Unit = string.IsNullOrWhiteSpace(pr.Part?.Unit) ? "عدد" : pr.Part!.Unit!,
+                Quantity = pr.ConsumedQuantity,
+                UnitPrice = pr.UnitPrice,
+                IssuedQuantity = pr.Quantity,
+                ConsumedQuantity = pr.ConsumedQuantity,
+                ReturnedQuantity = pr.ReturnedQuantity,
+                IssueDocNumber = doc.Number,
+                IssueDocDate = doc.Date == default ? null : doc.Date
+            });
+        }
+        if (station.Labor.Count == 0 && station.Parts.Count == 0) continue;
+        statement.Stations.Add(station);
+    }
+
+    statement.LaborTotal = inv.Lines.Where(l => l.LineType == InvoiceLineType.Service).Sum(l => l.Quantity * l.UnitPrice);
+    statement.PartsTotal = inv.Lines.Where(l => l.LineType == InvoiceLineType.Part).Sum(l => l.Quantity * l.UnitPrice);
+    statement.SubTotal = inv.Lines.Sum(l => l.Quantity * l.UnitPrice);
+    statement.NetTotal = statement.SubTotal - statement.Discount;
+    statement.TaxAmount = Math.Round(statement.NetTotal * statement.TaxPercent / 100m, 0);
+    statement.GrandTotal = statement.NetTotal + statement.TaxAmount;
+    statement.PaidAmount = inv.IsPaid ? statement.GrandTotal : 0;
+    statement.Balance = statement.GrandTotal - statement.PaidAmount;
+    statement.AmountInWords = PersianNumberWords.ToWords(statement.GrandTotal);
+    return statement;
+}
 
 static async Task<InvoiceDto> LoadInvoiceAsync(WorkshopDbContext db, int invoiceId)
 {

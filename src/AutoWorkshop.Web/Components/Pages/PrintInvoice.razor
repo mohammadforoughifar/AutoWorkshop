@@ -5,59 +5,459 @@
 @inject WorkshopApiClient Api
 @inject IJSRuntime JS
 
-<PageTitle>فاکتور @_inv?.InvoiceNumber</PageTitle>
+<PageTitle>فاکتور @_s?.InvoiceNumber</PageTitle>
 
-@if (!_loaded) { <div class="empty">در حال بارگذاری…</div> }
-else if (_inv is null) { <div class="empty">فاکتور یافت نشد.</div> }
+@if (!_loaded)
+{
+    <div class="invx-empty">در حال آماده‌سازی فاکتور…</div>
+}
+else if (_s is null)
+{
+    <div class="invx-empty">فاکتور یافت نشد.</div>
+}
 else
 {
-    <div class="print-page">
-        <div class="print-head">
-            <div><div class="print-logo"><Icon Name="car" /> اتوپرو</div><div class="print-sub">فاکتور خدمات و قطعات — تعمیرگاه تخصصی</div></div>
-            <div class="print-meta">شماره فاکتور: <b class="mono">@_inv.InvoiceNumber</b><br />تاریخ صدور: @Labels.ToFa(_inv.IssuedAt)<br />وضعیت پرداخت: @(_inv.IsPaid ? "پرداخت‌شده" : "پرداخت‌نشده")</div>
+<style>
+    @@page { size: A4; margin: 8mm; }
+
+    .invx { direction: rtl; color: #10231f; background: #fff;
+        font-family: Vazirmatn, "Segoe UI", Tahoma, sans-serif; font-size: 10px; line-height: 1.6;
+        font-variant-numeric: tabular-nums; max-width: 194mm; margin: 0 auto; padding: 2mm 0; }
+    .invx * { box-sizing: border-box; }
+    .invx .mono { letter-spacing: .2px; }
+    .invx b { font-weight: 700; }
+
+    /* ---------- سربرگ ---------- */
+    .invx-band { height: 2.6mm; border-radius: 2px; background: linear-gradient(90deg, #0f766e, #12907f 45%, #0b5b55); }
+    .invx-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6mm; padding-top: 2.6mm; }
+    .invx-brand { display: flex; gap: 2.6mm; align-items: flex-start; }
+    .invx-mark { width: 11mm; height: 11mm; flex: 0 0 11mm; border-radius: 3mm; display: grid; place-items: center;
+        background: linear-gradient(150deg, #0f766e, #0b5b55); color: #fff; }
+    .invx-mark svg { width: 6.2mm; height: 6.2mm; }
+    .invx-name { font-size: 16px; font-weight: 800; letter-spacing: -.2px; display: flex; align-items: baseline; gap: 5px; }
+    .invx-tag { font-size: 8.6px; font-weight: 600; color: #0f766e; background: #eef7f3;
+        border: 1px solid #d5ece3; border-radius: 999px; padding: 1px 6px; }
+    .invx-line { font-size: 8.4px; color: #5f7169; line-height: 1.65; }
+    .invx-line .sep { color: #b6c4bd; margin: 0 5px; }
+    .invx-doc { text-align: left; min-width: 58mm; }
+    .invx-title { font-size: 14.5px; font-weight: 800; letter-spacing: -.3px; line-height: 1.3; white-space: nowrap; }
+    .invx-sub { font-size: 8.6px; color: #7b8b95; }
+
+    /* ---------- نوار مشخصات ---------- */
+    .invx-meta { display: flex; align-items: stretch; margin-top: 2.6mm; border: 1px solid #dfe7e3;
+        border-radius: 2.4mm; overflow: hidden; }
+    .invx-meta > div { flex: 1; padding: 1.1mm 2.6mm; border-inline-start: 1px solid #eef2ef; }
+    .invx-meta > div:first-child { border-inline-start: 0; }
+    .invx-meta span { display: block; font-size: 7.8px; color: #8a9a93; font-weight: 600; line-height: 1.5; }
+    .invx-meta b { font-size: 10px; font-weight: 700; }
+    .invx-status { display: flex; flex-direction: column; justify-content: center; gap: 3px;
+        padding: 1.4mm 2.6mm; background: #fafcfb; flex: 0 0 46mm; }
+    .invx-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 8px; font-weight: 700;
+        border-radius: 999px; padding: 1px 6px; border: 1px solid transparent; white-space: nowrap; }
+    .invx-chip svg { width: 7.6px; height: 7.6px; }
+    .is-ok { background: #e9f7f0; color: #0a6b4e; border-color: #cdeade; }
+    .is-warn { background: #fdf3e3; color: #96560b; border-color: #f3e0c2; }
+    .is-info { background: #eef3fb; color: #1d4f91; border-color: #d9e5f6; }
+
+    /* ---------- طرفین ---------- */
+    .invx-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4mm; margin-top: 2.4mm; }
+    .invx-card { border: 1px solid #e2e9e5; border-radius: 2.4mm; }
+    .invx-card-head { display: flex; align-items: center; gap: 4px; padding: 1.1mm 2.2mm;
+        border-bottom: 1px solid #eef2ef; background: #fafcfb; border-radius: 2.4mm 2.4mm 0 0;
+        font-size: 8.8px; font-weight: 800; color: #34504a; }
+    .invx-card-head svg { width: 9.5px; height: 9.5px; color: #0f766e; }
+    .invx-card-body { padding: 1.4mm 2.2mm; }
+    .invx-kv { display: grid; grid-template-columns: 14mm 1fr; gap: 0 1.6mm; font-size: 9.2px; line-height: 1.7; margin: 0; }
+    .invx-kv dt { color: #8a9a93; font-weight: 600; }
+    .invx-kv dd { margin: 0; font-weight: 600; }
+    .invx-kv dd.strong { font-weight: 800; }
+    .invx-side { color: #82918b; font-weight: 600; font-size: 8.4px; }
+    .invx-plate { display: inline-block; border: 1.3px solid #20406e; border-radius: 1.3mm;
+        padding: 1px 6px; font-weight: 800; font-size: 9.6px; color: #20406e; background: #fff; }
+
+    /* ---------- جدول صورت‌کار ---------- */
+    .invx-ledger { margin-top: 2.4mm; border: 1px solid #dfe7e3; border-radius: 2.4mm; overflow: hidden; }
+    .invx-table { width: 100%; border-collapse: collapse; font-size: 9.3px; }
+    .invx-table thead th { font-size: 8px; font-weight: 700; color: #7b8b95; text-align: right;
+        padding: .9mm 2.2mm; background: #f6faf8; border-bottom: 1px solid #e2ebe6; white-space: nowrap; }
+    .invx-table td { padding: .7mm 2.2mm; border-bottom: 1px solid #f2f6f4; vertical-align: middle; }
+    .invx-table tr.grp td { background: #eff7f4; border-top: 1px solid #dcebe4; border-bottom: 1px solid #e4efe9; padding: .9mm 2.2mm; }
+    .invx-table tr.grp:first-child td { border-top: 0; }
+    .invx-grp { display: flex; align-items: center; gap: 2mm; }
+    .invx-grp-no { width: 5.2mm; height: 5.2mm; flex: 0 0 5.2mm; border-radius: 1.5mm; display: grid;
+        place-items: center; background: #0f766e; color: #fff; font-size: 8.6px; font-weight: 800; }
+    .invx-grp-name { font-size: 9.9px; font-weight: 800; color: #12312c; }
+    .invx-grp-meta { font-size: 8.2px; color: #6b7c8f; font-weight: 600; display: block; }
+    .invx-grp-meta .sep { color: #b6c4bd; margin: 0 2px; }
+    .invx-grp .invx-chip { margin-inline-start: auto; }
+    .invx-table tr.sumrow td { background: #fafcfb; border-bottom: 1px solid #e9f0ec; padding: .8mm 2.2mm; }
+    .invx-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; }
+    .invx-sum .parts { font-size: 8.5px; color: #6b7c8f; font-weight: 600; }
+    .invx-sum .parts b { color: #3c514a; }
+    .invx-sum .parts .sep { color: #c3cfc9; margin: 0 2.5px; }
+    .invx-sum .total { display: flex; align-items: baseline; gap: 4px; }
+    .invx-sum .total span { font-size: 8.8px; color: #5f7169; font-weight: 700; }
+    .invx-sum .total b { font-size: 11px; font-weight: 800; color: #0b5b55; }
+    .invx-tick { display: inline-flex; align-items: center; font-size: 7.8px; font-weight: 800;
+        border-radius: 1.1mm; padding: .4px 4px; white-space: nowrap; }
+    .tick-labor { background: #eef7f3; color: #0b5b55; border: 1px solid #d9ece4; }
+    .tick-part { background: #fdf4e6; color: #96560b; border: 1px solid #f2e2c8; }
+    .invx-row-title { font-weight: 700; color: #1d332f; }
+    .invx-code { font-size: 8.1px; color: #6b7c8f; background: #f2f6f9; border: 1px solid #e5ebf1;
+        border-radius: 1mm; padding: 0 3.5px; }
+    .invx-docline { display: inline-flex; align-items: center; gap: 3.5px; font-size: 8px; color: #7b8b95; margin-inline-start: 4px; }
+    .invx-docline .doc-no { color: #1d4f91; font-weight: 700; }
+    .invx-docline .dot { width: 2.6px; height: 2.6px; border-radius: 50%; background: #c3cfc9; }
+    .invx-num { text-align: center; color: #3c514a; font-weight: 600; white-space: nowrap; }
+    .invx-unit { color: #5f7169; font-size: 8.8px; }
+    .invx-amt { text-align: left; font-weight: 700; white-space: nowrap; }
+    .invx-amt-r { text-align: right; font-weight: 700; white-space: nowrap; }
+    .invx-muted td { color: #9aa8a2; font-size: 8.6px; font-weight: 600; }
+
+    .invx-pending { display: flex; gap: 2mm; align-items: flex-start; margin-top: 2mm; padding: 1.4mm 2.4mm;
+        border: 1px dashed #ecd9b6; border-radius: 2.4mm; background: #fdf9f1; }
+    .invx-pending svg { width: 10px; height: 10px; color: #a1580a; flex: 0 0 10px; margin-top: 2px; }
+    .invx-pending b { font-size: 9.2px; color: #8a4a08; }
+    .invx-pending span { font-size: 8.5px; color: #8b7346; }
+
+    /* ---------- جمع‌بندی ---------- */
+    .invx-settle { display: grid; grid-template-columns: 99mm 1fr; gap: 2.6mm; margin-top: 2.4mm; align-items: start; }
+    .invx-totals { width: 100%; border-collapse: collapse; font-size: 9.6px; border: 1px solid #dfe7e3;
+        border-radius: 2.4mm; overflow: hidden; }
+    .invx-totals td { padding: .85mm 2.4mm; border-bottom: 1px solid #f1f5f3; }
+    .invx-totals td:first-child { color: #5f7169; font-weight: 600; }
+    .invx-totals td:last-child { text-align: left; font-weight: 700; white-space: nowrap; }
+    .invx-totals tr.sub td { background: #fbfdfc; }
+    .invx-totals tr.discount td:last-child { color: #a1580a; }
+    .invx-totals tr.net td { background: #f5fbf8; font-weight: 800; color: #0b5b55; }
+    .invx-totals tr.grand td { background: #0f766e; color: #fff; }
+    .invx-totals tr.grand td:first-child { color: #d6efe8; font-weight: 700; }
+    .invx-totals tr.grand td:last-child { font-size: 12.4px; font-weight: 800; }
+    .invx-totals tr.due td { background: #fdf6ea; border-bottom: 0; }
+    .invx-totals tr.due td:last-child { color: #96560b; font-size: 11.4px; }
+
+    .invx-sidecol { display: flex; flex-direction: column; gap: 2mm; }
+    .invx-words { border: 1px solid #dfe7e3; border-radius: 2.4mm; padding: 1.4mm 2.4mm; background: #fbfdfc; }
+    .invx-words span { display: block; font-size: 7.9px; color: #8a9a93; font-weight: 600; }
+    .invx-words b { font-size: 10.4px; font-weight: 800; color: #12312c; }
+    .invx-pay { border: 1px solid #dfe7e3; border-radius: 2.4mm; overflow: hidden; }
+    .invx-pay-row { display: flex; justify-content: space-between; gap: 3mm; padding: 1mm 2.4mm;
+        font-size: 9px; border-top: 1px solid #f1f5f3; }
+    .invx-pay-row:first-child { border-top: 0; }
+    .invx-pay-row span { color: #8a9a93; font-weight: 600; }
+    .invx-qc { display: flex; gap: 2mm; align-items: flex-start; border: 1px solid #dceee6; background: #f4fbf8;
+        border-radius: 2.4mm; padding: 1.6mm 2.4mm; }
+    .invx-qc-ico { width: 5.4mm; height: 5.4mm; flex: 0 0 5.4mm; border-radius: 50%; display: grid;
+        place-items: center; background: #d9f0e6; color: #0a6b4e; }
+    .invx-qc-ico svg { width: 3.4mm; height: 3.4mm; }
+    .invx-qc b { display: block; font-size: 9px; color: #0a5c43; font-weight: 800; }
+    .invx-qc span { font-size: 8.2px; color: #6d8a80; font-weight: 600; }
+
+    /* ---------- پانویس ---------- */
+    .invx-foot { display: grid; grid-template-columns: 1fr 58mm 24mm; gap: 2.4mm; margin-top: 2.4mm; align-items: stretch; }
+    .invx-terms { font-size: 8.1px; color: #5f7169; line-height: 1.62; }
+    .invx-terms b.t { display: block; font-size: 9px; color: #34504a; margin-bottom: .6mm; }
+    .invx-terms ul { margin: 0; padding-inline-start: 3.2mm; }
+    .invx-terms li { margin-bottom: .2mm; }
+    .invx-terms em { font-style: normal; color: #0b5b55; font-weight: 700; }
+    .invx-signs { display: flex; gap: 2mm; }
+    .invx-sign { flex: 1; border: 1px solid #e2e9e5; border-radius: 2.4mm; padding: 1.4mm 1.8mm;
+        text-align: center; display: flex; flex-direction: column; justify-content: space-between; }
+    .invx-sign span { font-size: 8.2px; color: #8a9a93; font-weight: 600; }
+    .invx-sign .line { border-top: 1px dashed #c9d5cf; margin-top: 5mm; }
+    .invx-sign em { font-style: normal; font-size: 7.4px; color: #a7b4ae; margin-top: .6mm; display: block; }
+    .invx-track { border: 1px solid #e2e9e5; border-radius: 2.4mm; padding: 1.8mm; text-align: center;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6mm; }
+    .invx-track span { font-size: 7.4px; color: #8a9a93; font-weight: 600; }
+    .invx-track b { font-size: 9px; color: #34504a; }
+    .invx-pagefoot { display: flex; justify-content: space-between; align-items: center; gap: 4mm;
+        margin-top: 2.2mm; padding-top: 1.4mm; border-top: 1px solid #e5eae7; font-size: 7.9px; color: #93a29b; }
+    .invx-pagefoot .mid { color: #0f766e; font-weight: 700; }
+
+    .invx-actions { display: flex; gap: 8px; margin: 10px auto 0; max-width: 194mm; }
+    .invx-empty { padding: 40px; text-align: center; color: #7b8b95; }
+
+    @@media print {
+        .invx { padding: 0; max-width: none; }
+        .invx-actions { display: none; }
+        .invx-table tr { break-inside: avoid; }
+    }
+</style>
+
+<div class="invx">
+    <div class="invx-band"></div>
+
+    <div class="invx-head">
+        <div class="invx-brand">
+            <div class="invx-mark"><Icon Name="car" /></div>
+            <div>
+                <div class="invx-name">@_s.Workshop.Name <span class="invx-tag">@_s.Workshop.Tagline</span></div>
+                @if (!string.IsNullOrWhiteSpace(_s.Workshop.Address))
+                { <div class="invx-line">@_s.Workshop.Address</div> }
+                <div class="invx-line">
+                    @if (!string.IsNullOrWhiteSpace(_s.Workshop.Phone)) { <text>تلفن </text><bdi dir="ltr">@Labels.FaDigits(_s.Workshop.Phone)</bdi> }
+                    @if (!string.IsNullOrWhiteSpace(_s.Workshop.Mobile)) { <span class="sep">·</span><text>همراه </text><bdi dir="ltr">@Labels.FaDigits(_s.Workshop.Mobile)</bdi> }
+                    @if (!string.IsNullOrWhiteSpace(_s.Workshop.EconomicCode)) { <span class="sep">·</span><text>کد اقتصادی @Labels.FaDigits(_s.Workshop.EconomicCode)</text> }
+                </div>
+                <div class="invx-line">
+                    @if (!string.IsNullOrWhiteSpace(_s.Workshop.GuildId)) { <text>شناسهٔ صنفی @Labels.FaDigits(_s.Workshop.GuildId)</text> }
+                    @if (!string.IsNullOrWhiteSpace(_s.Workshop.TaxFileNumber)) { <span class="sep">·</span><text>پروندهٔ مالیاتی @Labels.FaDigits(_s.Workshop.TaxFileNumber)</text> }
+                </div>
+            </div>
         </div>
+        <div class="invx-doc">
+            <div class="invx-title">فاکتور فروش خدمات و کالا</div>
+            <div class="invx-sub">صورت‌کار ایستگاه‌های کاری و قطعات مصرف‌شدهٔ خودرو</div>
+        </div>
+    </div>
 
-        <table class="print-table">
-            <tr><th>پلاک</th><td class="mono">@_inv.PlateNumber</td><th>خودرو</th><td>@_inv.VehicleTitle</td><th>مشتری</th><td>@_inv.OwnerName — <span class="mono">@_inv.OwnerMobile</span></td></tr>
-            <tr><th>شماره پذیرش</th><td>@_inv.ReceptionNumber</td><th>وضعیت خودرو</th><td>@Labels.Status(_inv.ReceptionStatus)</td><th></th><td></td></tr>
-        </table>
+    <div class="invx-meta">
+        <div><span>شمارهٔ فاکتور</span><b class="mono">@Labels.FaDigits(_s.InvoiceNumber)</b></div>
+        <div><span>تاریخ صدور</span><b class="mono">@Labels.ToFaDate(_s.IssuedAt)</b></div>
+        <div><span>تاریخ پذیرش</span><b class="mono">@Labels.ToFaDate(_s.EntryAt)</b></div>
+        <div><span>تاریخ تحویل</span><b class="mono">@(string.IsNullOrEmpty(Labels.ToFaDate(_s.DeliveredAt)) ? "—" : Labels.ToFaDate(_s.DeliveredAt))</b></div>
+        <div><span>حجم کار</span><b>@Labels.Qty(_s.StationCount) ایستگاه · @Labels.Qty(_s.PartCount) قلم قطعه</b></div>
+        <div class="invx-status">
+            @if (_s.Balance > 0)
+            { <span class="invx-chip is-warn"><Icon Name="warning" Size="sm" /> مانده دارد</span> }
+            else
+            { <span class="invx-chip is-ok"><Icon Name="check" Size="sm" /> تسویه‌شده</span> }
+            @if (_s.HasQcApproval)
+            { <span class="invx-chip is-ok"><Icon Name="check" Size="sm" /> کنترل کیفیت تأیید شده</span> }
+        </div>
+    </div>
 
-        <table class="print-table" style="margin-top:14px">
-            <thead><tr><th>ردیف</th><th>نوع</th><th>شرح</th><th>تعداد</th><th>قیمت واحد (تومان)</th><th>جمع (تومان)</th></tr></thead>
+    <div class="invx-parties">
+        <div class="invx-card">
+            <div class="invx-card-head"><Icon Name="users" Size="sm" /> مشخصات خریدار</div>
+            <div class="invx-card-body"><dl class="invx-kv">
+                <dt>نام</dt><dd class="strong">@_s.OwnerName</dd>
+                <dt>همراه</dt><dd class="mono">@Labels.FaDigits(_s.OwnerMobile)
+                    @if (!string.IsNullOrWhiteSpace(_s.OwnerNationalCode))
+                    { <span class="invx-side"> · کد ملی @Labels.FaDigits(_s.OwnerNationalCode)</span> }
+                </dd>
+                <dt>نشانی</dt><dd>@(string.IsNullOrWhiteSpace(_s.OwnerAddress) ? "—" : _s.OwnerAddress)</dd>
+            </dl></div>
+        </div>
+        <div class="invx-card">
+            <div class="invx-card-head"><Icon Name="car" Size="sm" /> مشخصات خودرو</div>
+            <div class="invx-card-body"><dl class="invx-kv">
+                <dt>پلاک</dt><dd>
+                    <span class="invx-plate mono"><bdi>@PlateText(_s.PlateNumber)</bdi></span>
+                    <span class="invx-side"> · @_s.VehicleTitle@(string.IsNullOrWhiteSpace(_s.VehicleColor) ? "" : $" · {_s.VehicleColor}")</span>
+                </dd>
+                <dt>شاسی</dt><dd class="mono">@(string.IsNullOrWhiteSpace(_s.Vin) ? "—" : _s.Vin)
+                    @if (_s.MileageIn is > 0) { <span class="invx-side"> · کارکرد @Labels.Qty(_s.MileageIn)</span> }
+                </dd>
+                <dt>پذیرش</dt><dd class="mono">@_s.ReceptionNumber</dd>
+            </dl></div>
+        </div>
+    </div>
+
+    <div class="invx-ledger">
+        <table class="invx-table">
+            <thead><tr>
+                <th style="width:16mm">نوع</th>
+                <th>شرح خدمت / کالا</th>
+                <th style="width:11mm">تعداد</th>
+                <th style="width:12mm">واحد</th>
+                <th style="width:24mm;text-align:right">قیمت واحد (تومان)</th>
+                <th style="width:25mm;text-align:left">مبلغ (تومان)</th>
+            </tr></thead>
             <tbody>
-            @for (var i = 0; i < _inv.Lines.Count; i++)
+            @for (var i = 0; i < _s.Stations.Count; i++)
             {
-                var l = _inv.Lines[i];
-                <tr><td>@(i + 1)</td><td>@Labels.LineType(l.LineType)</td><td>@l.Title</td><td>@Labels.Qty(l.Quantity)</td>
-                <td>@Labels.FaDigits(l.UnitPrice.ToString("N0"))</td><td>@Labels.FaDigits(l.LineTotal.ToString("N0"))</td></tr>
+                var station = _s.Stations[i];
+                <tr class="grp"><td colspan="6"><div class="invx-grp">
+                    <span class="invx-grp-no">@Labels.FaDigits((i + 1).ToString())</span>
+                    <div>
+                        <span class="invx-grp-name">ایستگاه @station.Name</span>
+                        <span class="invx-grp-meta">
+                            @if (!string.IsNullOrWhiteSpace(station.TechnicianName)) { <text>تکنسین @station.TechnicianName</text> }
+                            @if (station.StartedAt is not null && station.CompletedAt is not null)
+                            {
+                                <span class="sep">·</span>
+                                <bdi>@Labels.FaTime(station.StartedAt)</bdi> <text>تا</text> <bdi>@Labels.FaTime(station.CompletedAt)</bdi>
+                            }
+                            @if (station.DurationMinutes > 0)
+                            { <span class="sep">·</span><text>@DurationText(station.DurationMinutes)</text> }
+                        </span>
+                    </div>
+                    @if (station.QcApproved)
+                    { <span class="invx-chip is-ok"><Icon Name="check" Size="sm" /> انجام‌شده · تأیید QC</span> }
+                    else
+                    { <span class="invx-chip is-info">انجام‌شده</span> }
+                </div></td></tr>
+
+                foreach (var line in station.Labor)
+                {
+                    <tr>
+                        <td class="invx-num"><span class="invx-tick tick-labor">اجرت</span></td>
+                        <td><span class="invx-row-title">@line.Title</span>
+                            @if (!string.IsNullOrWhiteSpace(line.Note)) { <span class="invx-side"> · @line.Note</span> }</td>
+                        <td class="invx-num">@Labels.Qty(line.Quantity)</td>
+                        <td class="invx-num invx-unit">@line.Unit</td>
+                        <td class="invx-amt-r">@Labels.Num(line.UnitPrice)</td>
+                        <td class="invx-amt">@Labels.Num(line.LineTotal)</td>
+                    </tr>
+                }
+
+                @if (station.Parts.Count == 0)
+                {
+                    <tr class="invx-muted">
+                        <td class="invx-num">—</td>
+                        <td colspan="5">برای این ایستگاه قطعه‌ای حواله نشده است؛ فقط اجرت محاسبه می‌شود.</td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var line in station.Parts)
+                    {
+                        <tr>
+                            <td class="invx-num"><span class="invx-tick tick-part">قطعه</span></td>
+                            <td>
+                                <span class="invx-row-title">@line.Title</span>
+                                @if (!string.IsNullOrWhiteSpace(line.Code)) { <span class="invx-code mono">@line.Code</span> }
+                                <span class="invx-docline">
+                                    @if (!string.IsNullOrWhiteSpace(line.IssueDocNumber))
+                                    { <span class="doc-no mono">حوالهٔ @line.IssueDocNumber</span><span class="dot"></span><text>قطعی</text><span class="dot"></span> }
+                                    @if (line.ReturnedQuantity > 0)
+                                    { <text>مصرف @Labels.Qty(line.ConsumedQuantity) از @Labels.Qty(line.IssuedQuantity) · @Labels.Qty(line.ReturnedQuantity) برگشتی</text> }
+                                    else
+                                    { <text>مصرف تأییدشده</text> }
+                                    @if (line.IssueDocDate is not null)
+                                    { <span class="dot"></span><text>@Labels.ToFaDate(line.IssueDocDate)</text> }
+                                </span>
+                            </td>
+                            <td class="invx-num">@Labels.Qty(line.Quantity)</td>
+                            <td class="invx-num invx-unit">@line.Unit</td>
+                            <td class="invx-amt-r">@Labels.Num(line.UnitPrice)</td>
+                            <td class="invx-amt">@Labels.Num(line.LineTotal)</td>
+                        </tr>
+                    }
+                }
+
+                <tr class="sumrow"><td colspan="6"><div class="invx-sum">
+                    <div class="parts">جمع اجرت <b>@Labels.Num(station.LaborTotal)</b><span class="sep">·</span>جمع قطعات
+                        @if (station.PartsTotal > 0) { <b>@Labels.Num(station.PartsTotal)</b> } else { <b>—</b> }</div>
+                    <div class="total"><span>جمع ایستگاه</span><b>@Labels.Num(station.Total)</b></div>
+                </div></td></tr>
             }
             </tbody>
         </table>
+    </div>
 
-        <div class="print-totals">
-            <div>جمع خدمات و قطعات: <b>@Labels.Money(_inv.SubTotal)</b></div>
-            <div>تخفیف: <b>− @Labels.Money(_inv.Discount)</b></div>
-            <div>مالیات (@Labels.FaDigits(_inv.TaxPercent.ToString("0"))٪): <b>+ @Labels.Money(_inv.TaxAmount)</b></div>
-            <div class="grand">مبلغ قابل پرداخت: @Labels.Money(_inv.GrandTotal)</div>
+    @if (_s.PendingStations.Count > 0)
+    {
+        <div class="invx-pending">
+            <Icon Name="warning" Size="sm" />
+            <div>
+                <b>@Labels.Qty(_s.PendingStations.Count) ایستگاه هنوز در این فاکتور نیامده است.</b>
+                <span>
+                    @string.Join("، ", _s.PendingStations.Select(p => $"{p.Name} ({p.Status})")) —
+                    اجرت و قطعات آن‌ها فقط پس از تأیید و با فاکتور اصلاحی به همین فاکتور اضافه می‌شود.
+                </span>
+            </div>
         </div>
+    }
 
-        <div class="sign-row">
-            <div>امضای مشتری<br /><br />________________</div>
-            <div>امضای حسابداری<br /><br />________________</div>
-            <div>مهر تعمیرگاه<br /><br />________________</div>
-        </div>
+    <div class="invx-settle">
+        <table class="invx-totals">
+            <tr class="sub"><td>جمع اجرت @Labels.Qty(_s.StationCount) ایستگاه</td><td>@Labels.Num(_s.LaborTotal)</td></tr>
+            <tr class="sub"><td>جمع قطعات مصرف‌شده (@Labels.Qty(_s.PartCount) قلم از @Labels.Qty(_s.IssueDocCount) حوالهٔ قطعی)</td><td>@Labels.Num(_s.PartsTotal)</td></tr>
+            <tr><td>جمع کل خدمات و کالا</td><td>@Labels.Num(_s.SubTotal)</td></tr>
+            <tr class="discount"><td>تخفیف</td><td><bdi>−@Labels.Num(_s.Discount)</bdi></td></tr>
+            <tr class="net"><td>مبلغ مشمول مالیات</td><td>@Labels.Num(_s.NetTotal)</td></tr>
+            <tr><td>مالیات بر ارزش افزوده (@Labels.FaDigits(_s.TaxPercent.ToString("0")))٪</td><td>@Labels.Num(_s.TaxAmount)</td></tr>
+            <tr class="grand"><td>مبلغ قابل پرداخت</td><td>@Labels.Num(_s.GrandTotal) تومان</td></tr>
+            <tr class="due"><td>ماندهٔ بدهی مشتری</td><td>@Labels.Num(_s.Balance) تومان</td></tr>
+        </table>
 
-        <div class="no-print" style="margin-top:22px;display:flex;gap:8px">
-            <button class="btn-main" @onclick="PrintAsync"><Icon Name="printer" /> چاپ</button>
-            <a class="btn-ghost" href="/receptions/@_inv.ReceptionId">بازگشت به پذیرش</a>
+        <div class="invx-sidecol">
+            <div class="invx-words"><span>مبلغ قابل پرداخت به حروف</span><b>@_s.AmountInWords</b></div>
+            <div class="invx-pay">
+                <div class="invx-pay-row"><span>پرداخت‌شده</span><b class="mono">@Labels.Num(_s.PaidAmount)</b></div>
+                <div class="invx-pay-row"><span>وضعیت پرداخت</span>
+                    <b>@(_s.IsPaid ? "تسویهٔ کامل" : _s.PaidAmount > 0 ? "پرداخت جزئی" : "پرداخت‌نشده")</b></div>
+                <div class="invx-pay-row"><span>تاریخ تحویل خودرو</span>
+                    <b class="mono">@(string.IsNullOrEmpty(Labels.ToFaDate(_s.DeliveredAt)) ? "—" : Labels.ToFaDate(_s.DeliveredAt))</b></div>
+            </div>
+            @if (_s.HasQcApproval)
+            {
+                <div class="invx-qc">
+                    <span class="invx-qc-ico"><Icon Name="check" Size="sm" /></span>
+                    <div><b>کنترل کیفیت نهایی تأیید شده است</b>
+                        <span>بازرس @_s.QcInspector · @Labels.ToFaDate(_s.QcInspectedAt) — <bdi>@Labels.FaTime(_s.QcInspectedAt)</bdi></span></div>
+                </div>
+            }
         </div>
     </div>
+
+    <div class="invx-foot">
+        <div class="invx-terms">
+            <b class="t">شرایط و ضمانت</b>
+            <ul>
+                <li>خودرو با وضعیت تأییدشدهٔ کنترل کیفیت و بر اساس همین صورت‌کار تحویل شده است؛ <em>اجرت خدمات ۳ ماه</em> یا ۵٬۰۰۰ کیلومتر (هر کدام زودتر) ضمانت دارد.</li>
+                <li>قطعات این فاکتور فقط از حواله‌های <em>قطعی</em> انبار است که مصرفشان از سوی ایستگاه تأیید شده؛ برگشتی‌ها در جمع نیامده‌اند و ضمانت قطعه طبق گارانتی برند تأمین‌کننده است.</li>
+                @if (!string.IsNullOrWhiteSpace(_s.Workshop.WarrantyText))
+                { <li>@_s.Workshop.WarrantyText</li> }
+                <li>هر اصلاح پس از تسویه، تنها با «فاکتور اصلاحی» و به‌صورت نسخهٔ جدید صادر می‌شود.</li>
+            </ul>
+        </div>
+        <div class="invx-signs">
+            <div class="invx-sign"><span>امضای مشتری</span><div class="line"></div><em>نام و تاریخ</em></div>
+            <div class="invx-sign"><span>مهر و امضای تعمیرگاه</span><div class="line"></div><em>مسئول پذیرش</em></div>
+        </div>
+        <div class="invx-track">
+            <span>کد رهگیری</span>
+            <b class="mono">@Labels.FaDigits(_s.TrackingCode)</b>
+            <span>پیگیری در پورتال مشتری</span>
+        </div>
+    </div>
+
+    <div class="invx-pagefoot">
+        <span>این سند با سامانهٔ <b>@_s.Workshop.Name</b> صادر شده است</span>
+        <span class="mid">صفحهٔ ۱ از ۱</span>
+        <span>نسخهٔ مشتری</span>
+    </div>
+
+    <div class="invx-actions no-print">
+        <button class="btn-main" @onclick="PrintAsync"><Icon Name="printer" /> چاپ</button>
+        <a class="btn-ghost" href="/receptions/@_s.InvoiceId">بازگشت</a>
+        <a class="btn-ghost" href="/invoices">فهرست فاکتورها</a>
+    </div>
+</div>
 }
 
 @code {
     [Parameter] public int Id { get; set; }
-    private InvoiceDto? _inv;
+    private InvoiceStatementDto? _s;
     private bool _loaded;
-    protected override async Task OnParametersSetAsync() { _inv = await Api.GetInvoiceAsync(Id); _loaded = true; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _s = await Api.GetInvoiceStatementAsync(Id);
+        _loaded = true;
+    }
+
     private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
+
+    private static string PlateText(string? plate)
+    {
+        if (string.IsNullOrWhiteSpace(plate)) return "—";
+        var m = System.Text.RegularExpressions.Regex.Match(plate.Trim(), @"^(\d+)\s*(\S)\s*(\d+)\s*[-–]?\s*(\d+)?$");
+        if (!m.Success) return plate;
+        var head = $"{Labels.FaDigits(m.Groups[1].Value)} {m.Groups[2].Value} {Labels.FaDigits(m.Groups[3].Value)}";
+        return m.Groups[4].Success && m.Groups[4].Value.Length > 0
+            ? $"{head} ایران {Labels.FaDigits(m.Groups[4].Value)}"
+            : head;
+    }
+
+    private static string DurationText(int minutes)
+    {
+        var h = minutes / 60;
+        var m = minutes % 60;
+        if (h == 0) return $"{Labels.Qty(m)} دقیقه";
+        return m == 0 ? $"{Labels.Qty(h)} ساعت" : $"{Labels.Qty(h)}:{Labels.FaDigits(m.ToString("00"))} ساعت";
+    }
 }

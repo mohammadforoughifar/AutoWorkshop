@@ -23,7 +23,7 @@ else
         <div style="display:flex;gap:8px;align-items:center">
             <span class="badge @Labels.StatusCss(_r.Status)">@Labels.Status(_r.Status)</span>
             <a class="btn-ghost" href="/print/reception/@_r.Id" target="_blank"><Icon Name="printer" /> برگ پذیرش</a>
-            @if (_invoice is not null) { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank"><Icon Name="printer" /> چاپ فاکتور</a> }
+            @if (_invoice is not null) { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank"><Icon Name="printer" /> چاپ صورت‌کار ایستگاهی</a> }
             @if (_r.Status is ReceptionStatus.ReadyForDelivery or ReceptionStatus.Delivered) { <a class="btn-main" href="/delivery"><Icon Name="car" /> کارتابل تحویل</a> }
             @if (_estimate is not null) { <a class="btn-ghost" href="/print/estimate/@_r.Id" target="_blank"><Icon Name="printer" /> پیش‌فاکتور</a> }
             <a class="btn-ghost" href="/receptions/@_r.Id/dvi"><Icon Name="search" /> DVI و بازرسی</a>

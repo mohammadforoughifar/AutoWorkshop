@@ -67,7 +67,7 @@
 
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
                 @if (_invoice is not null)
-                { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank"><Icon Name="receipt" /> چاپ فاکتور</a> }
+                { <a class="btn-ghost" href="/print/invoice/@_invoice.Id" target="_blank"><Icon Name="receipt" /> چاپ صورت‌کار ایستگاهی</a> }
                 @if (_selected.Status is ReceptionStatus.ReadyForDelivery or ReceptionStatus.Delivered)
                 {
                     <a class="btn-ghost" href="/print/work-report/@_selected.Id" target="_blank"><Icon Name="printer" /> گزارش کار</a>
