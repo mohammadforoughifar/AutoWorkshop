@@ -239,9 +239,225 @@
     .xio-errors th { position: sticky; top: 0; background: #fdf1f1; color: #8a2b2b; padding: 6px 8px; text-align: right; font-weight: 700; }
     .xio-errors td { padding: 6px 8px; border-top: 1px solid #f6e7e7; color: #43302f; }
     .xio-errors td:first-child { width: 70px; color: #a12626; font-weight: 700; }
+    /* ===================== فیلترها و فهرست کالا (بازطراحی) ===================== */
+    .plist-filters {
+        display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1fr);
+        gap: 10px; align-items: end; margin-bottom: 14px; padding: 12px 14px;
+        border: 1px solid var(--line); border-radius: 14px; background: #fff;
+    }
+    .plist-search {
+        display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 13px; margin: 0;
+        border: 1px solid var(--line); border-radius: 11px; background: #f8faf9; color: #94a3b8;
+        transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    .plist-search:focus-within { border-color: var(--teal); background: #fff; box-shadow: 0 0 0 3px rgba(13, 148, 136, .12); color: var(--teal-dark); }
+    .plist-search input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; outline: none; font: inherit; font-size: 13px; color: var(--ink); }
+    .plist-search-clear { border: 0; background: transparent; color: #94a3b8; cursor: pointer; display: grid; place-items: center; padding: 4px; border-radius: 7px; }
+    .plist-search-clear:hover { background: #eef2f1; color: #475569; }
+    .plist-filter { display: flex; flex-direction: column; gap: 5px; margin: 0; }
+    .plist-filter > span { font-size: 11.5px; font-weight: 700; color: var(--muted); padding-inline-start: 3px; }
+    .plist-filter .form-select { height: 44px; }
+
+    .plist-card { padding: 0; overflow: hidden; }
+    .plist-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 15px 18px; border-bottom: 1px solid var(--line); background: #fff; }
+    .plist-head-title h3 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+    .plist-head-title p { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; }
+    .plist-page-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 99px; background: #f1f6f4; border: 1px solid #e3ece8; color: #41574c; font-size: 11.5px; font-weight: 700; }
+
+    .plist-table-wrap { overflow: auto; }
+    .plist-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+    .plist-table thead th { position: sticky; top: 0; z-index: 1; padding: 11px 16px; background: #f7faf9; border-bottom: 1px solid var(--line); color: #5d6e63; font-size: 11.5px; font-weight: 800; text-align: right; white-space: nowrap; }
+    .plist-table tbody td { padding: 9px 16px; border-bottom: 1px solid #f1f5f3; vertical-align: middle; }
+    .plist-table tbody tr:last-child td { border-bottom: 0; }
+    .plist-table tbody tr:nth-child(even) td { background: #fcfdfc; }
+    .plist-table tbody tr:nth-child(even):hover td { background: #f7fbf9; }
+    .plist-table tbody tr:hover td { background: #f8fbfa; }
+    .plist-col-product { width: 44%; }
+    .plist-col-category { width: 18%; min-width: 120px; }
+    .plist-col-stock { width: 14%; }
+    .plist-col-status { width: 12%; }
+    .plist-col-actions { width: 92px; }
+    .plist-product { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .plist-thumb { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 11px; display: grid; place-items: center; background: #eef3f1; color: #9aa8a2; overflow: hidden; }
+    .plist-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .plist-product-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .plist-product-text b { font-size: 13px; font-weight: 750; color: var(--ink); max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .plist-product-text small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; min-width: 0; }
+    .plist-code { background: #f2f6f5; border: 1px solid #e7edeb; border-radius: 6px; padding: 1px 6px; font-size: 10.5px; color: #40534a; }
+    .plist-dot { color: #cbd5d1; }
+    .plist-chip { display: inline-block; white-space: nowrap; padding: 3px 9px; border-radius: 99px; background: #eff7f5; border: 1px solid #dcece7; color: #0f766e; font-size: 11.5px; font-weight: 700; }
+    .plist-muted { color: #c3cdc9; }
+    .plist-stock { font-size: 13px; font-weight: 800; color: var(--ink); }
+    .plist-col-stock small { color: var(--muted); font-size: 11px; }
+    .plist-state { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #94a3b8; }
+    .plist-state i { width: 7px; height: 7px; border-radius: 50%; background: #cbd5e1; }
+    .plist-state.is-on { color: #0f766e; }
+    .plist-state.is-on i { background: #14b8a6; box-shadow: 0 0 0 3px rgba(20, 184, 166, .16); }
+    .plist-actions { display: flex; align-items: center; gap: 6px; }
+
+    .plist-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); background: #fbfdfc; }
+    .plist-pager-pages { margin-inline: auto; }
+    .plist-pager-size { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; font-weight: 700; }
+    .plist-pager-size .form-select { width: 76px; height: 34px; padding: 2px 8px; border-radius: 9px; }
+    .plist-pager-pages { display: flex; align-items: center; gap: 4px; }
+    .plist-pager-info { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+    .plist-pager-info b { color: var(--ink); font-weight: 800; }
+    .plist-reset { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: #fff; color: #64748b; font: inherit; font-size: 11.5px; font-weight: 700; padding: 6px 10px; border-radius: 9px; cursor: pointer; }
+    .plist-reset:hover { border-color: #fca5a5; color: #b91c1c; background: #fef7f7; }
+    .plist-pager-step, .plist-pager-num { min-width: 34px; height: 34px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: #475569; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: .15s; }
+    .plist-pager-step:hover:not(:disabled), .plist-pager-num:hover:not(:disabled) { border-color: var(--teal); background: #f0fdfa; color: var(--teal-dark); }
+    .plist-pager-num.is-active { background: linear-gradient(135deg, var(--teal), var(--teal-dark)); border-color: transparent; color: #fff; box-shadow: 0 6px 14px rgba(13, 148, 136, .28); }
+    .plist-pager-step:disabled, .plist-pager-num:disabled { opacity: .42; cursor: not-allowed; }
+    .plist-pager-gap { color: #94a3b8; padding: 0 2px; }
+
+    .plist-empty { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 48px 20px; text-align: center; }
+    .plist-empty-icon { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: #eff7f5; color: var(--teal-dark); }
+    .plist-empty strong { font-size: 14px; color: var(--ink); }
+    .plist-empty small { color: var(--muted); font-size: 12px; max-width: 420px; line-height: 1.9; }
+    .plist-skeleton { padding: 12px 16px; display: flex; flex-direction: column; gap: 9px; }
+    .plist-skeleton-row { display: grid; grid-template-columns: 2.2fr 1fr 1fr .6fr; gap: 12px; }
+    .plist-skeleton-row span { height: 16px; border-radius: 6px; background: linear-gradient(90deg, #eef2f1, #f8fbfa, #eef2f1); background-size: 200% 100%; animation: plistShine 1.2s linear infinite; }
+    @@keyframes plistShine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+    /* ===================== مشاهدهٔ کالا ===================== */
+    .pv-backdrop { position: fixed; inset: 0; z-index: 1250; display: flex; align-items: center; justify-content: center; padding: 22px; background: rgba(15, 23, 42, .45); backdrop-filter: blur(3px); }
+    .pv-card { width: min(680px, 100%); max-height: 90vh; overflow: auto; background: #fff; border-radius: 18px; box-shadow: 0 30px 70px rgba(15, 23, 42, .32); display: flex; flex-direction: column; }
+    .pv-head { display: flex; align-items: center; gap: 13px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+    .pv-thumb { width: 54px; height: 54px; flex: 0 0 54px; border-radius: 14px; display: grid; place-items: center; background: #eff7f5; color: var(--teal-dark); overflow: hidden; }
+    .pv-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .pv-head-text { min-width: 0; }
+    .pv-head-text h2 { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--ink); }
+    .pv-head-text small { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 5px; color: var(--muted); font-size: 11.5px; }
+    .pv-dot { color: #cbd5d1; }
+    .pv-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: #94a3b8; }
+    .pv-state i { width: 7px; height: 7px; border-radius: 50%; background: #cbd5e1; }
+    .pv-state.is-on { color: #0f766e; } .pv-state.is-on i { background: #14b8a6; }
+    .pv-close { margin-inline-start: auto; border: 0; background: #f6f8f7; color: #64748b; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
+    .pv-close:hover { background: #eef2f1; color: #334155; }
+    .pv-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+    .pv-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .pv-metric { padding: 11px 13px; border-radius: 12px; background: #f6faf8; border: 1px solid #e6efeb; display: flex; flex-direction: column; gap: 3px; }
+    .pv-metric small { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .pv-metric b { font-size: 14px; color: var(--ink); }
+    .pv-metric b span { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+    .pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 16px; }
+    .pv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 7px; border-bottom: 1px dashed #eef2f0; }
+    .pv-row small { color: var(--muted); font-size: 11.5px; }
+    .pv-row b { font-size: 12.5px; color: var(--ink); text-align: left; }
+    .pv-tracking { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pv-track { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; background: #f6f8f7; border: 1px solid #e9eeec; color: #94a3b8; font-size: 11.5px; font-weight: 700; }
+    .pv-track.is-on { background: #eff7f5; border-color: #d9ece6; color: #0f766e; }
+    .pv-attrs h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 800; color: var(--ink); }
+    .pv-attr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .pv-attr { padding: 8px 11px; border-radius: 10px; background: #fbfdfc; border: 1px solid #eef2f0; display: flex; flex-direction: column; gap: 2px; }
+    .pv-attr small { color: var(--muted); font-size: 10.5px; }
+    .pv-attr b { font-size: 12px; color: var(--ink); }
+    .pv-desc { margin: 0; padding: 10px 12px; border-radius: 11px; background: #fbfdfc; border: 1px solid #eef2f0; color: #475569; font-size: 12px; line-height: 1.9; }
+    .pv-foot { display: flex; align-items: center; justify-content: flex-start; gap: 9px; padding: 13px 18px; border-top: 1px solid var(--line); background: #fbfdfc; }
+
+    @@media (max-width: 900px) {
+        .plist-filters { grid-template-columns: 1fr; }
+        .plist-pager { justify-content: center; }
+        .pv-metrics, .pv-grid, .pv-attr-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ===================== بازطراحی ویزارد (هم‌رنگ با سامانه) ===================== */
+    .pw-backdrop { padding: 26px 20px; background: rgba(12, 26, 22, .48); }
+    .pw-modal {
+        width: min(1000px, 100%); border-radius: 20px; border: 1px solid #e4ece8;
+        box-shadow: 0 28px 64px rgba(9, 30, 24, .28);
+    }
+    .pw-head { padding: 15px 20px; background: #fcfdfc; }
+    .pw-head-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .pw-head-text h2 { font-size: 15.5px; }
+    .pw-head-text small { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+    .pw-close { order: 2; margin-inline-start: auto; width: 34px; height: 34px; display: grid; place-items: center; background: #f4f7f5; color: #64748b; border-radius: 10px; }
+    .pw-close:hover { background: #eef4f1; color: #b91c1c; }
+
+    /* نوار مراحل — تنها ناوبری فرم */
+    .pw-steps {
+        display: flex; align-items: stretch; gap: 4px; padding: 14px 18px; overflow-x: auto;
+        border-bottom: 1px solid var(--line); background: #fff; scrollbar-width: thin;
+    }
+    .pw-step {
+        flex: 1 1 0; min-width: 116px; display: flex; flex-direction: column; align-items: center; gap: 7px;
+        padding: 9px 6px 10px; border: 0; border-radius: 13px; background: transparent; cursor: pointer;
+        position: relative; transition: background .15s; color: #7b8a83;
+    }
+    .pw-step::after {
+        content: ""; position: absolute; top: 24px; right: 50%; width: 100%; height: 2px;
+        background: #e8eeeb; z-index: 0;
+    }
+    .pw-step:last-child::after { display: none; }
+    .pw-step.is-done::after, .pw-step.is-current::after { background: #c8e7df; }
+    .pw-step:hover { background: #f5faf8; }
+    .pw-step-num {
+        position: relative; z-index: 1; width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center;
+        border-radius: 50%; background: #f1f5f3; border: 1px solid #e3ebe7; color: #7b8a83;
+        font-size: 12px; font-weight: 800; transition: .18s;
+    }
+    .pw-step-title { font-size: 11.5px; font-weight: 700; text-align: center; line-height: 1.5; }
+    .pw-step.is-done .pw-step-num { background: #e6f6f2; border-color: #cdece5; color: #0f766e; }
+    .pw-step.is-done .pw-step-title { color: #3f5b52; }
+    .pw-step.is-current { background: #f2faf8; }
+    .pw-step.is-current .pw-step-num {
+        background: linear-gradient(135deg, var(--teal), var(--teal-dark)); border-color: transparent; color: #fff;
+        box-shadow: 0 6px 14px rgba(13, 148, 136, .32);
+    }
+    .pw-step.is-current .pw-step-title { color: var(--teal-dark); font-weight: 800; }
+
+    .pw-body { padding: 18px 20px 20px; gap: 14px; background: #fff; }
+    .pw-label { font-size: 12px; color: #2f4238; }
+    .pw-hint { color: #86948c; }
+    .pw-grid-2, .pw-grid-3, .pw-grid-4 { gap: 13px; }
+    .pw-panel { background: #fbfdfc; border-color: #e8efeb; }
+    .pw-info { background: #f2faf8; border-color: #dcefe9; color: #12695f; border-radius: 12px; padding: 10px 13px; }
+    .pw-sum { background: #f4f9f7; border: 1px solid #e5efeb; color: #2f5b4f; border-radius: 12px; }
+    .pw-sum span::before { color: #9ecfc3; }
+    .pw-sum b { color: #14453a; }
+    .pw-sum-sep { background: #d7e8e2; }
+    .pw-code-line { color: #86948c; }
+    .pw-link-btn { color: var(--teal-dark); }
+    .pw-switch input:checked + .pw-switch-track { background: var(--teal); }
+    .pw-form-control, .pw-field .form-control, .pw-field .form-select { border-radius: 11px; }
+    .pw-body .form-control, .pw-body .form-select { height: 42px; font-size: 13px; }
+    .pw-body textarea.form-control { height: auto; min-height: 84px; }
+    .pw-dropzone { background: #fbfdfc; border-color: #dbe5e0; border-radius: 14px; }
+
+    .pw-foot { padding: 13px 18px; background: #fcfdfc; gap: 9px; }
+    .pw-btn-save {
+        background: linear-gradient(135deg, var(--teal), var(--teal-dark)); border-radius: 12px;
+        box-shadow: 0 8px 18px rgba(13, 148, 136, .26); font-size: 12.5px; padding: 10px 20px; gap: 7px;
+    }
+    .pw-btn-save:hover:not(:disabled) { filter: brightness(1.04); }
+    .pw-btn-outline {
+        display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff;
+        color: #33514a; font: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 15px; border-radius: 11px; cursor: pointer;
+    }
+    .pw-btn-outline:hover { border-color: var(--teal); color: var(--teal-dark); background: #f5fbf9; }
+    .pw-btn-cancel { background: #f4f7f5; color: #55655d; border-radius: 11px; font-size: 12.5px; padding: 9px 15px; }
+    .pw-btn-cancel:hover { background: #eaf0ed; }
+    .pw-btn-danger { border-radius: 11px; }
+
+    @@media (max-width: 980px) {
+        .pw-step { min-width: 96px; }
+        .pw-step-title { font-size: 10.5px; }
+    }
+
 </style>
 
-<div class="page-head"><div><h1>تعریف کالا</h1><p>کالاهای این کاتالوگ به‌صورت خودکار در قطعات تعمیرگاه (AutoPro) بازتاب داده می‌شوند؛ پس در «درخواست کالا از انبار» ایستگاه‌ها و بقیهٔ بخش‌ها همان کالاها را می‌بینید.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-ghost" disabled="@_xioBusy" @onclick="ToggleExcelPanel"><Icon Name="upload" /> <span>ورود از اکسل</span></button><button class="btn-ghost" disabled="@_xioBusy" @onclick="DownloadExcelTemplateAsync"><Icon Name="download" /> <span>نمونهٔ اکسل</span></button><button class="btn-ghost" disabled="@_xioBusy" @onclick="ExportExcelAsync">@if (_xioBusy && _xioBusyKind == "export") { <span>در حال ساخت فایل…</span> } else { <Icon Name="download" /> <span>خروجی اکسل</span> }</button><button class="btn-main" @onclick="New">＋ کالای جدید</button></div></div>
+<div class="page-head">
+    <div>
+        <h1>تعریف کالا</h1>
+        <p>کاتالوگ کالاهای انبار توتال · @_totalCount قلم کالا</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn-ghost" disabled="@_xioBusy" @onclick="ToggleExcelPanel"><Icon Name="upload" /> <span>ورود از اکسل</span></button>
+        <button class="btn-ghost" disabled="@_xioBusy" @onclick="DownloadExcelTemplateAsync"><Icon Name="download" /> <span>نمونهٔ اکسل</span></button>
+        <button class="btn-ghost" disabled="@_xioBusy" @onclick="ExportExcelAsync">@if (_xioBusy && _xioBusyKind == "export") { <span>در حال ساخت فایل…</span> } else { <Icon Name="download" /> <span>خروجی اکسل</span> }</button>
+        <button class="btn-main" @onclick="New"><Icon Name="plus" Size="sm" /> <span>کالای جدید</span></button>
+    </div>
+</div>
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 @if (_xioOpen)
@@ -295,73 +511,238 @@
         }
     </section>
 }
-<div class="card" style="margin-bottom:14px">
-    <div class="grid grid-3" style="align-items:end">
-        <label>جستجوی کالا<input class="form-control" placeholder="نام، کد، بارکد، برند…" @bind="_search" @bind:event="oninput" @bind:after="FiltersChangedAsync" /></label>
-        <label>گروه<select class="form-select" @bind="_filterCategory" @bind:after="FiltersChangedAsync"><option value="0">همهٔ گروه‌ها</option>@foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }</select></label>
-        <label>انبار<select class="form-select" @bind="_filterWarehouse" @bind:after="FiltersChangedAsync"><option value="0">همهٔ انبارها</option>@foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }</select></label>
-    </div>
+<div class="plist-filters">
+    <label class="plist-search">
+        <Icon Name="search" Size="sm" />
+        <input placeholder="جستجوی نام، کد، بارکد یا برند…" @bind="_search" @bind:event="oninput" @bind:after="FiltersChangedAsync" />
+        @if (!string.IsNullOrWhiteSpace(_search))
+        {
+            <button type="button" class="plist-search-clear" title="پاک‌کردن جستجو" @onclick="ClearSearchAsync"><Icon Name="x" Size="sm" /></button>
+        }
+    </label>
+    <label class="plist-filter">
+        <span>گروه</span>
+        <select class="form-select" @bind="_filterCategory" @bind:after="FiltersChangedAsync">
+            <option value="0">همهٔ گروه‌ها</option>
+            @foreach (var c in _categories) { <option value="@c.Id">@c.FullPath</option> }
+        </select>
+    </label>
+    <label class="plist-filter">
+        <span>انبار</span>
+        <select class="form-select" @bind="_filterWarehouse" @bind:after="FiltersChangedAsync">
+            <option value="0">همهٔ انبارها</option>
+            @foreach (var w in _warehouses) { <option value="@w.Id">@w.Name</option> }
+        </select>
+    </label>
 </div>
-<section class="card totall-product-list-card">
-    <div class="totall-product-list-head">
-        <div><h3>فهرست کالاها</h3><p>@_totalCount قلم کالا · صفحه‌بندی از سمت API</p></div>
-        <span class="badge badge-slate">نمایش @(_products.Count == 0 ? 0 : _pageSkip + 1) تا @Math.Min(_pageSkip + _products.Count, _totalCount) از @_totalCount</span>
-    </div>
-    @if (_loading) { <div class="empty">در حال بارگذاری…</div> }
-    else if (_products.Count == 0) { <div class="empty">کالایی پیدا نشد.</div> }
+
+<section class="card plist-card">
+    <header class="plist-head">
+        <div class="plist-head-title">
+            <h3><Icon Name="box" Size="sm" /> فهرست کالاها</h3>
+            <p>@if (_totalCount == 0) { <span>کالایی برای نمایش نیست</span> } else { <span>نمایش @Labels.Qty(_pageSkip + 1) تا @Labels.Qty(Math.Min(_pageSkip + _products.Count, _totalCount)) از @Labels.Qty(_totalCount) کالا</span> }</p>
+        </div>
+        <div class="plist-head-tools">
+            @if (!string.IsNullOrWhiteSpace(_search) || _filterCategory > 0 || _filterWarehouse > 0)
+            {
+                <button type="button" class="plist-reset" @onclick="ResetFiltersAsync"><Icon Name="x" Size="sm" /> حذف فیلترها</button>
+            }
+        </div>
+    </header>
+
+    @if (_loading)
+    {
+        <div class="plist-skeleton" aria-hidden="true">
+            @for (var i = 0; i < 5; i++) { <div class="plist-skeleton-row"><span></span><span></span><span></span><span></span></div> }
+        </div>
+    }
+    else if (_products.Count == 0)
+    {
+        <div class="plist-empty">
+            <span class="plist-empty-icon"><Icon Name="box" Size="lg" /></span>
+            <strong>کالایی پیدا نشد</strong>
+            <small>عبارت جستجو یا فیلترها را تغییر دهید، یا یک کالای تازه تعریف کنید.</small>
+            <button type="button" class="btn-main" @onclick="New"><Icon Name="plus" Size="sm" /> <span>کالای جدید</span></button>
+        </div>
+    }
     else
     {
-        <div style="overflow:auto"><table class="table-w totall-products-table"><thead><tr><th>تصویر</th><th>کد کالا</th><th>نام کالا</th><th>گروه</th><th>موجودی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
-            @foreach (var p in _products)
-            {
-                <tr @key="p.Id">
-                    <td>@if (!string.IsNullOrWhiteSpace(p.ImageUrl)) { <img class="pw-image" style="width:38px;height:38px;border-radius:9px" src="@ImageSrcFor(p.ImageUrl)" alt="@p.Name" /> } else { <span style="color:#cbd5e1">—</span> }</td>
-                    <td class="mono" data-fa-digits="off">@p.Code</td>
-                    <td><b>@p.Name</b></td>
-                    <td>@(p.CategoryName ?? "—")</td>
-                    <td>@p.TotalStock.ToString("N3") @p.Unit</td>
-                    <td><span class="badge @(p.IsActive ? "badge-green" : "badge-slate")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td>
-                    <td><button class="btn-ghost" @onclick="() => EditAsync(p.Id)">مشاهده / ویرایش</button></td>
-                </tr>
-            }
-        </tbody></table></div>
+        <div class="plist-table-wrap">
+            <table class="plist-table">
+                <thead>
+                    <tr>
+                        <th class="plist-col-product">کالا</th>
+                        <th class="plist-col-category">گروه</th>
+                        <th class="plist-col-stock">موجودی</th>
+                        <th class="plist-col-status">وضعیت</th>
+                        <th class="plist-col-actions">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in _products)
+                    {
+                        <tr @key="p.Id">
+                            <td class="plist-col-product">
+                                <div class="plist-product">
+                                    <span class="plist-thumb">
+                                        @if (!string.IsNullOrWhiteSpace(p.ImageUrl)) { <img src="@ImageSrcFor(p.ImageUrl)" alt="@p.Name" loading="lazy" /> }
+                                        else { <Icon Name="box" Size="sm" /> }
+                                    </span>
+                                    <div class="plist-product-text">
+                                        <b title="@p.Name">@p.Name</b>
+                                        <small>
+                                            <span class="plist-code mono" data-fa-digits="off">@p.Code</span>
+                                            @if (!string.IsNullOrWhiteSpace(p.Brand)) { <span class="plist-dot">·</span><span>@p.Brand</span> }
+                                            @if (!string.IsNullOrWhiteSpace(p.Barcode)) { <span class="plist-dot">·</span><span class="mono" data-fa-digits="off">@p.Barcode</span> }
+                                        </small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="plist-col-category">@if (!string.IsNullOrWhiteSpace(p.CategoryName)) { <span class="plist-chip">@p.CategoryName</span> } else { <span class="plist-muted">—</span> }</td>
+                            <td class="plist-col-stock"><b class="plist-stock">@Labels.Qty(p.TotalStock)</b> <small>@p.Unit</small></td>
+                            <td class="plist-col-status">
+                                <span class="plist-state @(p.IsActive ? "is-on" : "is-off")"><i></i>@(p.IsActive ? "فعال" : "غیرفعال")</span>
+                            </td>
+                            <td class="plist-col-actions">
+                                <div class="plist-actions">
+                                    <RowActionButton IconName="eye" Label="مشاهدهٔ کالا" OnClick="@(() => PreviewAsync(p))" />
+                                    <RowActionButton IconName="edit" Label="ویرایش کالا" Tone="success" OnClick="@(() => EditAsync(p.Id))" />
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <nav class="plist-pager" aria-label="صفحه‌بندی فهرست کالاها">
+            <div class="plist-pager-info">صفحهٔ <b>@Labels.Qty(CurrentPage)</b> از @Labels.Qty(TotalPages)</div>
+            <div class="plist-pager-pages">
+                <button type="button" class="plist-pager-step" title="صفحهٔ قبل" aria-label="صفحهٔ قبل" disabled="@(_pageSkip <= 0 || _loading)" @onclick="PreviousPageAsync"><Icon Name="arrow-right" Size="sm" /></button>
+                @foreach (var item in PageItems())
+                {
+                    if (item == 0) { <span class="plist-pager-gap">…</span> }
+                    else
+                    {
+                        var pageNo = item;
+                        <button type="button" class="plist-pager-num @(pageNo == CurrentPage ? "is-active" : null)"
+                                aria-current="@(pageNo == CurrentPage ? "page" : null)" aria-label="صفحهٔ @Labels.Qty(pageNo)" disabled="@_loading"
+                                @onclick="() => GoToPageAsync(pageNo)">@Labels.Qty(pageNo)</button>
+                    }
+                }
+                <button type="button" class="plist-pager-step" title="صفحهٔ بعد" aria-label="صفحهٔ بعد" disabled="@(_pageSkip + _pageTake >= _totalCount || _loading)" @onclick="NextPageAsync"><Icon Name="arrow-left" Size="sm" /></button>
+            </div>
+            <div class="plist-pager-size">
+                <span>تعداد در صفحه</span>
+                <select class="form-select" aria-label="تعداد در صفحه" value="@_pageTake" @onchange="PageSizeChangedAsync">
+                    <option value="10">۱۰</option><option value="25">۲۵</option><option value="50">۵۰</option><option value="100">۱۰۰</option>
+                </select>
+            </div>
+        </nav>
     }
-    <div class="totall-pagination" aria-label="صفحه‌بندی فهرست کالاها">
-        <button class="btn-ghost" disabled="@(_pageSkip <= 0 || _loading)" @onclick="PreviousPageAsync">→ قبلی</button>
-        <span>صفحه @CurrentPage از @TotalPages</span>
-        <label>تعداد در صفحه
-            <select class="form-select" value="@_pageTake" @onchange="PageSizeChangedAsync"><option value="10">۱۰</option><option value="25">۲۵</option><option value="50">۵۰</option><option value="100">۱۰۰</option></select>
-        </label>
-        <button class="btn-ghost" disabled="@(_pageSkip + _pageTake >= _totalCount || _loading)" @onclick="NextPageAsync">بعدی ←</button>
-    </div>
 </section>
+
+@if (_preview is not null)
+{
+    var pv = _preview;
+    <div class="pv-backdrop" role="presentation" @onclick="ClosePreview">
+        <section class="pv-card" role="dialog" aria-modal="true" aria-labelledby="pv-title" @onclick:stopPropagation="true">
+            <header class="pv-head">
+                <span class="pv-thumb">
+                    @if (!string.IsNullOrWhiteSpace(pv.ImageUrl)) { <img src="@ImageSrcFor(pv.ImageUrl)" alt="@pv.Name" /> }
+                    else { <Icon Name="box" Size="lg" /> }
+                </span>
+                <div class="pv-head-text">
+                    <h2 id="pv-title">@pv.Name</h2>
+                    <small>
+                        <span class="mono" data-fa-digits="off">@pv.Code</span>
+                        <span class="pv-dot">·</span>
+                        <span class="pv-state @(pv.IsActive ? "is-on" : "is-off")"><i></i>@(pv.IsActive ? "فعال" : "غیرفعال")</span>
+                        @if (pv.IsService) { <span class="plist-chip">خدمات</span> }
+                    </small>
+                </div>
+                <button type="button" class="pv-close" aria-label="بستن" @onclick="ClosePreview"><Icon Name="x" Size="sm" /></button>
+            </header>
+
+            <div class="pv-body">
+                <div class="pv-metrics">
+                    <div class="pv-metric"><small>موجودی کل</small><b>@Labels.Qty(pv.TotalStock) <span>@pv.Unit</span></b></div>
+                    <div class="pv-metric"><small>ارزش موجودی</small><b>@Labels.Num(pv.StockValue) <span>ریال</span></b></div>
+                    <div class="pv-metric"><small>میانگین بهای واحد</small><b>@Labels.Num(pv.AvgCost) <span>ریال</span></b></div>
+                </div>
+
+                <div class="pv-grid">
+                    <div class="pv-row"><small>گروه کالا</small><b>@(string.IsNullOrWhiteSpace(pv.CategoryName) ? "—" : pv.CategoryName)</b></div>
+                    <div class="pv-row"><small>انبار پیش‌فرض</small><b>@(string.IsNullOrWhiteSpace(pv.WarehouseName) ? "—" : pv.WarehouseName)</b></div>
+                    <div class="pv-row"><small>واحد</small><b>@pv.Unit @(string.IsNullOrWhiteSpace(pv.SecondUnit) ? "" : $"· {pv.SecondUnit}")</b></div>
+                    <div class="pv-row"><small>بهای خرید</small><b>@Labels.Num(pv.PurchasePrice) ریال</b></div>
+                    <div class="pv-row"><small>قیمت فروش</small><b>@Labels.Num(pv.SalePrice) ریال</b></div>
+                    <div class="pv-row"><small>نرخ مالیات</small><b>@Labels.Qty((int)pv.VatRate)٪</b></div>
+                    <div class="pv-row"><small>بارکد</small><b class="mono" data-fa-digits="off">@(string.IsNullOrWhiteSpace(pv.Barcode) ? "—" : pv.Barcode)</b></div>
+                    <div class="pv-row"><small>برند / مدل</small><b>@(string.IsNullOrWhiteSpace(pv.Brand) && string.IsNullOrWhiteSpace(pv.Model) ? "—" : $"{pv.Brand} {pv.Model}".Trim())</b></div>
+                </div>
+
+                <div class="pv-tracking">
+                    <span class="pv-track @(pv.TrackBatch ? "is-on" : null)"><Icon Name="tag" Size="sm" /> بچ</span>
+                    <span class="pv-track @(pv.TrackSerial ? "is-on" : null)"><Icon Name="tag" Size="sm" /> سریال</span>
+                    <span class="pv-track @(pv.TrackExpiry ? "is-on" : null)"><Icon Name="calendar" Size="sm" /> تاریخ انقضا</span>
+                </div>
+
+                @if (pv.AttributeDetails.Count > 0)
+                {
+                    <div class="pv-attrs">
+                        <h4>ویژگی‌های کالا</h4>
+                        <div class="pv-attr-grid">
+                            @foreach (var a in pv.AttributeDetails)
+                            {
+                                var value = a.ValueType switch
+                                {
+                                    AttributeValueType.Number => a.NumberValue is null ? "—" : Labels.Num(a.NumberValue),
+                                    AttributeValueType.Boolean => a.BoolValue is null ? "—" : (a.BoolValue == true ? "بله" : "خیر"),
+                                    AttributeValueType.Date => a.DateValue is null ? "—" : a.DateValue.Value.ToString("yyyy/MM/dd"),
+                                    AttributeValueType.List => a.Options.FirstOrDefault(o => o.Id == a.OptionId)?.Title ?? "—",
+                                    _ => string.IsNullOrWhiteSpace(a.TextValue) ? "—" : a.TextValue
+                                };
+                                <div class="pv-attr"><small>@a.AttributeName</small><b>@value</b></div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(pv.Description))
+                {
+                    <p class="pv-desc">@pv.Description</p>
+                }
+            </div>
+
+            <footer class="pv-foot">
+                <button type="button" class="btn-main" @onclick="EditFromPreviewAsync"><Icon Name="edit" Size="sm" /> <span>ویرایش این کالا</span></button>
+                <button type="button" class="btn-ghost" @onclick="ClosePreview">بستن</button>
+            </footer>
+        </section>
+    </div>
+}
 
 @if (_modalOpen)
 {
     <div class="pw-backdrop" role="presentation" @onclick="CloseModalAsync">
         <section class="pw-modal" role="dialog" aria-modal="true" aria-labelledby="pw-title" data-product-wizard="1" @onclick:stopPropagation="true">
             <header class="pw-head">
+                <div class="pw-head-text">
+                    <h2 id="pw-title">@ModalTitle</h2>
+                    <small>مرحلهٔ @Labels.Qty(_tab + 1) از @Labels.Qty(Steps.Length) · @Steps[_tab].Title</small>
+                </div>
                 <button type="button" class="pw-close" aria-label="بستن فرم" @onclick="CloseModalAsync"><Icon Name="x" Size="sm" /></button>
-                <h2 id="pw-title">@ModalTitle</h2>
             </header>
 
-            <div class="pw-rail" aria-hidden="true">
-                @for (var i = 0; i < Steps.Length; i++)
-                {
-                    var stepIndex = i;
-                    if (stepIndex > 0) { <span class="pw-link @(stepIndex <= _tab ? "is-done" : null)"></span> }
-                    <span class="pw-dot @(stepIndex == _tab ? "is-current" : stepIndex < _tab ? "is-done" : null)">@(stepIndex + 1)</span>
-                }
-            </div>
-
-            <nav class="pw-chips" aria-label="مراحل تعریف کالا">
+            <nav class="pw-steps" aria-label="مراحل تعریف کالا">
                 @for (var i = 0; i < Steps.Length; i++)
                 {
                     var index = i;
-                    <button type="button" class="pw-chip @(index == _tab ? "is-on" : null)"
+                    <button type="button" class="pw-step @(index == _tab ? "is-current" : index < _tab ? "is-done" : null)"
                             aria-current="@(index == _tab ? "step" : null)" @onclick="() => GoToStep(index)">
-                        <span class="pw-chip-icon" aria-hidden="true"><Icon Name="@Steps[index].Icon" /></span>
-                        <span>@Steps[index].Title</span>
+                        <span class="pw-step-num">@if (index < _tab) { <Icon Name="check" Size="sm" /> } else { <span>@Labels.Qty(index + 1)</span> }</span>
+                        <span class="pw-step-title">@Steps[index].Title</span>
                     </button>
                 }
             </nav>
@@ -372,6 +753,7 @@
                 @switch (_tab)
                 {
                     case 0:
+                        <div class="pw-grid-2">
                         <div class="pw-field">
                             <span class="pw-label">گروه کالا</span>
                             <select class="form-select" @bind="_form.CategoryId" @bind:after="CategoryChangedAsync">
@@ -392,6 +774,7 @@
                             {
                                 <span class="pw-hint">تولید خودکار کد از گروه در تنظیمات فعال است؛ اگر این فیلد را خالی بگذارید سیستم خودش کد می‌سازد.</span>
                             }
+                        </div>
                         </div>
 
                         <div class="pw-grid-2">
@@ -814,11 +1197,11 @@
 
             <footer class="pw-foot">
                 <button type="button" class="pw-btn-cancel" data-pw-cancel @onclick="CloseModalAsync">انصراف <span class="pw-kbd">Esc</span></button>
-                @if (_tab < Steps.Length - 1) { <button type="button" class="pw-btn-outline" data-shortcut="next" @onclick="NextStep">مرحله بعد</button> }
-                @if (_tab > 0) { <button type="button" class="pw-btn-outline" @onclick="PreviousStep">مرحله قبل</button> }
                 <span class="pw-spacer"></span>
                 @if (_form.Id > 0) { <button type="button" class="pw-btn-danger" title="حذف کالا" aria-label="حذف کالا" @onclick="DeleteAsync"><Icon Name="trash" Size="sm" /></button> }
-                <button type="button" class="pw-btn-save" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "در حال ذخیره…" : "ذخیره کالا")</button>
+                @if (_tab > 0) { <button type="button" class="pw-btn-outline" @onclick="PreviousStep"><Icon Name="chevron-right" Size="sm" /> مرحله قبل</button> }
+                @if (_tab < Steps.Length - 1) { <button type="button" class="pw-btn-outline" data-shortcut="next" @onclick="NextStep">مرحله بعد <Icon Name="chevron-left" Size="sm" /></button> }
+                <button type="button" class="pw-btn-save" data-shortcut="save" disabled="@_saving" @onclick="SaveAsync"><Icon Name="save" Size="sm" /> <span>@(_saving ? "در حال ذخیره…" : "ذخیره کالا")</span></button>
             </footer>
         </section>
     </div>
@@ -1065,8 +1448,62 @@
         finally { _loading = false; }
     }
     private async Task FiltersChangedAsync() { _pageSkip = 0; await LoadProductsAsync(); }
+    private async Task ClearSearchAsync() { _search = ""; await FiltersChangedAsync(); }
+    private async Task ResetFiltersAsync() { _search = ""; _filterCategory = 0; _filterWarehouse = 0; await FiltersChangedAsync(); }
     private async Task PreviousPageAsync() { _pageSkip = Math.Max(0, _pageSkip - _pageTake); await LoadProductsAsync(); }
     private async Task NextPageAsync() { if (_pageSkip + _pageTake < _totalCount) { _pageSkip += _pageTake; await LoadProductsAsync(); } }
+    private async Task GoToPageAsync(int page)
+    {
+        var target = Math.Clamp(page, 1, TotalPages);
+        if (target == CurrentPage) return;
+        _pageSkip = (target - 1) * _pageTake;
+        await LoadProductsAsync();
+    }
+
+    /// <summary>شمارهٔ صفحه‌های نمایش‌داده‌شده در نوار صفحه‌بندی؛ صفر = «…».</summary>
+    private List<int> PageItems()
+    {
+        var total = TotalPages;
+        var current = CurrentPage;
+        var pages = new List<int>();
+        if (total <= 7)
+        {
+            for (var i = 1; i <= total; i++) pages.Add(i);
+            return pages;
+        }
+        pages.Add(1);
+        var start = Math.Max(2, current - 1);
+        var end = Math.Min(total - 1, current + 1);
+        if (start > 2) pages.Add(0);
+        for (var i = start; i <= end; i++) pages.Add(i);
+        if (end < total - 1) pages.Add(0);
+        pages.Add(total);
+        return pages;
+    }
+
+    // ---------- مشاهدهٔ کالا (بدون ویرایش) ----------
+    private ProductDto? _preview;
+
+    private async Task PreviewAsync(ProductDto product)
+    {
+        _error = null;
+        try
+        {
+            var full = await Api.GetTotallProductAsync(product.Id);
+            _preview = full ?? product;
+        }
+        catch { _preview = product; }
+    }
+
+    private void ClosePreview() => _preview = null;
+
+    private async Task EditFromPreviewAsync()
+    {
+        if (_preview is null) return;
+        var id = _preview.Id;
+        _preview = null;
+        await EditAsync(id);
+    }
     private async Task PageSizeChangedAsync(ChangeEventArgs e)
     {
         if (int.TryParse(e.Value?.ToString(), out var size)) { _pageTake = Math.Clamp(size, 10, 100); _pageSkip = 0; await LoadProductsAsync(); }

@@ -1822,3 +1822,13 @@ h1 > .aw-icon, h2 > .aw-icon, h3 > .aw-icon, h4 > .aw-icon { stroke-width: 1.9; 
     font-size: 12px;
 }
 .part-request-delivery-context b { color: var(--teal-dark, #0f766e); }
+
+/* ---- کامبوی جستجوپذیر کالا در ردیف‌های سند انبار ---- */
+.idoc-picker { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.idoc-picker-search { position:relative; display:flex; align-items:center; gap:7px; padding:0 10px; height:38px; border:1px solid #e3ebe7; border-radius:10px; background:#f7fbf9; color:#94a3b8; }
+.idoc-picker-search:focus-within { border-color:var(--teal); background:#fff; color:var(--teal-dark); box-shadow:0 0 0 3px rgba(13,148,136,.12); }
+.idoc-picker-search .idoc-line-search { flex:1 1 auto; min-width:0; border:0 !important; background:transparent !important; padding:0 !important; min-height:0 !important; height:34px; font-size:12px !important; outline:none; box-shadow:none !important; }
+.idoc-picker-search input::-webkit-search-cancel-button { display:none; }
+.idoc-picker-clear { border:0; background:transparent; color:#94a3b8; cursor:pointer; display:grid; place-items:center; padding:3px; border-radius:6px; }
+.idoc-picker-clear:hover { background:#eaf0ed; color:#475569; }
+.idoc-picker-count { font-size:10.5px; color:#86948c; font-weight:600; }

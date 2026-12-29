@@ -100,6 +100,7 @@ public static class TotallInventoryProductEndpoints
                 return new ProductDto
                 {
                     Id = p.Id, Code = p.Code, Name = p.Name, Unit = p.Unit, CategoryId = p.CategoryId,
+                    Brand = p.Brand, Barcode = p.Barcode, PartNumber = p.PartNumber, ImageUrl = p.ImageUrl,
                     CategoryName = p.CategoryId is int catId && categoryNames.TryGetValue(catId, out var catName) ? catName : p.Category,
                     IsActive = p.IsActive, IsService = p.IsService, TotalStock = stockRows.Sum(s => s.Quantity),
                     StockValue = stockRows.Sum(s => s.Value), AvgCost = stockRows.Sum(s => s.Quantity) == 0 ? 0 : stockRows.Sum(s => s.Value) / stockRows.Sum(s => s.Quantity)

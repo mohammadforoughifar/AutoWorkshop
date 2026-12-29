@@ -60,19 +60,24 @@
                 <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="part-requests"><span class="navicon"><IconChip Name="download" Tone="amber" Size="sm" /></span> صندوق درخواست قطعه</NavLink></AuthorizeView>
                 <AuthorizeView Roles="Admin,WarehouseKeeper"><NavLink class="navitem" href="inventory/attributes"><span class="navicon"><IconChip Name="tag" Tone="amber" Size="sm" /></span> ویژگی‌های قطعات AutoPro</NavLink></AuthorizeView>
                 <AuthorizeView Roles="Admin,WarehouseKeeper">
-                    <details class="nav-subgroup" data-nav-key="totall" open="@IsTotallSection">
-                        <summary class="nav-subgroup-toggle"><span class="totall-sidebar-label"><b class="totall-sidebar-mark">T</b> ERP توتال</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
+                    <details class="nav-subgroup" data-nav-key="totall-base" open="@IsTotallBaseSection">
+                        <summary class="nav-subgroup-toggle"><span class="totall-sidebar-label"><b class="totall-sidebar-mark">T</b> اطلاعات پایه</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
                         <div class="nav-subgroup-items">
                             <NavLink class="navitem totall-nav-link" href="inv/products"><span class="totall-nav-number">01</span> تعریف کالا</NavLink>
                             <NavLink class="navitem totall-nav-link" href="inv/categories"><span class="totall-nav-number">02</span> گروه‌های کالا</NavLink>
                             <NavLink class="navitem totall-nav-link" href="inv/attributes"><span class="totall-nav-number">03</span> ویژگی‌های کالا</NavLink>
                             <NavLink class="navitem totall-nav-link" href="inv/warehouses"><span class="totall-nav-number">04</span> انبارها</NavLink>
                             <NavLink class="navitem totall-nav-link" href="inv/doc-types"><span class="totall-nav-number">05</span> انواع سند</NavLink>
-                            <NavLink class="navitem totall-nav-link" href="inv/documents"><span class="totall-nav-number">06</span> اسناد انبار</NavLink>
-                            <NavLink class="navitem totall-nav-link" href="inv/totall-stock"><span class="totall-nav-number">07</span> موجودی</NavLink>
-                            <NavLink class="navitem totall-nav-link" href="inv/kardex"><span class="totall-nav-number">08</span> کاردکس</NavLink>
-                            <NavLink class="navitem totall-nav-link" href="inv/settings"><span class="totall-nav-number">09</span> تنظیمات</NavLink>
-                            <NavLink class="navitem totall-nav-link" href="inv/parties"><span class="totall-nav-number">10</span> طرف‌حساب‌ها</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/totall-stock"><span class="totall-nav-number">06</span> موجودی</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/kardex"><span class="totall-nav-number">07</span> کاردکس</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/settings"><span class="totall-nav-number">08</span> تنظیمات</NavLink>
+                            <NavLink class="navitem totall-nav-link" href="inv/parties"><span class="totall-nav-number">09</span> طرف‌حساب‌ها</NavLink>
+                        </div>
+                    </details>
+                    <details class="nav-subgroup" data-nav-key="totall-ops" open="@IsTotallOpsSection">
+                        <summary class="nav-subgroup-toggle"><span class="totall-sidebar-label"><b class="totall-sidebar-mark">T</b> عملیات</span><span class="nav-chevron"><Icon Name="chevron-down" Size="sm" /></span></summary>
+                        <div class="nav-subgroup-items">
+                            <NavLink class="navitem totall-nav-link" href="inv/documents"><span class="totall-nav-number">01</span> اسناد انبار</NavLink>
                         </div>
                     </details>
                 </AuthorizeView>
@@ -100,7 +105,10 @@
 
 @code {
     private string CurrentPath => "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+    // «ERP توتال» به دو بخش تقسیم شده است: اطلاعات پایه و عملیات (اسناد انبار).
     private bool IsTotallSection => CurrentPath.StartsWith("/inv/", StringComparison.OrdinalIgnoreCase);
+    private bool IsTotallOpsSection => CurrentPath.StartsWith("/inv/documents", StringComparison.OrdinalIgnoreCase);
+    private bool IsTotallBaseSection => IsTotallSection && !IsTotallOpsSection;
     private bool IsInventorySection => IsTotallSection || CurrentPath.StartsWith("/warehouse", StringComparison.OrdinalIgnoreCase)
         || CurrentPath.StartsWith("/part-requests", StringComparison.OrdinalIgnoreCase)
         || CurrentPath.StartsWith("/inventory/", StringComparison.OrdinalIgnoreCase)

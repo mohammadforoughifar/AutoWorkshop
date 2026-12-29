@@ -152,14 +152,25 @@
           <div class="idoc-line-no-cell"><span class="idoc-line-no">@ToPersianDigits((i+1).ToString())</span></div>
           <div class="idoc-field idoc-field--product">
            <span class="idoc-label">کالا <b class="idoc-req">*</b></span>
-           @if (_products.Count > 12)
-           {
-            <input class="form-control idoc-line-search" type="search" autocomplete="off" aria-label="جستجوی کالا در این ردیف" title="جستجوی کد یا نام کالا در این ردیف" placeholder="جستجو…" value="@LineSearchText(l)" @oninput="e => SetLineSearch(l, e.Value?.ToString())" />
-           }
-           <select class="form-select" aria-label="کالا" data-required data-label="کالا" data-empty="0" @bind="l.ProductId" @bind:after="()=>ProductChanged(l)">
-            <option value="0">@(_products.Count == 0 ? "کالایی برای این انبار نیست" : "انتخاب کالا")</option>
-            @foreach(var p in LineProducts(l)){<option value="@p.Id">@p.Code · @p.Name@(ProductSuffix(p))</option>}
-           </select>
+           @{ var matches = LineProducts(l).ToList(); }
+           <div class="idoc-picker">
+            <div class="idoc-picker-search">
+             <Icon Name="search" Size="sm" />
+             <input class="form-control idoc-line-search" type="text" autocomplete="off" aria-label="جستجوی کالا در این ردیف" title="جستجوی کد، نام، بارکد یا برند کالا — Enter اولین نتیجه را انتخاب می‌کند" placeholder="جستجوی کالا…" value="@LineSearchText(l)" @oninput="e => SetLineSearch(l, e.Value?.ToString())" @onkeydown="e => ProductSearchKeyAsync(l, e)" />
+             @if (!string.IsNullOrWhiteSpace(LineSearchText(l)))
+             {
+              <button type="button" class="idoc-picker-clear" title="پاک‌کردن جستجو" aria-label="پاک‌کردن جستجو" @onclick='() => SetLineSearch(l, "")' ><Icon Name="x" Size="sm" /></button>
+             }
+            </div>
+            <select class="form-select" aria-label="کالا" data-required data-label="کالا" data-empty="0" @bind="l.ProductId" @bind:after="()=>ProductChanged(l)">
+             <option value="0">@(_products.Count == 0 ? "کالایی برای این انبار نیست" : "انتخاب کالا")</option>
+             @foreach(var p in matches){<option value="@p.Id">@p.Code · @p.Name@(ProductSuffix(p))</option>}
+            </select>
+            @if (!string.IsNullOrWhiteSpace(LineSearchText(l)))
+            {
+             <small class="idoc-picker-count">@ToPersianDigits(matches.Count.ToString()) نتیجه · @(matches.Count == 0 ? "عبارت دیگری را امتحان کنید" : "Enter = انتخاب اولین مورد")</small>
+            }
+           </div>
           </div>
           <label class="idoc-field">
            <span class="idoc-label">مقدار <b class="idoc-req">*</b></span>
@@ -343,7 +354,20 @@
   if(text.Length==0)return _products;
   return _products.Where(p=>p.Id==line.ProductId
    ||p.Code.Contains(text,StringComparison.OrdinalIgnoreCase)
-   ||p.Name.Contains(text,StringComparison.OrdinalIgnoreCase));
+   ||p.Name.Contains(text,StringComparison.OrdinalIgnoreCase)
+   ||(!string.IsNullOrWhiteSpace(p.Barcode)&&p.Barcode.Contains(text,StringComparison.OrdinalIgnoreCase))
+   ||(!string.IsNullOrWhiteSpace(p.Brand)&&p.Brand.Contains(text,StringComparison.OrdinalIgnoreCase))
+   ||(!string.IsNullOrWhiteSpace(p.PartNumber)&&p.PartNumber.Contains(text,StringComparison.OrdinalIgnoreCase)));
+ }
+ /// <summary>در کادر جستجوی کالای ردیف: Enter یا ↓ اولین نتیجه را انتخاب می‌کند (کامبوی جستجوپذیر).</summary>
+ private void ProductSearchKeyAsync(Totall.InvDocLineInput line,KeyboardEventArgs e)
+ {
+  if(e.Key is not ("Enter" or "ArrowDown" or "Down"))return;
+  var first=LineProducts(line).FirstOrDefault();
+  if(first is null)return;
+  line.ProductId=first.Id;
+  SetLineSearch(line,"");
+  ProductChanged(line);
  }
  private static string TrackingSummary(Totall.ProductDto? product,Totall.InvDocLineInput line)
  {

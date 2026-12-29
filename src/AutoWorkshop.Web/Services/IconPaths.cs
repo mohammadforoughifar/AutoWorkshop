@@ -25,6 +25,7 @@ public static class IconPaths
         ["arrow-up-right"] = """<path d="M7 17 17 7M9 7h8v8"/>""",
         ["chevron-up"] = """<path d="m6 14.5 6-6 6 6"/>""",
         ["chevron-left"] = """<path d="m14.5 6-6 6 6 6"/>""",
+        ["chevron-right"] = """<path d="m9.5 6 6 6-6 6"/>""",
         ["circle"] = """<circle cx="12" cy="12" r="7.5"/>""",
         ["external"] = """<path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 19.5v-11A1.5 1.5 0 0 1 5.5 7H11"/>""",
         ["x"] = """<path d="M6 6l12 12M18 6 6 18"/>""",
