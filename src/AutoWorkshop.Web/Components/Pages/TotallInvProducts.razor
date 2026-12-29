@@ -241,7 +241,7 @@
     .xio-errors td:first-child { width: 70px; color: #a12626; font-weight: 700; }
 </style>
 
-<div class="page-head"><div><h1>تعریف کالا</h1><p>کالاهای این کاتالوگ به‌صورت خودکار در قطعات تعمیرگاه (AutoPro) بازتاب داده می‌شوند؛ پس در «درخواست کالا از انبار» ایستگاه‌ها و بقیهٔ بخش‌ها همان کالاها را می‌بینید.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-ghost" disabled="@_syncing" @onclick="SyncToWorkshopAsync">@if (_syncing) { <span>در حال همگام‌سازی…</span> } else { <Icon Name="refresh" /> <span>همگام‌سازی با قطعات تعمیرگاه</span> }</button><button class="btn-ghost" disabled="@_xioBusy" @onclick="ToggleExcelPanel"><Icon Name="upload" /> <span>ورود از اکسل</span></button><button class="btn-ghost" disabled="@_xioBusy" @onclick="DownloadExcelTemplateAsync"><Icon Name="download" /> <span>نمونهٔ اکسل</span></button><button class="btn-ghost" disabled="@_xioBusy" @onclick="ExportExcelAsync">@if (_xioBusy && _xioBusyKind == "export") { <span>در حال ساخت فایل…</span> } else { <Icon Name="download" /> <span>خروجی اکسل</span> }</button><button class="btn-main" @onclick="New">＋ کالای جدید</button></div></div>
+<div class="page-head"><div><h1>تعریف کالا</h1><p>کالاهای این کاتالوگ به‌صورت خودکار در قطعات تعمیرگاه (AutoPro) بازتاب داده می‌شوند؛ پس در «درخواست کالا از انبار» ایستگاه‌ها و بقیهٔ بخش‌ها همان کالاها را می‌بینید.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-ghost" disabled="@_xioBusy" @onclick="ToggleExcelPanel"><Icon Name="upload" /> <span>ورود از اکسل</span></button><button class="btn-ghost" disabled="@_xioBusy" @onclick="DownloadExcelTemplateAsync"><Icon Name="download" /> <span>نمونهٔ اکسل</span></button><button class="btn-ghost" disabled="@_xioBusy" @onclick="ExportExcelAsync">@if (_xioBusy && _xioBusyKind == "export") { <span>در حال ساخت فایل…</span> } else { <Icon Name="download" /> <span>خروجی اکسل</span> }</button><button class="btn-main" @onclick="New">＋ کالای جدید</button></div></div>
 @if (_error is not null) { <div class="alert-err"><Icon Name="warning" /> @_error</div> }
 @if (_message is not null) { <div class="alert-ok">@_message</div> }
 @if (_xioOpen)
@@ -916,7 +916,6 @@
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalCount / (double)_pageTake));
     private string? _error, _message;
     private decimal _currentStock;
-    private bool _syncing;
 
     // ---- ورود/خروجی اکسل ----
     private bool _xioOpen, _xioBusy, _xioDryRun;
@@ -1031,23 +1030,6 @@
     private async Task DownloadExcelAsync(byte[] bytes, string fileName)
         => await JS.InvokeVoidAsync("downloadTotallBase64", fileName, Convert.ToBase64String(bytes),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-
-    private async Task SyncToWorkshopAsync()
-    {
-        if (_syncing) return;
-        _syncing = true; _error = _message = null;
-        try
-        {
-            var (ok, error, result) = await Api.SyncErpProductsToWorkshopAsync();
-            if (!ok || result is null) { _error = error ?? "همگام‌سازی انجام نشد."; return; }
-            _message = $"همگام‌سازی انجام شد: {result.Created} کالای جدید، {result.Updated} به‌روزرسانی، {result.Linked} اتصال به قطعهٔ موجود"
-                + (result.Skipped > 0 ? $" و {result.Skipped} مورد رد‌شده." : ".");
-            if (result.Warnings.Count > 0) _error = string.Join(" • ", result.Warnings.Take(5));
-            await LoadProductsAsync();
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _syncing = false; }
-    }
 
     protected override async Task OnInitializedAsync()
     {

@@ -31,6 +31,30 @@ public static class ErpCatalogSync
     /// <summary>همگام‌سازی کامل (پرکردن اولیه یا اصلاح دستی).</summary>
     public static Task<ErpCatalogSyncResultDto> SyncAllAsync(WorkshopDbContext db) => SyncAsync(db, null);
 
+    /// <summary>
+    /// فقط کالاهای فعالی را که هنوز بازتابی در کاتالوگ قطعات ندارند همگام می‌کند
+    /// (استفاده در استارت‌آپ؛ جای دکمهٔ دستی «همگام‌سازی با قطعات تعمیرگاه» که حذف شد).
+    /// اگر چیزی برای همگام‌سازی نباشد null برمی‌گرداند تا استارت‌آپ هزینه‌ای نپردازد.
+    /// </summary>
+    public static async Task<ErpCatalogSyncResultDto?> SyncMissingAsync(WorkshopDbContext db, int maxRounds = 10)
+    {
+        var total = new ErpCatalogSyncResultDto();
+        var worked = false;
+        for (var round = 0; round < maxRounds; round++)
+        {
+            var missing = await db.TotallProducts.AsNoTracking()
+                .Where(p => !p.IsService && p.IsActive && !db.Parts.Any(pt => pt.TotallProductId == p.Id))
+                .OrderBy(p => p.Id).Select(p => p.Id).Take(500).ToListAsync();
+            if (missing.Count == 0) break;
+            var result = await SyncAsync(db, missing.ToArray());
+            worked = true;
+            total.Scanned += result.Scanned; total.Created += result.Created; total.Linked += result.Linked;
+            total.Updated += result.Updated; total.Skipped += result.Skipped; total.Warnings.AddRange(result.Warnings);
+            if (missing.Count < 500) break;
+        }
+        return worked ? total : null;
+    }
+
     /// <summary>وقتی کالای ERP حذف می‌شود، قطعهٔ بازتاب‌یافته غیرفعال می‌شود تا در درخواست‌ها پیشنهاد نشود.</summary>
     public static async Task<bool> DeactivateMirrorAsync(WorkshopDbContext db, int productId)
     {

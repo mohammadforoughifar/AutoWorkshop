@@ -295,6 +295,19 @@ try
     }
     if (!isSqlite) await EnsureWorkOrderChecklistSqlServerAsync(db);
     await EnsureShortageDeclineSchemaAsync(db, isSqlite);
+    // جای دکمهٔ دستی «همگام‌سازی با قطعات تعمیرگاه»: کالاهای ERP که هنوز در کاتالوگ قطعات
+    // بازتاب ندارند یک‌بار در استارت‌آپ همگام می‌شوند. همگام‌سازی تک‌کالا هنگام ذخیره/ورود اکسل
+    // از قبل انجام می‌شود؛ این فقط برای داده‌های قدیمی است و اگر چیزی نباشد هیچ کوئری سنگینی نمی‌زند.
+    try
+    {
+        var startupSync = await ErpCatalogSync.SyncMissingAsync(db);
+        if (startupSync is not null)
+            Console.WriteLine($"[ErpCatalogSync] startup mirror: created={startupSync.Created} linked={startupSync.Linked} updated={startupSync.Updated} skipped={startupSync.Skipped}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine("[ErpCatalogSync] startup mirror skipped: " + ex.Message);
+    }
     var postingEnabledAtStartup = builder.Configuration.GetValue("Inventory:EnableDocumentPosting", false);
     var cutoverCompletedAtStartup = builder.Configuration.GetValue("Inventory:CutoverCompleted", false);
     if (postingEnabledAtStartup != cutoverCompletedAtStartup)

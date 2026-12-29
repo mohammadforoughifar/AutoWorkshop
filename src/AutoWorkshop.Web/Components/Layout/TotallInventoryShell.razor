@@ -1,5 +1,3 @@
-@inject NavigationManager Navigation
-
 <div class="totall-workspace">
     <header class="totall-workspace-head">
         <div class="totall-workspace-brand">
@@ -13,39 +11,13 @@
         <div class="totall-workspace-status"><span class="totall-status-dot"></span><span>فضای کاری مستقل</span><span class="totall-status-divider"></span><span>AutoPro</span></div>
     </header>
 
-    <nav class="totall-workspace-nav" aria-label="زیرسامانه ERP توتال">
-        @foreach (var item in Pages)
-        {
-            var active = IsActive(item.Path);
-            <a class="totall-workspace-link @(active ? "is-active" : null)" href="@item.Path" aria-current="@(active ? "page" : null)">
-                <span class="totall-workspace-link-index">@item.Index</span>
-                <span>@item.Title</span>
-            </a>
-        }
-    </nav>
-
     <div class="totall-workspace-body">
         @ChildContent
     </div>
 </div>
 
 @code {
+    // تب‌های داخل صفحه حذف شدند: همهٔ صفحه‌های این بخش از منوی کنارِ سایت در دسترس‌اند
+    // و تکرار آن‌ها در بالای هر صفحه فقط شلوغی بود.
     [Parameter] public RenderFragment? ChildContent { get; set; }
-
-    private string CurrentPath => "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
-    private bool IsActive(string path) => string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase);
-
-    private static readonly (string Path, string Title, string Index)[] Pages =
-    [
-        ("/inv/products", "کالاها", "01"),
-        ("/inv/categories", "گروه کالا", "02"),
-        ("/inv/attributes", "ویژگی‌ها", "03"),
-        ("/inv/warehouses", "انبارها", "04"),
-        ("/inv/doc-types", "انواع سند", "05"),
-        ("/inv/documents", "اسناد انبار", "06"),
-        ("/inv/totall-stock", "موجودی", "07"),
-        ("/inv/kardex", "کاردکس", "08"),
-        ("/inv/parties", "طرف‌حساب‌ها", "09"),
-        ("/inv/settings", "تنظیمات", "10")
-    ];
 }
