@@ -197,8 +197,9 @@ const REAL_MODEL_ASSETS = {
 // فایل GLB اصلی تغییر داده نمی‌شود؛ چرخش/مقیاس/مرکز‌بندی صرفاً برای نمایش است.
 async function loadGlbModel(THREE, GLTFLoader, url, modelKey) {
     const loader = new GLTFLoader();
-    // Haval H6 uses the standard KHR_draco_mesh_compression extension.
-    if (modelKey === 'haval-h6') {
+    // همه مدل‌ها با KHR_draco_mesh_compression فشرده شده‌اند؛ بنابراین decoder
+    // دریکو برای هر سه مدل لازم است (برای مدل‌های بدون دریکو، بارگذاری بی‌اثر است).
+    {
         const { DRACOLoader } = await import('/lib/three/addons/loaders/DRACOLoader.js');
         const draco = new DRACOLoader();
         draco.setDecoderPath('/lib/three/draco/');
