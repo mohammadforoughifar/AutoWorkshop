@@ -36,3 +36,8 @@ api-err.tmp
 !src/AutoWorkshop.Api/uploads/damages/
 !src/AutoWorkshop.Api/uploads/images/
 !src/AutoWorkshop.Api/uploads/**/.gitkeep
+
+# فایل‌های تولیدشده در اجرای تست‌ها و اسکرین‌شات‌های DVI نباید وارد گیت شوند
+src/AutoWorkshop.Api/uploads/damages/*.png
+src/AutoWorkshop.Api/uploads/images/*.png
+src/AutoWorkshop.Api/uploads/images/*.jpg
